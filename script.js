@@ -1,154 +1,347 @@
-// 代理伺服器網址
-const API_PROXY = 'https://kmbapi.wg7fg9sf3.workers.dev';
+/* ======================================================
+   全域變數
+====================================================== */
 
-let stopMap = {};
-const canvas = document.getElementById('routeCanvas');
-const ctx = canvas.getContext('2d');
+let stopMap = {};               // stopId -> { tc, en }
+let stopMapReady = false;
 
-// 1. 初始化車站名稱數據庫
-window.onload = async function() {
-    updateStatus("正在下載車站清單...");
+let routeStops = {
+    outbound: [],
+    inbound: []
+};
+
+let currentBound = null;
+
+const canvas = document.getElementById("routeCanvas");
+const ctx = canvas.getContext("2d");
+
+/* ======================================================
+   站名排版設定
+====================================================== */
+
+const STOP_LABEL_MAX_WIDTH = 210;
+const MIN_SCALE_X = 0.85;
+
+/* ======================================================
+   初始化：下載車站資料（雙語）
+====================================================== */
+
+window.onload = async function () {
+    updateStatus("正在下載車站資料庫（首次載入較慢）...");
+
     try {
-        const response = await fetch(`${API_PROXY}/stop`);
+        const response = await fetch(
+            "https://data.etabus.gov.hk/v1/transport/kmb/stop"
+        );
         const json = await response.json();
-        if (json.data) {
-            [span_8](start_span)[span_9](start_span)// 建立 ID 對應名稱的 Map[span_8](end_span)[span_9](end_span)
-            json.data.forEach(stop => { stopMap[stop.stop] = stop.name_tc; });
-            updateStatus("系統就緒");
-        }
-    } catch (e) {
-        updateStatus("車站資料載入失敗");
-        console.error(e);
+
+        json.data.forEach(stop => {
+            stopMap[stop.stop] = {
+                tc: stop.name_tc,
+                en: stop.name_en
+            };
+        });
+
+        stopMapReady = true;
+        updateStatus("車站資料庫就緒，請搜尋路線。");
+
+    } catch (error) {
+        console.error(error);
+        updateStatus("錯誤：無法載入車站資料");
     }
 };
 
+/* ======================================================
+   UI 工具
+====================================================== */
+
 function updateStatus(msg) {
-    const el = document.getElementById('statusMsg');
+    const el = document.getElementById("searchStatus");
     if (el) el.innerText = msg;
 }
 
-// 2. 搜尋路線
+/* ======================================================
+   1. 搜尋路線 → 顯示行車方向
+====================================================== */
+
 async function findRouteVariants() {
-    const route = document.getElementById('routeInput').value.trim().toUpperCase();
-    const container = document.getElementById('routeOptionsArea');
-    if (!route) return;
+    const route = document
+        .getElementById("routeInput")
+        .value
+        .trim()
+        .toUpperCase();
 
-    container.innerHTML = '搜尋中...';
-
-    try {
-        const response = await fetch(`${API_PROXY}/route/${route}`);
-        const json = await response.json();
-
-        if (!json.data || json.data.length === 0) {
-            container.innerHTML = '找不到路線';
-            return;
-        }
-
-        container.innerHTML = '';
-        json.data.forEach(variant => {
-            [span_10](start_span)[span_11](start_span)// 【核心修正】將文檔定義的 O/I 轉為 API 請求要求的全寫[span_10](end_span)[span_11](end_span)
-            let apiBound = (variant.bound === 'I') ? 'inbound' : 'outbound';
-            const boundLabel = (variant.bound === 'I') ? '回程' : '去程';
-
-            const btn = document.createElement('button');
-            btn.className = 'variant-btn';
-            btn.innerHTML = `<strong>往 ${variant.dest_tc}</strong><br><small>${boundLabel} (類別 ${variant.service_type})</small>`;
-            
-            // 點擊後發送正確的英文參數 (outbound/inbound)
-            btn.onclick = () => fetchStops(variant.route, apiBound, variant.service_type);
-            container.appendChild(btn);
-        });
-    } catch (e) {
-        container.innerHTML = '搜尋發生錯誤';
-    }
-}
-
-[span_12](start_span)// 3. 獲取特定服務的站點[span_12](end_span)
-async function fetchStops(route, bound, serviceType) {
-    updateStatus("載入站點中...");
-    
-    // 安全檢查：防止發送簡寫代碼導致 422 錯誤
-    if (bound.length === 1) {
-        alert("程式邏輯錯誤：嘗試發送簡寫方向代碼 " + bound);
+    if (!route) {
+        alert("請輸入路線號碼");
         return;
     }
 
+    const container = document.getElementById("routeOptionsArea");
+    container.innerHTML = '<p class="status">正在搜尋路線...</p>';
+
     try {
-        const url = `${API_PROXY}/route-stop/${route}/${bound}/${serviceType}`;
-        const response = await fetch(url);
-        
-        if (!response.ok) throw new Error(`API 回傳錯誤: ${response.status}`);
-        
+        const response = await fetch(
+            "https://data.etabus.gov.hk/v1/transport/kmb/route"
+        );
         const json = await response.json();
-        
-        [span_13](start_span)// 排序並提取站名[span_13](end_span)
-        const stops = json.data.sort((a, b) => a.seq - b.seq);
-        const names = stops.map(s => stopMap[s.stop] || s.stop);
-        
-        document.getElementById('stationList').value = names.join('\n');
-        generateImage();
-        updateStatus(`載入成功: ${names.length} 站`);
-    } catch (e) {
-        updateStatus("載入失敗: " + e.message);
+
+        const variants = json.data.filter(r => r.route === route);
+
+        if (variants.length === 0) {
+            container.innerHTML =
+                '<p class="status" style="color:red;">找不到此路線</p>';
+            return;
+        }
+
+        container.innerHTML = "";
+
+        variants.forEach(variant => {
+            const boundFull =
+                variant.bound === "O" ? "outbound" : "inbound";
+            const boundName =
+                variant.bound === "O" ? "去程" : "回程";
+            const serviceName =
+                String(variant.service_type) === "1"
+                    ? "主線"
+                    : `特別班次 (${variant.service_type})`;
+
+            const btn = document.createElement("button");
+            btn.className = "route-option-btn";
+
+            btn.innerHTML = `
+                <strong>往 ${variant.dest_tc}</strong><br>
+                <small>${variant.orig_tc} 開出 ｜ ${boundName} ｜ ${serviceName}</small>
+            `;
+
+            btn.onclick = () => {
+                if (!stopMapReady) {
+                    alert("車站資料仍在載入，請稍候再試");
+                    return;
+                }
+
+                Array.from(container.children).forEach(b =>
+                    b.classList.remove("active")
+                );
+                btn.classList.add("active");
+
+                currentBound = boundFull;
+
+                fetchRouteData(
+                    variant.route,
+                    boundFull,
+                    String(variant.service_type)
+                );
+            };
+
+            container.appendChild(btn);
+        });
+
+        updateStatus("請選擇行車方向");
+
+    } catch (error) {
+        console.error(error);
+        container.innerHTML =
+            '<p class="status">查詢失敗，請檢查網路</p>';
     }
 }
 
-// 4. 繪製路線圖
+/* ======================================================
+   2. 載入站點資料（雙語）
+====================================================== */
+
+async function fetchRouteData(route, bound, serviceType) {
+    updateStatus(
+        `正在載入 ${route} ${bound === "outbound" ? "去程" : "回程"} 站點...`
+    );
+
+    const url = `https://data.etabus.gov.hk/v1/transport/kmb/route-stop/${route}/${bound}/${serviceType}`;
+
+    try {
+        const response = await fetch(url);
+        const json = await response.json();
+
+        if (!json.data || json.data.length === 0) {
+            updateStatus("此方向沒有站點資料");
+            routeStops[bound] = [];
+            return;
+        }
+
+        const stops = json.data.sort((a, b) => a.seq - b.seq);
+
+        const stopList = stops.map(item => {
+            const stop = stopMap[item.stop];
+            if (!stop) {
+                return { tc: item.stop, en: "" };
+            }
+            return {
+                tc: stop.tc,
+                en: stop.en
+            };
+        });
+
+        routeStops[bound] = stopList;
+
+        generateImage();
+        updateStatus(`已載入 ${stopList.length} 個站點`);
+
+    } catch (error) {
+        console.error(error);
+        updateStatus("載入站點時發生錯誤");
+    }
+}
+
+/* ======================================================
+   站名排版判斷
+====================================================== */
+
+function decideStopLayout(ctx, tc, en) {
+    const lines = [];
+
+    const fontTC = "16px 新細明體";
+    const fontEN = "15px Arial Narrow";
+
+    ctx.font = fontTC;
+    const wTC = ctx.measureText(tc).width;
+
+    ctx.font = fontEN;
+    const wEN = ctx.measureText(en).width;
+
+    ctx.font = fontTC;
+    const wSpace = ctx.measureText(" ").width;
+
+    // Mode 1：中英同一行
+    if (en && wTC + wSpace + wEN <= STOP_LABEL_MAX_WIDTH) {
+        lines.push({
+            text: tc + " " + en,
+            font: fontTC,
+            scaleX: 1
+        });
+        return lines;
+    }
+
+    // Mode 2：中英分行
+    if (wTC <= STOP_LABEL_MAX_WIDTH && wEN <= STOP_LABEL_MAX_WIDTH) {
+        lines.push({ text: tc, font: fontTC, scaleX: 1 });
+        if (en) lines.push({ text: en, font: fontEN, scaleX: 1 });
+        return lines;
+    }
+
+    // Mode 3：分行 + 橫向壓縮
+    const scaleTC = Math.min(1, STOP_LABEL_MAX_WIDTH / wTC);
+    const scaleEN = en ? Math.min(1, STOP_LABEL_MAX_WIDTH / wEN) : 1;
+    const scale = Math.max(MIN_SCALE_X, Math.min(scaleTC, scaleEN));
+
+    lines.push({ text: tc, font: fontTC, scaleX: scale });
+    if (en) lines.push({ text: en, font: fontEN, scaleX: scale });
+
+    return lines;
+}
+
+/* ======================================================
+   繪製單個站名
+====================================================== */
+
+function drawStopLabel(ctx, x, y, stop) {
+    const lines = decideStopLayout(ctx, stop.tc, stop.en);
+    const lineHeight = 18;
+
+    let currentY = y;
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#333";
+
+    lines.forEach(line => {
+        ctx.save();
+        ctx.font = line.font;
+        ctx.scale(line.scaleX, 1);
+        ctx.fillText(line.text, x / line.scaleX, currentY);
+        ctx.restore();
+        currentY += lineHeight;
+    });
+
+    return lines.length * lineHeight;
+}
+
+/* ======================================================
+   3. 生成路線圖（雙語站名）
+====================================================== */
+
 function generateImage() {
-    const routeNo = document.getElementById('routeInput').value.toUpperCase();
-    const price = document.getElementById('priceInput').value;
-    const stops = document.getElementById('stationList').value.split('\n').filter(s => s.trim() !== "");
-    
-    // 安全讀取 DOM，防止 iPad 崩潰
-    const fontSelect = document.getElementById('fontSelect');
-    const selectedFont = fontSelect ? fontSelect.value : "sans-serif";
+    if (!currentBound || routeStops[currentBound].length === 0) return;
 
-    if (stops.length === 0) return;
+    const routeNo =
+        document.getElementById("routeInput").value.toUpperCase();
+    const price =
+        document.getElementById("priceInput").value;
 
-    const spacing = 60;
-    canvas.width = 500;
-    canvas.height = 150 + (stops.length * spacing);
+    const stops = routeStops[currentBound];
 
-    // 背景與標題
+    const padding = 50;
+    const headerHeight = 100;
+    const stopSpacing = 60;
+    const circleRadius = 10;
+    const canvasWidth = 520;
+    const canvasHeight =
+        headerHeight + stops.length * stopSpacing + padding;
+
+    canvas.width = canvasWidth;
+    canvas.height = canvasHeight;
+
+    // 背景
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+    // Header
     ctx.fillStyle = "#e60012";
-    ctx.fillRect(0, 0, canvas.width, 80);
-    
-    ctx.fillStyle = "#ffffff";
-    ctx.font = `bold 40px ${selectedFont}`;
-    ctx.fillText(routeNo, 20, 55);
-    ctx.font = `20px ${selectedFont}`;
-    ctx.fillText(`全程收費: $${price}`, 150, 50);
+    ctx.fillRect(0, 0, canvasWidth, 80);
 
-    // 繪製路徑線
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 40px Arial";
+    ctx.fillText(routeNo, 20, 55);
+
+    ctx.font = "20px Arial";
+    ctx.fillText("全程收費: $" + price, 150, 50);
+
     const lineX = 60;
-    const startY = 120;
-    ctx.strokeStyle = "#e60012";
-    ctx.lineWidth = 6;
+    const textX = 100;
+    let startY = headerHeight + 30;
+
+    // 垂直線
     ctx.beginPath();
     ctx.moveTo(lineX, startY);
-    ctx.lineTo(lineX, startY + (stops.length - 1) * spacing);
+    ctx.lineTo(
+        lineX,
+        startY + (stops.length - 1) * stopSpacing
+    );
+    ctx.strokeStyle = "#e60012";
+    ctx.lineWidth = 5;
     ctx.stroke();
 
-    // 繪製圓點與站名
-    stops.forEach((name, i) => {
-        const y = startY + (i * spacing);
+    // 站點
+    stops.forEach((stop, index) => {
+        const y = startY + index * stopSpacing;
+
         ctx.beginPath();
-        ctx.arc(lineX, y, 10, 0, Math.PI * 2);
+        ctx.arc(lineX, y, circleRadius, 0, 2 * Math.PI);
         ctx.fillStyle = "#ffffff";
         ctx.fill();
+        ctx.strokeStyle = "#e60012";
         ctx.stroke();
-        
-        ctx.fillStyle = "#333";
-        ctx.font = `bold 18px ${selectedFont}`;
-        ctx.fillText(name, 100, y + 7);
+
+        drawStopLabel(ctx, textX, y + 6, stop);
     });
 }
 
+/* ======================================================
+   4. 下載圖片
+====================================================== */
+
 function downloadImage() {
-    const link = document.createElement('a');
-    link.download = `KMB_${Date.now()}.png`;
-    link.href = canvas.toDataURL();
+    const link = document.createElement("a");
+    const routeNo =
+        document.getElementById("routeInput").value || "route";
+    link.download = `KMB_${routeNo}.png`;
+    link.href = canvas.toDataURL("image/png");
     link.click();
 }

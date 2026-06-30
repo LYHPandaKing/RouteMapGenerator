@@ -3,53 +3,52 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>九巴路線圖生成器</title>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+HK:wght@400;700&display=swap" rel="stylesheet">
+    <title>九巴路線圖生成器 (Unofficial)</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <div class="container">
         <h1>🚌 九巴路線圖生成器</h1>
-        
+        <p class="subtitle">非官方工具 | 資料來源: data.etabus.gov.hk</p>
+
         <div class="control-panel">
             <div class="input-group">
                 <h3>1. 搜尋路線</h3>
-                <div class="search-box">
-                    <input type="text" id="routeInput" placeholder="例: 960" value="960">
-                    <button type="button" onclick="findRouteVariants()">🔍 搜尋</button>
+                <div style="display: flex; gap: 10px;">
+                    <input type="text" id="routeInput" placeholder="輸入路線 (例: 960)" value="960" style="margin-bottom:0;">
+                    <button id="searchBtn" onclick="findRouteVariants()" style="width: auto; margin-bottom:0;">🔍 搜尋方向</button>
                 </div>
-                <div id="routeOptionsArea" class="options-container">
-                    <p class="status">請輸入路線號碼...</p>
-                </div>
-            </div>
-
-            <div class="input-group">
-                <h3>2. 設定</h3>
-                <label>收費 ($): <input type="text" id="priceInput" value="--"></label>
                 
-                <label>字體:</label>
-                <select id="fontSelect" onchange="generateImage()">
-                    <option value="sans-serif">系統預設</option>
-                    <option value="'Noto Sans HK', sans-serif">思源黑體</option>
-                    <option value="'Microsoft JhengHei', sans-serif">微軟正黑體</option>
-                </select>
+                <div id="routeOptionsArea" style="margin-top: 15px; display: flex; flex-direction: column; gap: 5px;">
+                    <p class="status" id="searchStatus">請輸入路線並按搜尋...</p>
+                </div>
 
-                <label>站點列表:</label>
-                <textarea id="stationList" oninput="generateImage()"></textarea>
+                <input type="hidden" id="boundInput">
+                <input type="hidden" id="serviceTypeInput">
             </div>
 
             <div class="input-group">
-                <h3>3. 完成</h3>
-                <button class="action-btn" onclick="generateImage()">🎨 重新繪圖</button>
-                <button class="download-btn" onclick="downloadImage()">💾 下載</button>
-                <p id="statusMsg" class="status">準備就緒</p>
+                <h3>2. 編輯內容</h3>
+                <label>全程收費 ($): <input type="text" id="priceInput" value="--"></label>
+                <label>站點列表 (可手動修改):</label>
+                <textarea id="stationList" placeholder="選擇左側方向後，資料將自動載入..."></textarea>
+            </div>
+
+            <div class="input-group">
+                <h3>3. 生成與下載</h3>
+                <button class="action-btn" onclick="generateImage()">🎨 生成圖片</button>
+                <button class="download-btn" onclick="downloadImage()">💾 下載圖片</button>
             </div>
         </div>
 
         <div class="preview-area">
-            <canvas id="routeCanvas"></canvas>
+            <h3>圖片預覽</h3>
+            <div class="canvas-container">
+                <canvas id="routeCanvas"></canvas>
+            </div>
         </div>
     </div>
+
     <script src="script.js"></script>
 </body>
 </html>
