@@ -1,54 +1,294 @@
 <!DOCTYPE html>
 <html lang="zh-HK">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>九巴路線圖生成器 (Unofficial)</title>
+
+    <title>KMB Route Map Generator v2 (Unofficial)</title>
+
     <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
-    <div class="container">
-        <h1>🚌 九巴路線圖生成器</h1>
-        <p class="subtitle">非官方工具 | 資料來源: data.etabus.gov.hk</p>
 
-        <div class="control-panel">
-            <div class="input-group">
-                <h3>1. 搜尋路線</h3>
-                <div style="display: flex; gap: 10px;">
-                    <input type="text" id="routeInput" placeholder="輸入路線 (例: 960)" value="960" style="margin-bottom:0;">
-                    <button id="searchBtn" onclick="findRouteVariants()" style="width: auto; margin-bottom:0;">🔍 搜尋方向</button>
+<div class="container">
+
+    <header>
+
+        <h1>🚌 KMB Route Map Generator</h1>
+
+        <p class="subtitle">
+            Unofficial Tool ｜ Data Source : data.etabus.gov.hk
+        </p>
+
+    </header>
+
+    <div class="main-layout">
+
+        <!-- 左邊控制面板 -->
+
+        <aside class="control-panel">
+
+            <!-- Route Search -->
+
+            <section class="card">
+
+                <h2>① 搜尋路線</h2>
+
+                <div class="row">
+
+                    <input
+                        id="routeInput"
+                        type="text"
+                        placeholder="例如：960">
+
+                    <button
+                        id="searchBtn">
+
+                        🔍 搜尋
+
+                    </button>
+
                 </div>
-                
-                <div id="routeOptionsArea" style="margin-top: 15px; display: flex; flex-direction: column; gap: 5px;">
-                    <p class="status" id="searchStatus">請輸入路線並按搜尋...</p>
+
+                <div
+                    id="searchStatus"
+                    class="status">
+
+                    請輸入路線號碼
+
                 </div>
 
-                <input type="hidden" id="boundInput">
-                <input type="hidden" id="serviceTypeInput">
+            </section>
+
+            <!-- Direction -->
+
+            <section class="card">
+
+                <h2>② 去程</h2>
+
+                <select
+                    id="outboundSelect">
+
+                    <option>
+
+                        請先搜尋路線
+
+                    </option>
+
+                </select>
+
+            </section>
+
+            <!-- Return -->
+
+            <section
+                class="card"
+                id="returnCard">
+
+                <h2>③ 回程</h2>
+
+                <select
+                    id="returnSelect">
+
+                    <option>
+
+                        不使用
+
+                    </option>
+
+                </select>
+
+            </section>
+
+            <!-- Layout -->
+
+            <section class="card">
+
+                <h2>④ 路線模式</h2>
+
+                <select id="layoutMode">
+
+                    <option value="single">
+
+                        單向
+
+                    </option>
+
+                    <option value="dual">
+
+                        雙向
+
+                    </option>
+
+                    <option value="circular">
+
+                        循環線
+
+                    </option>
+
+                </select>
+
+            </section>
+
+            <!-- Circular -->
+
+            <section
+                class="card"
+                id="circularCard">
+
+                <h2>⑤ 循環點</h2>
+
+                <select
+                    id="loopPoint">
+
+                    <option>
+
+                        自動選擇
+
+                    </option>
+
+                </select>
+
+            </section>
+
+            <!-- Fare -->
+
+            <section class="card">
+
+                <h2>⑥ 收費</h2>
+
+                <input
+                    id="priceInput"
+                    type="text"
+                    placeholder="$12.3">
+
+            </section>
+
+            <!-- Template -->
+
+            <section class="card">
+
+                <h2>⑦ 樣式</h2>
+
+                <select id="templateSelect">
+
+                    <option value="old">
+
+                        KMB 舊版
+
+                    </option>
+
+                    <option value="new" disabled>
+
+                        KMB 新版（開發中）
+
+                    </option>
+
+                    <option value="edisplay" disabled>
+
+                        E-Display（開發中）
+
+                    </option>
+
+                </select>
+
+            </section>
+
+            <!-- Destination -->
+
+            <section class="card">
+
+                <h2>目的地</h2>
+
+                <input
+                    id="destinationTC"
+                    placeholder="中文目的地">
+
+                <input
+                    id="destinationEN"
+                    placeholder="English Destination">
+
+            </section>
+
+            <!-- Stop List -->
+
+            <section class="card">
+
+                <h2>站點列表</h2>
+
+                <textarea
+                    id="stationList"
+                    rows="18"
+                    placeholder="載入後可自由修改站名"></textarea>
+
+            </section>
+
+            <!-- Action -->
+
+            <section class="card">
+
+                <button
+                    id="generateBtn"
+                    class="primary">
+
+                    🎨 Generate
+
+                </button>
+
+                <button
+                    id="downloadBtn">
+
+                    💾 Download PNG
+
+                </button>
+
+            </section>
+
+        </aside>
+
+        <!-- Preview -->
+
+        <main class="preview-panel">
+
+            <div class="preview-header">
+
+                <h2>Preview</h2>
+
+                <span>
+
+                    A4 Portrait (794 × 1123)
+
+                </span>
+
             </div>
 
-            <div class="input-group">
-                <h3>2. 編輯內容</h3>
-                <label>全程收費 ($): <input type="text" id="priceInput" value="--"></label>
-                <label>站點列表 (可手動修改):</label>
-                <textarea id="stationList" placeholder="選擇左側方向後，資料將自動載入..."></textarea>
+            <div class="canvas-wrapper">
+
+                <canvas
+                    id="routeCanvas"
+                    width="794"
+                    height="1123">
+
+                </canvas>
+
             </div>
 
-            <div class="input-group">
-                <h3>3. 生成與下載</h3>
-                <button class="action-btn" onclick="generateImage()">🎨 生成圖片</button>
-                <button class="download-btn" onclick="downloadImage()">💾 下載圖片</button>
-            </div>
-        </div>
+        </main>
 
-        <div class="preview-area">
-            <h3>圖片預覽</h3>
-            <div class="canvas-container">
-                <canvas id="routeCanvas"></canvas>
-            </div>
-        </div>
     </div>
 
-    <script src="script.js"></script>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/search.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/draw.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/download.js"></script>
+<script src="js/app.js"></script>
+
 </body>
+
 </html>
