@@ -614,13 +614,13 @@ function drawRightHeader(ctx, project, x, y, w) {
     ctx.fillText(welcomeEn, x + 10, y + 34);
     if (logoImage && logoImage.complete && logoImage.naturalWidth) {
         /* 整個 SVG 連原裝口號（特殊字體），唔再另外畫口號 */
-        const boxW = 184, boxH = 78;
+        const boxW = 156, boxH = 64; /* 縮細留白，唔好太迫 */
         const scale = Math.min(boxW / logoImage.naturalWidth,
             boxH / logoImage.naturalHeight);
         const dw = logoImage.naturalWidth * scale;
         const dh = logoImage.naturalHeight * scale;
-        ctx.drawImage(logoImage, x + (boxW - dw) / 2,
-            y + 47 + (boxH - dh) / 2, dw, dh);
+        ctx.drawImage(logoImage, x + 14 + (boxW - dw) / 2,
+            y + 54 + (boxH - dh) / 2, dw, dh);
     } else {
         ctx.fillStyle = COL.signRed;
         setFont(ctx, 42, "bold italic");
