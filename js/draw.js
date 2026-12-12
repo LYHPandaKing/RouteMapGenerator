@@ -420,7 +420,7 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     ctx.lineWidth = 1.6;
     ctx.strokeRect(x, mapTop, w, mapH);
 
-    /* 特殊站框（28A 式）：框住連續特殊條目，底色可改，說明直書外側 */
+    /* 特殊站框：框住連續特殊條目，底色可改，說明直書外側 */
     const drawSpecialBoxes = (plan, boxX, boxW, noteSide) => {
         if (!plan) return;
         let start = null;
@@ -814,7 +814,7 @@ function drawFareTable(ctx, project, x, y, w, h) {
 
     const fares = parseFares(project.fareText);
     let cy = y + 54;
-    /* 雙向分段收費提示白框（如 64P） */
+    /* 雙向分段收費提示白框 */
     let noticeH = 0;
     if (project.fareMode === "dual") {
         noticeH = 66;
