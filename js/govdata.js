@@ -14,7 +14,7 @@ const GovData = (() => {
         if (company === "CTB") return ["CTB", "KMB+CTB", "LWB+CTB"];
         if (company === "NLB") return ["NLB"];
         if (company === "GMB") return ["GMB"];
-        if (company === "MTR") return ["LRTFeeder"];
+        if (company === "MTR") return ["LRTFeeder", "KMB"]; /* 部分港鐵巴士 GTFS 歸九巴 */
         return ["KMB", "LWB", "KMB+CTB", "LWB+CTB"];
     }
     const CACHE_NAME = "govdata-v1";
