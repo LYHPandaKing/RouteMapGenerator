@@ -20,6 +20,13 @@ const OsmStreets = (() => {
         return { tc: name, en: "" };
     }
 
+    /* 官方街道英文縮寫：Street→St、Road→Rd */
+    function abbreviateEn(en) {
+        return (en || "")
+            .replace(/\bStreet\b/g, "St")
+            .replace(/\bRoad\b/g, "Rd");
+    }
+
     function classifyStreet(name) {
         if (name.includes("隧道") || /Tunnel/i.test(name)) return "tunnel";
         if (HIGHWAY_NAMES.some(h => name.includes(h))) return "highway";
@@ -82,7 +89,7 @@ const OsmStreets = (() => {
                         result.push({
                             type: classifyStreet(name),
                             tc: parts.tc,
-                            en: parts.en
+                            en: abbreviateEn(parts.en)
                         });
                         lastStreet = name;
                     });
@@ -93,5 +100,5 @@ const OsmStreets = (() => {
         return result;
     }
 
-    return { addStreets, classifyStreet };
+    return { addStreets, classifyStreet, abbreviateEn };
 })();

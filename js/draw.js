@@ -347,29 +347,15 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
             mapX: x, mapW: w, plan: outPlan
         });
     } else if (project.layout === "circular") {
-        /* 底部 U 形箭頭：右線向下彎入左線向上，冇向下箭頭入底欄 */
-        const bendY = mapBottom - 30;
-        drawLine(leftLineX, COL.lineUp, bendY);
-        drawLine(rightLineX, COL.lineDown, bendY);
-        const cx = (leftLineX + rightLineX) / 2;
-        const radius = (rightLineX - leftLineX) / 2;
-        ctx.lineWidth = lineW;
-        ctx.strokeStyle = COL.lineDown;
-        ctx.beginPath();
-        ctx.arc(cx, bendY, radius, 0, Math.PI / 2);
-        ctx.stroke();
-        ctx.strokeStyle = COL.lineUp;
-        ctx.beginPath();
-        ctx.arc(cx, bendY, radius, Math.PI / 2, Math.PI);
-        ctx.stroke();
-        /* U 彎後向上箭頭（綠，喺左線） */
+        /* 官方循環線：兩線直落到底，底部橫條連接成方角 U 形，底部冇箭頭 */
+        drawLine(leftLineX, COL.lineUp);
+        drawLine(rightLineX, COL.lineDown);
         ctx.fillStyle = COL.lineUp;
-        ctx.beginPath();
-        ctx.moveTo(leftLineX - 15, bendY - 18);
-        ctx.lineTo(leftLineX + 15, bendY - 18);
-        ctx.lineTo(leftLineX, bendY - 44);
-        ctx.closePath();
-        ctx.fill();
+        ctx.fillRect(leftLineX - lineW / 2, mapBottom - 11,
+            (rightLineX - leftLineX) / 2 + lineW / 2, 11);
+        ctx.fillStyle = COL.lineDown;
+        ctx.fillRect((leftLineX + rightLineX) / 2, mapBottom - 11,
+            (rightLineX - leftLineX) / 2 + lineW / 2, 11);
         drawEntryColumn(ctx, outbound, {
             lineX: rightLineX, side: "right", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: outPlan
