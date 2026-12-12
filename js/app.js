@@ -213,6 +213,12 @@ function bindEvents() {
     });
     $("searchBtn").addEventListener("click", searchRoute);
     let etaTimer = null, etaBlinkTimer = null, etaOn = false;
+    APP.refreshEtaIfOn = async () => {
+        if (!etaOn) return;
+        setEtaOverlay(null); /* 切換路線即刻清舊數據，唔錯配 */
+        generatePreview();
+        await refreshEta();
+    };
     const refreshEta = async () => {
         uiToProject();
         if (!APP.project.routeNo || !APP.project.outbound.length) {
@@ -222,6 +228,15 @@ function bindEvents() {
         try {
             const data = await EtaApi.fetchEtas(APP.project,
                 selectedVariant("O"), selectedVariant("I"));
+            /* 循環線：ETA 按全程站序，右欄用前半、左欄用後半 */
+            if (APP.project.layout === "circular" &&
+                data.outbound.length >
+                    EtaApi.stopEntries(APP.project.outbound).length) {
+                const n = EtaApi.stopEntries(APP.project.outbound).length;
+                data.inbound = data.outbound.slice(n - 1);
+                data.outbound = data.outbound.slice(0, n);
+            }
+            APP.etaData = data;
             setEtaOverlay(data);
             const now = new Date();
             $("etaUpdatedAt").textContent =
@@ -280,8 +295,12 @@ function bindEvents() {
         if (APP.project.layout === "dual") await loadInbound();
         projectToUI();
         generatePreview();
+        if (APP.refreshEtaIfOn) APP.refreshEtaIfOn();
     });
-    $("returnSelect").addEventListener("change", () => loadInbound());
+    $("returnSelect").addEventListener("change", async () => {
+        await loadInbound();
+        if (APP.refreshEtaIfOn) APP.refreshEtaIfOn();
+    });
     $("loopPoint").addEventListener("change", () => {
         const idx = Number($("loopPoint").value);
         if (APP.circularStops && idx > 0) {
@@ -428,16 +447,17 @@ function bindEvents() {
 
     $("osmBtn").addEventListener("click", addOsmStreets);
     $("govDataBtn").addEventListener("click", loadGovData);
-    $("downloadPngBtn").addEventListener("click", () => {
+    const downloadClean = fn => {
         uiToProject();
+        setEtaOverlay(null); /* 匯出唔包實時 Overlay */
         drawRouteMap(APP.ctx, APP.project);
-        downloadPNG(APP.canvas, APP.project.routeNo);
-    });
-    $("downloadPdfBtn").addEventListener("click", () => {
-        uiToProject();
-        drawRouteMap(APP.ctx, APP.project);
-        downloadPDF(APP.canvas, APP.project.routeNo);
-    });
+        fn(APP.canvas, APP.project.routeNo);
+        if (APP.etaData && $("etaOverlayBtn").textContent.includes("關閉"))
+            setEtaOverlay(APP.etaData);
+        generatePreview();
+    };
+    $("downloadPngBtn").addEventListener("click", () => downloadClean(downloadPNG));
+    $("downloadPdfBtn").addEventListener("click", () => downloadClean(downloadPDF));
 
     $("dbAddBtn").addEventListener("click", () => {
         uiToProject();
@@ -557,6 +577,7 @@ async function searchRoute() {
         APP.loading = false;
         projectToUI();
         generatePreview();
+        if (APP.refreshEtaIfOn) APP.refreshEtaIfOn();
         const outCount = APP.project.outbound.filter(e => e.type !== "section").length;
         const inCount = APP.project.inbound.filter(e => e.type !== "section").length;
         updateStatus(`已載入路線 ${routeNo}：去程 ${outCount} 項` +
