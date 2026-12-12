@@ -257,7 +257,7 @@ function bindEvents() {
         if (etaOn) {
             if (!(await refreshEta())) { etaOn = false;
                 $("etaOverlayBtn").textContent = "🚌 實時到站 Overlay"; return; }
-            etaTimer = setInterval(refreshEta, 60000); /* 每分鐘更新 */
+            etaTimer = setInterval(refreshEta, 15000); /* 每分鐘更新 */
             let phase = 0;
             etaBlinkTimer = setInterval(() => {
                 setEtaBlinkPhase(++phase);
