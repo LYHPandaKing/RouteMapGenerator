@@ -50,7 +50,13 @@ const OsmStreets = (() => {
             const names = [];
             (leg.steps || []).forEach(step => {
                 const name = (step.name || "").trim();
-                if (name && names[names.length - 1] !== name) names.push(name);
+                if (!name || names[names.length - 1] === name) return;
+                /* 略過太短嘅路段同交匯處碎名，避免街道行過密；
+                   隧道／公路條目保留 */
+                const type = classifyStreet(name);
+                if (type === "road" && step.distance != null && step.distance < 140) return;
+                if (type === "road" && name.includes("交匯處")) return;
+                names.push(name);
             });
             return names;
         });

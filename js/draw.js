@@ -34,16 +34,18 @@ function wrapLines(ctx, text, maxWidth) {
     const lines = [];
     String(text || "").split("\n").forEach(paragraph => {
         if (!paragraph) { lines.push(""); return; }
+        /* 中文字逐字、英文逐詞斷行，避免英文單字中間斷開 */
+        const tokens = paragraph.match(/[A-Za-z0-9][A-Za-z0-9'’.-]*\s?|\s+|./g) || [];
         let line = "";
-        for (const ch of paragraph) {
-            if (ctx.measureText(line + ch).width > maxWidth && line) {
-                lines.push(line);
-                line = ch;
+        tokens.forEach(token => {
+            if (ctx.measureText(line + token).width > maxWidth && line.trim()) {
+                lines.push(line.trimEnd());
+                line = token.trimStart();
             } else {
-                line += ch;
+                line += token;
             }
-        }
-        if (line) lines.push(line);
+        });
+        if (line.trim()) lines.push(line.trimEnd());
     });
     return lines;
 }
@@ -170,7 +172,7 @@ function drawEntryColumn(ctx, entries, opts) {
     const n = drawable.length;
     if (!n) return;
     const slot = opts.height / n;
-    const tcSize = Math.max(9, Math.min(19, slot * 0.42));
+    const tcSize = opts.fontSize || Math.max(9, Math.min(19, slot * 0.42));
     const enSize = Math.max(8, tcSize * 0.84);
     const isRight = opts.side === "right";
     const labelX = isRight ? opts.lineX + 17 : opts.lineX - 17;
@@ -179,7 +181,11 @@ function drawEntryColumn(ctx, entries, opts) {
         : labelX - (opts.mapX + 6);
 
     drawable.forEach((entry, i) => {
-        const cy = opts.top + (i + 0.5) * slot;
+        /* 首尾留邊，避免標籤壓住總站橫額 */
+        const inset = Math.min(26, slot * 0.9);
+        const cy = n === 1
+            ? opts.top + opts.height / 2
+            : opts.top + inset + i * (opts.height - inset * 2) / (n - 1);
         const isRoadLike = ["road", "tunnel", "highway"].includes(entry.type);
         const color = isRoadLike ? COL.roadRed : "#000000";
 
@@ -301,12 +307,19 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
             ctx.fillStyle = COL.lineUp;
             ctx.fillRect((leftLineX + rightLineX) / 2, mapBottom - 16, (rightLineX - leftLineX) / 2, 11);
         }
+        /* 左右欄用同一字體大小（按較密一欄計算），視覺平衡 */
+        const maxCount = Math.max(
+            outbound.filter(e => e.type !== "section").length,
+            (project.inbound || []).filter(e => e.type !== "section").length, 1);
+        const sharedFont = Math.max(9, Math.min(19, (mapH / maxCount) * 0.42));
         drawEntryColumn(ctx, outbound, {
-            lineX: rightLineX, side: "right", top: mapTop, height: mapH, mapX: x, mapW: w
+            lineX: rightLineX, side: "right", top: mapTop, height: mapH, mapX: x, mapW: w,
+            fontSize: sharedFont
         });
         /* 回程按行車次序儲存，顯示時倒序（由底至頂） */
         drawEntryColumn(ctx, (project.inbound || []).slice().reverse(), {
-            lineX: leftLineX, side: "left", top: mapTop, height: mapH, mapX: x, mapW: w
+            lineX: leftLineX, side: "left", top: mapTop, height: mapH, mapX: x, mapW: w,
+            fontSize: sharedFont
         });
     }
 
@@ -434,14 +447,18 @@ function drawTimetable(ctx, project, x, y, w, h) {
 
     ctx.fillStyle = "#000";
     const drawOrigin = (ox, terminus) => {
-        setFont(ctx, 15, "bold");
+        const nameW = colW - 76;
         ctx.textAlign = "left";
-        ctx.fillText(`${terminus.tc || ""}開`, ox + 10, cy + 13);
-        setFont(ctx, 11.5);
-        ctx.fillText(`From ${(terminus.en || "").toUpperCase()}`, ox + 10, cy + 31);
+        const tcText = `${terminus.tc || ""}開`;
+        setFont(ctx, fitFontSize(ctx, tcText, nameW, 15, "bold", 11), "bold");
+        ctx.fillText(tcText, ox + 10, cy + 13);
+        const enText = `From ${(terminus.en || "").toUpperCase()}`;
+        setFont(ctx, fitFontSize(ctx, enText, nameW, 11.5, "", 8));
+        ctx.fillText(enText, ox + 10, cy + 31);
         ctx.textAlign = "right";
         setFont(ctx, 11.5);
         ctx.fillText("班次（分）", ox + colW - 10, cy + 13);
+        setFont(ctx, 10.5);
         ctx.fillText("Freq (mins)", ox + colW - 10, cy + 29);
     };
     drawOrigin(x, project.terminusTop);
@@ -557,6 +574,12 @@ function drawFareTable(ctx, project, x, y, w, h) {
 
     const fares = parseFares(project.fareText);
     let cy = y + 54;
+    if (!fares.length) {
+        ctx.fillStyle = "rgba(0,0,0,.4)";
+        ctx.textAlign = "center";
+        setFont(ctx, 15);
+        ctx.fillText("（收費表未填寫）", x + w / 2, cy + 34);
+    }
     fares.forEach((fare, i) => {
         const rowH = 52;
         if (cy + rowH > y + h - 6) return;

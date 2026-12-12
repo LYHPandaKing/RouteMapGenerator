@@ -31,7 +31,7 @@ function schedulePreview() {
 
 function generatePreview() {
     if (!APP.ctx) return;
-    uiToProject();
+    if (!APP.loading) uiToProject();
     drawRouteMap(APP.ctx, APP.project);
 }
 
@@ -248,8 +248,10 @@ async function searchRoute() {
         APP.editTarget = "outbound";
         $("editTarget").value = "outbound";
 
+        APP.loading = true;
         await loadOutbound();
         if (APP.project.layout === "dual") await loadInbound();
+        APP.loading = false;
         projectToUI();
         generatePreview();
         const outCount = APP.project.outbound.filter(e => e.type !== "section").length;
@@ -344,9 +346,10 @@ function applyCircularSplit(idx) {
 
 async function addOsmStreets() {
     uiToProject();
-    const target = APP.editTarget;
-    const existing = APP.project[target]
-        .filter(e => ["road", "tunnel", "highway"].includes(e.type)).length;
+    const targets = APP.project.inbound.length
+        ? ["outbound", "inbound"] : ["outbound"];
+    const existing = targets.reduce((sum, t) => sum + APP.project[t]
+        .filter(e => ["road", "tunnel", "highway"].includes(e.type)).length, 0);
     if (existing && !confirm(`現有 ${existing} 行街道／隧道／公路將被 OSM 結果取代，繼續？`)) {
         return;
     }
@@ -355,14 +358,17 @@ async function addOsmStreets() {
     $("osmStatus").innerText = "向 OpenStreetMap 查詢行車路徑中…";
     $("osmStatus").className = "status";
     try {
-        const before = APP.project[target].length;
-        APP.project[target] = await OsmStreets.addStreets(APP.project[target]);
-        $("entryList").value = serializeEntries(APP.project[target]);
+        const counts = [];
+        for (const target of targets) {
+            APP.project[target] = await OsmStreets.addStreets(APP.project[target]);
+            counts.push(APP.project[target]
+                .filter(e => ["road", "tunnel", "highway"].includes(e.type)).length);
+        }
+        $("entryList").value = serializeEntries(APP.project[APP.editTarget]);
         generatePreview();
-        const added = APP.project[target]
-            .filter(e => ["road", "tunnel", "highway"].includes(e.type)).length;
-        $("osmStatus").innerText =
-            `已加入 ${added} 行途經街道／隧道／公路（${target === "outbound" ? "去程" : "回程"}），請按實際情況增刪修訂。`;
+        $("osmStatus").innerText = targets.length > 1
+            ? `已加入途經街道／隧道／公路：去程 ${counts[0]} 行、回程 ${counts[1]} 行，請按實際情況增刪修訂。`
+            : `已加入 ${counts[0]} 行途經街道／隧道／公路，請按實際情況增刪修訂。`;
         $("osmStatus").className = "status status-success";
     } catch (err) {
         $("osmStatus").innerText = `加入街道失敗：${err.message}`;
