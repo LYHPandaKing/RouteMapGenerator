@@ -858,3 +858,23 @@ function renderDatabaseList() {
         container.appendChild(item);
     });
 }
+
+/* 精簡介面：備註變 i hover、卡片預設摺疊（搜尋路線同 Preview 除外） */
+(function () {
+    document.querySelectorAll(".hint").forEach(h => {
+        if (!h.textContent.trim() || h.id) return;
+        const i = document.createElement("span");
+        i.className = "info-i";
+        i.textContent = "i";
+        i.dataset.tip = h.textContent.trim().replace(/\s+/g, " ");
+        const prev = h.previousElementSibling;
+        if (prev) prev.appendChild(i); else h.parentNode.insertBefore(i, h);
+        h.remove();
+    });
+    document.querySelectorAll(".control-panel .card").forEach((card, idx) => {
+        if (idx === 0) return; /* 巴士路線搜尋保持展開 */
+        card.classList.add("collapsible");
+        const h2 = card.querySelector("h2");
+        if (h2) h2.addEventListener("click", () => card.classList.toggle("open"));
+    });
+})();
