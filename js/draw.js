@@ -134,7 +134,7 @@ function drawIcon(ctx, type, cx, cy, size) {
 
 /* ---------------- 左邊路線圖 ---------------- */
 
-function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel) {
+function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel, position) {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = "#222";
@@ -145,11 +145,12 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel) {
     ctx.textBaseline = "middle";
     const tc = terminus.tc || "";
     const en = terminus.en || "";
-    let textY = y + h / 2;
+    /* 官方：頂部總站文字靠上貼邊、底部靠下貼邊，唔畀箭頭覆蓋 */
+    let textY = position === "bottom" ? y + h - 18 : y + 18;
     if (circularLabel) {
         setFont(ctx, 17, "bold");
-        ctx.fillText("（循環線） CIRCULAR", x + w / 2, y + 16);
-        textY = y + h / 2 + 12;
+        ctx.fillText("（循環線） CIRCULAR", x + w / 2, y + h - 46);
+        textY = y + h - 20;
     }
     const oneLine = [tc, en].filter(Boolean).join("  ");
     if (!oneLine) return;
@@ -160,10 +161,11 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel) {
     } else {
         const s1 = fitFontSize(ctx, tc, w - 70, 24, "", 13);
         setFont(ctx, s1);
-        ctx.fillText(tc, x + w / 2, textY - 13);
+        const dir = position === "bottom" ? -1 : 1;
+        ctx.fillText(tc, x + w / 2, textY + (dir > 0 ? -2 : -22));
         const s2 = fitFontSize(ctx, en, w - 70, 18, "", 11);
         setFont(ctx, s2);
-        ctx.fillText(en, x + w / 2, textY + 13);
+        ctx.fillText(en, x + w / 2, textY + (dir > 0 ? 20 : 0));
     }
 }
 
@@ -326,11 +328,11 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         if (dir === "down") {
             ctx.moveTo(lx - 16, mapBottom - 4);
             ctx.lineTo(lx + 16, mapBottom - 4);
-            ctx.lineTo(lx, mapBottom + 24);
+            ctx.lineTo(lx, mapBottom + 17);
         } else {
             ctx.moveTo(lx - 16, mapTop + 4);
             ctx.lineTo(lx + 16, mapTop + 4);
-            ctx.lineTo(lx, mapTop - 24);
+            ctx.lineTo(lx, mapTop - 17);
         }
         ctx.closePath();
         ctx.fill();
@@ -401,9 +403,9 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         ctx.fillText("Search a route to load its stops", x + w / 2, mapTop + mapH / 2 + 16);
     }
 
-    drawTerminusBand(ctx, x, y, w, topBandH, project.terminusTop, false);
+    drawTerminusBand(ctx, x, y, w, topBandH, project.terminusTop, false, "top");
     drawTerminusBand(ctx, x, mapBottom, w, bottomBandH, project.terminusBottom,
-        project.layout === "circular");
+        project.layout === "circular", "bottom");
 
     if (project.layout === "single") {
         drawArrow(singleLineX, COL.lineDown, "down");
