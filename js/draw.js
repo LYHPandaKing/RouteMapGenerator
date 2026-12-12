@@ -181,7 +181,20 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel, position) {
     const oneLine = [tc, en].filter(Boolean).join("  ");
     if (!oneLine) return;
     const size = fitFontSize(ctx, oneLine, w - 70, 30, "", 14, true);
-    if (size >= 19 || !en || !tc) {
+    /* 檢測箭頭覆蓋：箭頭三角佔白框貼邊 21px，兩行排法第二行會入
+       箭頭區而且文字橫跨箭頭位置時，改壓字一行放喺安全區 */
+    const arrowOverlap = tc && en && size < 19 && h <= 60 && !circularLabel;
+    if (arrowOverlap) {
+        const fontSize = 24;
+        setFont(ctx, fontSize, "", true);
+        const textW = ctx.measureText(oneLine).width;
+        const scaleX = Math.min(1, (w - 24) / textW);
+        ctx.save();
+        ctx.translate(x + w / 2, position === "bottom" ? y + h - 17 : y + 17);
+        ctx.scale(scaleX, 1);
+        ctx.fillText(oneLine, 0, 0);
+        ctx.restore();
+    } else if (size >= 19 || !en || !tc) {
         setFont(ctx, size, "", true);
         ctx.fillText(oneLine, x + w / 2, textY);
     } else {
