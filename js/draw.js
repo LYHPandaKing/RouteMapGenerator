@@ -988,8 +988,9 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
     ctx.fillRect(x + w - 126, cy, 126, 34);
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
-    setFont(ctx, 17, "bold");
-    ctx.fillText(project.websiteText != null ? project.websiteText : "www.kmb.hk", x + w - 63, cy + 18);
+    const websiteText = project.websiteText != null ? project.websiteText : "www.kmb.hk";
+    setFont(ctx, fitFontSize(ctx, websiteText, 118, 17, "bold", 10), "bold");
+    ctx.fillText(websiteText, x + w - 63, cy + 18);
 }
 
 /* ---------------- 主繪圖 ---------------- */
