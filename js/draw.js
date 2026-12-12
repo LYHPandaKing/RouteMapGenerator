@@ -416,7 +416,9 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
             const bottom = mapTop + last.top + last.weight * plan.unit + 4;
             ctx.fillStyle = project.specialColor || "#d9d9d9";
             ctx.fillRect(boxX, top, boxW, bottom - top);
-            const note = first.entry.specialNote || "";
+            const noteEntry = plan.items.slice(start, endIdx + 1)
+                .find(it => it.entry.specialNote);
+            const note = noteEntry ? noteEntry.entry.specialNote : "";
             if (note) {
                 ctx.fillStyle = "#000";
                 ctx.textAlign = "center";

@@ -58,6 +58,7 @@ function cmykToHex(c, m, y, k) {
 function defaultProject() {
     return {
         routeNo: "",
+        company: "KMB",
         layout: "dual",          /* dual | single | circular */
         signColor: "auto",
         sectionColors: SECTION_COLORS.slice(),

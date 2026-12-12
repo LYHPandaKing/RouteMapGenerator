@@ -42,6 +42,7 @@ function generatePreview() {
 function uiToProject() {
     const p = APP.project;
     p.routeNo = $("routeInput").value.trim().toUpperCase();
+    p.company = $("companySelect").value;
     p.layout = $("layoutMode").value;
     p.signColor = $("signColor").value;
     p.terminusTop = { tc: $("terminusTopTC").value.trim(), en: $("terminusTopEN").value.trim() };
@@ -58,6 +59,7 @@ function uiToProject() {
 function projectToUI() {
     const p = APP.project;
     $("routeInput").value = p.routeNo || "";
+    $("companySelect").value = p.company || "KMB";
     $("layoutMode").value = p.layout;
     $("signColor").value = p.signColor;
     $("terminusTopTC").value = p.terminusTop.tc || "";
@@ -305,7 +307,8 @@ function insertMarker(prefix) {
 /* ---------- 搜尋與載入 ---------- */
 
 function variantLabel(v) {
-    const special = Number(v.service_type) > 1 ? `（特別班次 ${v.service_type}）` : "";
+    const special = APP.project.company === "KMB" && Number(v.service_type) > 1
+        ? `（特別班次 ${v.service_type}）` : "";
     return `${v.orig_tc} → ${v.dest_tc}${special}`;
 }
 
@@ -318,9 +321,10 @@ async function searchRoute() {
     updateStatus(`搜尋路線 ${routeNo} 中…`);
     $("searchBtn").disabled = true;
     try {
-        const variants = await KmbApi.getRouteVariants(routeNo);
+        const company = $("companySelect").value;
+        const variants = await BusApi.getRouteVariants(company, routeNo);
         if (!variants.length) {
-            const similar = await KmbApi.getSimilarRoutes(routeNo);
+            const similar = await BusApi.getSimilarRoutes(company, routeNo);
             updateStatus(`找不到路線 ${routeNo}` +
                 (similar.length ? `，相近路線：${similar.join("、")}` : "。"), "error");
             return;
@@ -339,6 +343,7 @@ async function searchRoute() {
             outbound.some(v => (v.dest_tc || "").includes("循環線"));
         APP.project = defaultProject();
         APP.project.routeNo = routeNo;
+        APP.project.company = company;
         APP.project.layout = isCircular ? "circular" : inbound.length ? "dual" : "single";
         APP.circularStops = null;
         if (!$("timetableText").value.trim()) {
@@ -381,8 +386,8 @@ function selectedVariant(bound) {
 async function loadOutbound() {
     const variant = selectedVariant("O");
     if (!variant) return;
-    const stops = await KmbApi.getRouteStops(
-        APP.project.routeNo, "O", variant.service_type);
+    const stops = await BusApi.getRouteStops(
+        APP.project.company || "KMB", APP.project.routeNo, "O", variant.service_type);
     APP.project.terminusTop = { tc: variant.orig_tc, en: variant.orig_en };
     if (APP.project.layout === "circular") {
         APP.circularStops = stops;
@@ -416,8 +421,8 @@ async function loadInbound() {
         schedulePreview();
         return;
     }
-    const stops = await KmbApi.getRouteStops(
-        APP.project.routeNo, "I", variant.service_type);
+    const stops = await BusApi.getRouteStops(
+        APP.project.company || "KMB", APP.project.routeNo, "I", variant.service_type);
     APP.project.inbound = stops.map(stopToEntry);
     if (APP.editTarget === "inbound") {
         $("entryList").value = serializeEntries(APP.project.inbound);

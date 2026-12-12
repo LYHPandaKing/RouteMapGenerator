@@ -9,6 +9,12 @@
 const GovData = (() => {
 
     const GTFS = "https://static.data.gov.hk/td/pt-headway-tc/";
+    function agencyIdsFor(project) {
+        const company = (project && project.company) || "KMB";
+        if (company === "CTB") return ["CTB", "KMB+CTB", "LWB+CTB"];
+        if (company === "NLB") return ["NLB"];
+        return ["KMB", "LWB", "KMB+CTB", "LWB+CTB"];
+    }
     const CACHE_NAME = "govdata-v1";
     const CACHE_TTL = 7 * 24 * 3600 * 1000;
 
@@ -109,17 +115,17 @@ const GovData = (() => {
         }));
     }
 
-    async function findRoute(routeNo, terminusTc) {
+    async function findRoute(routeNo, terminusTc, project) {
         const routes = parseCsv(await fetchText(GTFS + "routes.txt"));
         const candidates = routes.filter(r =>
             r.route_short_name.toUpperCase() === routeNo &&
-            ["KMB", "LWB"].includes(r.agency_id));
+            agencyIdsFor(project).includes(r.agency_id));
         if (!candidates.length) return null;
         if (candidates.length === 1) return candidates[0];
         const norm = s => (s || "").replace(/[（）()\s]/g, "");
         const match = candidates.find(r =>
             norm(r.route_long_name).includes(norm(terminusTc)));
-        return match || candidates.find(r => r.agency_id === "KMB") || candidates[0];
+        return match || candidates[0];
     }
 
     /* 回傳 { timetableText } */
@@ -264,7 +270,7 @@ const GovData = (() => {
     /* 主入口：按路線號碼載入時間表＋車費＋生效日期 */
     async function loadRouteData(project, onStatus) {
         onStatus("向運輸署開放數據查詢路線中…");
-        const route = await findRoute(project.routeNo, project.terminusTop.tc);
+        const route = await findRoute(project.routeNo, project.terminusTop.tc, project);
         if (!route) {
             throw new Error(`運輸署數據找不到路線 ${project.routeNo}。`);
         }
