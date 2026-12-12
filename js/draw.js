@@ -580,28 +580,32 @@ function drawFareTable(ctx, project, x, y, w, h) {
         setFont(ctx, 15);
         ctx.fillText("（收費表未填寫）", x + w / 2, cy + 34);
     }
+    /* 行高按可用空間縮放，確保所有收費行都顯示到 */
+    const interchangeReserve = project.interchangeText &&
+        project.interchangeText.trim() ? 90 : 8;
+    const rowH = fares.length
+        ? Math.max(36, Math.min(52, (h - 54 - interchangeReserve) / fares.length))
+        : 52;
     fares.forEach((fare, i) => {
-        const rowH = 52;
-        if (cy + rowH > y + h - 6) return;
+        if (cy + rowH > y + h - 4) return;
         ctx.fillStyle = SECTION_COLORS[i % SECTION_COLORS.length];
         ctx.fillRect(x + 3, cy, w - 6, rowH);
         ctx.fillStyle = "#000";
         ctx.textAlign = "left";
         const descW = w - 130;
-        setFont(ctx, 16.5, i === 0 ? "bold" : "");
-        const tcLines = wrapLines(ctx, fare.tc, descW).slice(0, 2);
-        tcLines.forEach((line, li) => {
-            ctx.fillText(line, x + 12, cy + 16 + li * 19);
-        });
+        const tcSize = fitFontSize(ctx, fare.tc, descW, 16.5, i === 0 ? "bold" : "", 12);
+        setFont(ctx, tcSize, i === 0 ? "bold" : "");
+        ctx.fillText(fare.tc, x + 12, cy + rowH * 0.34);
         if (fare.en) {
-            setFont(ctx, 12);
-            const enLines = wrapLines(ctx, fare.en, descW).slice(0, Math.max(0, 2 - tcLines.length + 1));
+            setFont(ctx, 11.5);
+            const enLines = wrapLines(ctx, fare.en, descW).slice(0, 2);
             enLines.forEach((line, li) => {
-                ctx.fillText(line, x + 12, cy + 16 + tcLines.length * 19 + li * 15);
+                ctx.fillText(line, x + 12, cy + rowH * 0.34 + 16 + li * 13.5);
             });
         }
         ctx.textAlign = "right";
-        const amtSize = fitFontSize(ctx, fare.amount, 118, 36, "bold", 18);
+        const amtSize = fitFontSize(ctx, fare.amount, 118,
+            Math.min(36, rowH * 0.72), "bold", 18);
         setFont(ctx, amtSize, "bold");
         ctx.fillText(fare.amount, x + w - 12, cy + rowH / 2 + 2);
         cy += rowH;
@@ -633,7 +637,11 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
     const hasDate = !!(project.effectiveDate && project.effectiveDate.trim());
     const bottomFixed = (hasDate ? 62 + 6 : 0) + 34 + 6 + 36;
     const avail = bottomY - cy - bottomFixed;
-    const timetableH = Math.min(measureTimetable(project), avail - 220);
+    const fareRows = parseFares(project.fareText).length;
+    const fareNeeded = 54 + fareRows * 44 +
+        (project.interchangeText && project.interchangeText.trim() ? 90 : 8);
+    const timetableH = Math.min(measureTimetable(project),
+        Math.max(240, avail - Math.max(220, fareNeeded)));
     drawTimetable(ctx, project, x, cy, w, timetableH);
     cy += timetableH + 8;
     const fareH = bottomY - bottomFixed - cy;
