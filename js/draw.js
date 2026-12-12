@@ -66,47 +66,78 @@ function drawIcon(ctx, type, cx, cy, size) {
     const s = size;
     ctx.save();
     if (type === "tunnel") {
+        /* 官方隧道圖案：白底黑框拱門（頂角切角）＋內拱 */
         ctx.fillStyle = "#ffffff";
-        ctx.strokeStyle = "#222";
-        ctx.lineWidth = 2;
+        ctx.fillRect(cx - s * 0.52, cy - s * 0.52, s * 1.04, s * 1.04);
+        ctx.strokeStyle = "#111";
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.arc(cx, cy + s * 0.28, s * 0.46, Math.PI, 0);
-        ctx.lineTo(cx + s * 0.46, cy + s * 0.5);
-        ctx.lineTo(cx - s * 0.46, cy + s * 0.5);
+        ctx.moveTo(cx - s * 0.46, cy + s * 0.48);
+        ctx.lineTo(cx - s * 0.46, cy - s * 0.18);
+        ctx.lineTo(cx - s * 0.24, cy - s * 0.46);
+        ctx.lineTo(cx + s * 0.24, cy - s * 0.46);
+        ctx.lineTo(cx + s * 0.46, cy - s * 0.18);
+        ctx.lineTo(cx + s * 0.46, cy + s * 0.48);
         ctx.closePath();
         ctx.fill(); ctx.stroke();
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(cx, cy + s * 0.28, s * 0.28, Math.PI, 0);
-        ctx.lineTo(cx + s * 0.28, cy + s * 0.5);
-        ctx.moveTo(cx - s * 0.28, cy + s * 0.5);
-        ctx.lineTo(cx - s * 0.28, cy + s * 0.28);
+        ctx.arc(cx, cy + s * 0.16, s * 0.27, Math.PI, 0);
+        ctx.lineTo(cx + s * 0.27, cy + s * 0.48);
+        ctx.moveTo(cx - s * 0.27, cy + s * 0.48);
+        ctx.lineTo(cx - s * 0.27, cy + s * 0.16);
         ctx.stroke();
     } else if (type === "highway") {
-        ctx.strokeStyle = COL.roadRed;
-        ctx.fillStyle = COL.roadRed;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - s * 0.5); ctx.lineTo(cx, cy + s * 0.5);
-        ctx.moveTo(cx - s * 0.5, cy - s * 0.28); ctx.lineTo(cx + s * 0.5, cy - s * 0.28);
-        ctx.moveTo(cx - s * 0.5, cy + s * 0.28); ctx.lineTo(cx + s * 0.5, cy + s * 0.28);
-        ctx.stroke();
-        [[-0.5, -0.28], [0.5, -0.28], [-0.5, 0.28], [0.5, 0.28]].forEach(p => {
-            ctx.beginPath();
-            ctx.arc(cx + p[0] * s, cy + p[1] * s, 3.2, 0, Math.PI * 2);
-            ctx.fill();
-        });
-    } else if (type === "bbi") {
-        ctx.fillStyle = "#1a8a3c";
-        roundRect(ctx, cx - s * 0.48, cy - s * 0.5, s * 0.96, s, 4);
-        ctx.fill();
+        /* 官方公路圖案：白底紅色交匯標誌（雙線＋橫槓） */
         ctx.fillStyle = "#ffffff";
-        ctx.fillRect(cx - s * 0.36, cy - s * 0.38, s * 0.72, s * 0.34);
-        ctx.fillRect(cx - s * 0.36, cy + s * 0.08, s * 0.3, s * 0.2);
-        ctx.fillRect(cx + s * 0.06, cy + s * 0.08, s * 0.3, s * 0.2);
+        ctx.fillRect(cx - s * 0.52, cy - s * 0.52, s * 1.04, s * 1.04);
+        ctx.fillStyle = "#e60012";
+        /* 上方雙豎 */
+        ctx.fillRect(cx - s * 0.30, cy - s * 0.48, s * 0.20, s * 0.34);
+        ctx.fillRect(cx + s * 0.10, cy - s * 0.48, s * 0.20, s * 0.34);
+        /* 橫槓 */
+        ctx.fillRect(cx - s * 0.52, cy - s * 0.16, s * 1.04, s * 0.20);
+        /* 下方雙豎（向下漸闊） */
         ctx.beginPath();
-        ctx.arc(cx - s * 0.26, cy + s * 0.42, s * 0.11, 0, Math.PI * 2);
-        ctx.arc(cx + s * 0.26, cy + s * 0.42, s * 0.11, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(cx - s * 0.30, cy + s * 0.04);
+        ctx.lineTo(cx - s * 0.10, cy + s * 0.04);
+        ctx.lineTo(cx - s * 0.06, cy + s * 0.50);
+        ctx.lineTo(cx - s * 0.36, cy + s * 0.50);
+        ctx.closePath(); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(cx + s * 0.10, cy + s * 0.04);
+        ctx.lineTo(cx + s * 0.30, cy + s * 0.04);
+        ctx.lineTo(cx + s * 0.36, cy + s * 0.50);
+        ctx.lineTo(cx + s * 0.06, cy + s * 0.50);
+        ctx.closePath(); ctx.fill();
+    } else if (type === "bbi") {
+        /* 官方轉車站圖案：白底綠橙交匯箭頭 */
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(cx - s * 0.52, cy - s * 0.52, s * 1.04, s * 1.04);
+        ctx.strokeStyle = "#1a8a3c";
+        ctx.lineWidth = s * 0.16;
+        ctx.beginPath();
+        ctx.moveTo(cx + s * 0.34, cy - s * 0.34);
+        ctx.lineTo(cx + s * 0.34, cy + s * 0.34);
+        ctx.lineTo(cx - s * 0.34, cy + s * 0.34);
+        ctx.lineTo(cx - s * 0.34, cy - s * 0.10);
+        ctx.stroke();
+        /* 綠箭頭（左上斜入） */
+        ctx.fillStyle = "#37a83c";
+        ctx.beginPath();
+        ctx.moveTo(cx - s * 0.52, cy - s * 0.42);
+        ctx.lineTo(cx - s * 0.08, cy - s * 0.30);
+        ctx.lineTo(cx - s * 0.30, cy - s * 0.02);
+        ctx.lineTo(cx - s * 0.44, cy - s * 0.18);
+        ctx.closePath(); ctx.fill();
+        /* 橙箭頭（右側） */
+        ctx.fillStyle = "#f28c1e";
+        ctx.beginPath();
+        ctx.moveTo(cx + s * 0.52, cy - s * 0.06);
+        ctx.lineTo(cx + s * 0.16, cy + s * 0.10);
+        ctx.lineTo(cx + s * 0.34, cy + s * 0.26);
+        ctx.lineTo(cx + s * 0.44, cy + s * 0.10);
+        ctx.closePath(); ctx.fill();
     } else if (type === "hospital") {
         ctx.fillStyle = "#ffffff";
         ctx.strokeStyle = COL.roadRed;
@@ -244,7 +275,7 @@ function drawEntryColumn(ctx, entries, opts) {
                 opts.lineX + (isRight ? 23 : -23), cy, 15);
         } else if (["tunnel", "highway", "bbi", "mtr"].includes(entry.type)) {
             drawIcon(ctx, entry.type, opts.lineX, cy,
-                Math.min(24, Math.max(15, plan.unit * item.weight * 0.85)));
+                Math.min(30, Math.max(20, plan.unit * item.weight * 1.05)));
         }
         const textX = sideIcon ? labelX + (isRight ? 17 : -17) : labelX;
         const textMaxW = sideIcon ? maxW - 17 : maxW;
