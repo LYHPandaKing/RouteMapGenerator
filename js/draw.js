@@ -294,13 +294,23 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         } else drawableIdx++;
     });
     const bandEdges = [mapTop, ...boundaries, mapBottom];
+    const palette = project.sectionColors && project.sectionColors.length
+        ? project.sectionColors : SECTION_COLORS;
+    if (project.layout === "single") {
+        /* 官方單向：左方白色，分段底色只在線右方 */
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(x, mapTop, w, mapH);
+    }
     for (let i = 0; i < bandEdges.length - 1; i++) {
-        const palette = project.sectionColors && project.sectionColors.length
-            ? project.sectionColors : SECTION_COLORS;
         ctx.fillStyle = boundaries.length
             ? palette[i % palette.length]
             : palette[2] || "#c3d9f2";
-        ctx.fillRect(x, bandEdges[i], w, bandEdges[i + 1] - bandEdges[i]);
+        if (project.layout === "single") {
+            ctx.fillRect(singleLineX - 10, bandEdges[i],
+                x + w - (singleLineX - 10), bandEdges[i + 1] - bandEdges[i]);
+        } else {
+            ctx.fillRect(x, bandEdges[i], w, bandEdges[i + 1] - bandEdges[i]);
+        }
     }
     ctx.strokeStyle = "#222";
     ctx.lineWidth = 1.6;
@@ -329,19 +339,21 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     if (project.layout === "single") {
         drawLine(singleLineX, COL.lineDown);
         if (project.leftSign && project.leftSign.trim()) {
+            /* 官方單向紫牌：只在文字底部，其餘左方白色 */
             const bx = x + 12, bw = singleLineX - x - 42;
+            const lines = project.leftSign.split("\n").map(s => s.trim()).filter(Boolean);
+            const size = 54;
+            const boxH = Math.min(mapH - 24, lines.length * size * 1.18 + 36);
             ctx.fillStyle = "#2e1a5e";
-            ctx.fillRect(bx, mapTop + 12, bw, mapH - 24);
+            ctx.fillRect(bx, mapTop + 10, bw, boxH);
             ctx.fillStyle = "#ffffff";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            const lines = project.leftSign.split("\n").map(s => s.trim()).filter(Boolean);
-            const size = Math.min(56, (mapH - 80) / Math.max(lines.length, 1) / 1.25);
             lines.forEach((line, i) => {
-                const s = fitFontSize(ctx, line, bw - 24, size, "", 16);
+                const s = fitFontSize(ctx, line, bw - 20, size, "", 16);
                 setFont(ctx, s);
                 ctx.fillText(line, bx + bw / 2,
-                    mapTop + mapH / 2 + (i - (lines.length - 1) / 2) * size * 1.25);
+                    mapTop + 10 + 24 + size / 2 + i * size * 1.18);
             });
         }
         drawEntryColumn(ctx, outbound, {
@@ -438,11 +450,12 @@ function drawRightHeader(ctx, project, x, y, w) {
     ctx.fillText("Welcome aboard", x + 10, y + 41);
     if (logoImage && logoImage.complete && logoImage.naturalWidth) {
         const boxW = 182, boxH = 48;
-        const scale = Math.min(boxW / logoImage.naturalWidth,
-            boxH / logoImage.naturalHeight);
+        const srcH = logoImage.naturalHeight * 0.78;
+        const scale = Math.min(boxW / logoImage.naturalWidth, boxH / srcH);
         const dw = logoImage.naturalWidth * scale;
-        const dh = logoImage.naturalHeight * scale;
-        ctx.drawImage(logoImage, x + (boxW - dw) / 2, y + 60 + (boxH - dh) / 2, dw, dh);
+        const dh = srcH * scale;
+        ctx.drawImage(logoImage, 0, 0, logoImage.naturalWidth, srcH,
+            x + (boxW - dw) / 2, y + 60 + (boxH - dh) / 2, dw, dh);
     } else {
         ctx.fillStyle = COL.signRed;
         setFont(ctx, 42, "bold italic");
