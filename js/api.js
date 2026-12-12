@@ -118,6 +118,7 @@ const BusApi = (() => {
                 return (data || []).flatMap(r => (r.directions || []).map(d => ({
                     bound: d.route_seq === 2 ? "I" : "O",
                     service_type: `${r.route_id}-${d.route_seq}`,
+                    pairId: String(r.route_id),
                     orig_tc: d.orig_tc, orig_en: d.orig_en,
                     dest_tc: d.dest_tc, dest_en: d.dest_en,
                     regionLabel: GMB_REGIONS[region] +

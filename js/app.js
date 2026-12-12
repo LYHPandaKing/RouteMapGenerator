@@ -169,7 +169,13 @@ function bindEvents() {
     $("routeInput").addEventListener("keydown", e => {
         if (e.key === "Enter") searchRoute();
     });
-    $("outboundSelect").addEventListener("change", () => loadOutbound());
+    $("outboundSelect").addEventListener("change", async () => {
+        syncInboundSelection();
+        await loadOutbound();
+        if (APP.project.layout === "dual") await loadInbound();
+        projectToUI();
+        generatePreview();
+    });
     $("returnSelect").addEventListener("change", () => loadInbound());
     $("loopPoint").addEventListener("change", () => {
         const idx = Number($("loopPoint").value);
@@ -354,12 +360,10 @@ async function searchRoute() {
             inbound.map((v, i) => `<option value="${i}">${variantLabel(v)}</option>`).join("") +
             `<option value="-1">不使用（單向）</option>`;
 
-        const isCircular = !inbound.length &&
-            outbound.some(v => (v.dest_tc || "").includes("循環線"));
         APP.project = defaultProject();
         APP.project.routeNo = routeNo;
         APP.project.company = company;
-        APP.project.layout = isCircular ? "circular" : inbound.length ? "dual" : "single";
+        syncInboundSelection();
         APP.circularStops = null;
         /* 新路線清除舊時間表／車費，避免撈錯上一條 */
         APP.project.timetableText =
@@ -386,6 +390,21 @@ async function searchRoute() {
     } finally {
         $("searchBtn").disabled = false;
     }
+}
+
+/* 去程同回程要同一條路線配對（小巴同號跨區唔可以撈亂） */
+function syncInboundSelection() {
+    const outbound = APP.variants.filter(v => v.bound === "O");
+    const inbound = APP.variants.filter(v => v.bound === "I");
+    const out = outbound[Number($("outboundSelect").value)] || outbound[0];
+    if (!out) return;
+    const pairKey = v => v.pairId || v.service_type;
+    let idx = inbound.findIndex(v => pairKey(v) === pairKey(out));
+    if (idx < 0 && !out.pairId && inbound.length) idx = 0;
+    $("returnSelect").value = String(idx);
+    const isCircular = idx < 0 && (out.dest_tc || "").includes("循環線");
+    APP.project.layout = isCircular ? "circular" : idx >= 0 ? "dual" : "single";
+    if (APP.project.layout !== "dual") APP.project.inbound = [];
 }
 
 function selectedVariant(bound) {
