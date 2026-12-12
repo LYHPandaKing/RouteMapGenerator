@@ -36,7 +36,7 @@ const OsmStreets = (() => {
     /* entries: 現有條目陣列；回傳插入街道後的新陣列 */
     async function addStreets(entries) {
         const stops = entries.filter(e =>
-            ["stop", "bbi", "hospital", "mtr"].includes(e.type) &&
+            ["stop", "bbi", "hospital", "hotel", "mtr"].includes(e.type) &&
             e.lat != null && e.long != null);
         if (stops.length < 2) {
             throw new Error("站點缺少座標，請先由搜尋載入路線再試。");
@@ -76,7 +76,7 @@ const OsmStreets = (() => {
             if (["road", "tunnel", "highway"].includes(entry.type)) {
                 return; /* 舊街道行由新結果取代 */
             }
-            const isStop = ["stop", "bbi", "hospital", "mtr"].includes(entry.type) &&
+            const isStop = ["stop", "bbi", "hospital", "hotel", "mtr"].includes(entry.type) &&
                 entry.lat != null && entry.long != null;
             if (isStop) {
                 stopIndex++;

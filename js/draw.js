@@ -117,6 +117,17 @@ function drawIcon(ctx, type, cx, cy, size) {
         ctx.fillStyle = COL.roadRed;
         ctx.fillRect(cx - s * 0.11, cy - s * 0.34, s * 0.22, s * 0.68);
         ctx.fillRect(cx - s * 0.34, cy - s * 0.11, s * 0.68, s * 0.22);
+    } else if (type === "hotel") {
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#1a3a8a";
+        ctx.lineWidth = 2;
+        ctx.fillRect(cx - s * 0.42, cy - s * 0.42, s * 0.84, s * 0.84);
+        ctx.strokeRect(cx - s * 0.42, cy - s * 0.42, s * 0.84, s * 0.84);
+        ctx.fillStyle = "#1a3a8a";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        setFont(ctx, s * 0.72, "bold");
+        ctx.fillText("H", cx, cy + 1);
     } else if (type === "mtr") {
         ctx.strokeStyle = COL.roadRed;
         ctx.lineWidth = 3.4;
@@ -219,17 +230,24 @@ function drawEntryColumn(ctx, entries, opts) {
         const color = isRoadLike ? COL.roadRed : "#000000";
 
         /* 黃點中心固定喺箭頭線外側邊（線闊 13，邊位 ±6.5） */
-        if (["stop", "hospital", "mtr", "bbi"].includes(entry.type)) {
+        if (["stop", "hospital", "hotel", "mtr", "bbi"].includes(entry.type)) {
             ctx.fillStyle = "#ffe600";
             ctx.beginPath();
             ctx.arc(opts.lineX + (isRight ? 6.5 : -6.5), cy,
                 plan.unit < 15 ? 6 : 7.2, 0, Math.PI * 2);
             ctx.fill();
         }
-        if (["tunnel", "highway", "bbi", "hospital", "mtr"].includes(entry.type)) {
+        const sideIcon = ["hospital", "hotel"].includes(entry.type);
+        if (sideIcon) {
+            /* 官方：醫院十字／酒店 H 在黃點與站名之間小空間 */
+            drawIcon(ctx, entry.type,
+                opts.lineX + (isRight ? 23 : -23), cy, 15);
+        } else if (["tunnel", "highway", "bbi", "mtr"].includes(entry.type)) {
             drawIcon(ctx, entry.type, opts.lineX, cy,
                 Math.min(24, Math.max(15, plan.unit * item.weight * 0.85)));
         }
+        const textX = sideIcon ? labelX + (isRight ? 17 : -17) : labelX;
+        const textMaxW = sideIcon ? maxW - 17 : maxW;
 
         ctx.fillStyle = color;
         ctx.textBaseline = "middle";
@@ -240,17 +258,17 @@ function drawEntryColumn(ctx, entries, opts) {
             const oneLine = isRight
                 ? [tc, en].filter(Boolean).join(" ")
                 : [en, tc].filter(Boolean).join(" ");
-            const size = fitFontSize(ctx, oneLine, maxW, tcSize, "", 10);
+            const size = fitFontSize(ctx, oneLine, textMaxW, tcSize, "", 10);
             setFont(ctx, size);
-            ctx.fillText(oneLine, labelX, cy);
+            ctx.fillText(oneLine, textX, cy);
         } else {
             const lineGap = Math.min(plan.unit * item.weight * 0.52, tcSize * 1.08);
-            const s1 = fitFontSize(ctx, tc, maxW, tcSize, "", 10);
+            const s1 = fitFontSize(ctx, tc, textMaxW, tcSize, "", 10);
             setFont(ctx, s1);
-            ctx.fillText(tc, labelX, cy - lineGap / 2);
-            const s2 = fitFontSize(ctx, en, maxW, enSize, "", 9);
+            ctx.fillText(tc, textX, cy - lineGap / 2);
+            const s2 = fitFontSize(ctx, en, textMaxW, enSize, "", 9);
             setFont(ctx, s2);
-            ctx.fillText(en, labelX, cy + lineGap / 2 + 1);
+            ctx.fillText(en, textX, cy + lineGap / 2 + 1);
         }
     });
     return plan;

@@ -13,6 +13,7 @@ const ENTRY_PREFIX = {
     highway: "#",
     bbi: "&",
     hospital: "+",
+    hotel: "%",
     mtr: "="
 };
 
@@ -143,6 +144,7 @@ function stopToEntry(stop) {
     let type = "stop";
     if ((stop.tc || "").includes("轉車站")) type = "bbi";
     else if ((stop.tc || "").includes("醫院")) type = "hospital";
+    else if ((stop.tc || "").includes("酒店")) type = "hotel";
     return {
         type,
         tc: stop.tc || "",

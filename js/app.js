@@ -493,7 +493,7 @@ async function loadGovData() {
                 let stopSeq = 0;
                 (APP.project[dir] || []).forEach(entry => {
                     if (entry.type === "section") return;
-                    if (["stop", "bbi", "hospital", "mtr"].includes(entry.type)) {
+                    if (["stop", "bbi", "hospital", "hotel", "mtr"].includes(entry.type)) {
                         stopSeq++;
                         if (seqs.has(stopSeq)) {
                             rebuilt.push({ type: "section", tc: "", en: "" });
