@@ -130,7 +130,53 @@ const BusApi = (() => {
         }));
         return results.flat();
     }
+
+    /* 港鐵巴士：官方 CSV（opendata.mtr.com.hk）冇 CORS，
+       隨網站附帶快照；實時到站 API 只有站 ID 冇站名 */
+    async function mtrData() {
+        if (!caches.mtr) {
+            const parse = text => {
+                const lines = text.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
+                const head = lines[0].split(",");
+                return lines.slice(1).map(line => {
+                    const cells = line.split(",");
+                    const row = {};
+                    head.forEach((h, i) => row[h] = (cells[i] || "").trim());
+                    return row;
+                });
+            };
+            const [routes, stops] = await Promise.all([
+                fetch("assets/mtr-bus-routes.csv").then(r => r.text()),
+                fetch("assets/mtr-bus-stops.csv").then(r => r.text())
+            ]);
+            caches.mtr = { routes: parse(routes), stops: parse(stops) };
+        }
+        return caches.mtr;
+    }
+    async function mtrVariants(routeNo) {
+        const { routes, stops } = await mtrData();
+        return routes.filter(r => r.ROUTE_ID.toUpperCase() === routeNo)
+            .flatMap(r => {
+                const dirs = [...new Set(stops
+                    .filter(s => s.REFERENCE_ID === r.REFERENCE_ID)
+                    .map(s => s.DIRECTION))];
+                const nameTc = r.ROUTE_NAME_CHI.split("至");
+                const nameEn = r.ROUTE_NAME_ENG.split(" to ");
+                return dirs.map(dir => ({
+                    bound: dir,
+                    service_type: r.REFERENCE_ID,
+                    pairId: r.REFERENCE_ID,
+                    orig_tc: dir === "O" ? nameTc[0] : (nameTc[1] || nameTc[0]),
+                    orig_en: dir === "O" ? nameEn[0] : (nameEn[1] || nameEn[0]),
+                    dest_tc: dir === "O" ? (nameTc[1] || "") : nameTc[0],
+                    dest_en: dir === "O" ? (nameEn[1] || "") : nameEn[0],
+                    regionLabel: r.REFERENCE_ID !== r.ROUTE_ID
+                        ? r.ROUTE_NAME_CHI : ""
+                }));
+            });
+    }
     async function getRouteVariants(company, routeNo) {
+        if (company === "MTR") return mtrVariants(routeNo);
         if (company === "GMB") return gmbVariants(routeNo);
         if (company === "CTB") {
             const list = await ctbRoutes();
@@ -160,6 +206,11 @@ const BusApi = (() => {
         return KmbApi.getRouteVariants(routeNo);
     }
     async function getSimilarRoutes(company, routeNo) {
+        if (company === "MTR") {
+            const { routes } = await mtrData();
+            return [...new Set(routes.map(r => r.ROUTE_ID.toUpperCase())
+                .filter(n => n.startsWith(routeNo)))].slice(0, 8);
+        }
         if (company === "GMB") {
             try {
                 const all = (await fetchRaw("https://data.etagmb.gov.hk/route")).data.routes;
@@ -203,6 +254,18 @@ const BusApi = (() => {
     }
     const gmbStopCache = new Map();
     async function getRouteStops(company, routeNo, bound, serviceType) {
+        if (company === "MTR") {
+            const { stops } = await mtrData();
+            return stops.filter(s => s.REFERENCE_ID === serviceType &&
+                    s.DIRECTION === bound)
+                .sort((a, b) => Number(a.STATION_SEQNO) - Number(b.STATION_SEQNO))
+                .map(s => ({
+                    id: s.STATION_ID, tc: s.STATION_NAME_CHI,
+                    en: s.STATION_NAME_ENG,
+                    lat: Number(s.STATION_LATITUDE),
+                    long: Number(s.STATION_LONGITUDE)
+                }));
+        }
         if (company === "GMB") {
             const [routeId, seq] = String(serviceType).split("-");
             const data = (await fetchRaw(
