@@ -1,6 +1,6 @@
 /* ======================================================
    download.js — PNG（954×1320 同官方舊圖尺寸）及
-   A4 PDF（四邊留安全邊距置中，可直接列印）
+   A4 PDF（盡量滿版，只留少許邊距避開列印邊界）
 ====================================================== */
 
 function downloadBlob(blob, filename) {
@@ -26,8 +26,8 @@ function downloadPDF(canvas, routeNo) {
     for (let i = 0; i < binary.length; i++) jpegBytes[i] = binary.charCodeAt(i);
 
     const pageW = 595.28, pageH = 841.89; /* A4 pt */
-    /* 四邊留 12mm 安全邊距，滿版列印都唔會俾影印機裁走內容 */
-    const margin = 34; /* 12mm ≈ 34pt */
+    /* 盡量滿版：只留約 5mm，僅僅避開一般列印機不可列印邊界 */
+    const margin = 14; /* 5mm ≈ 14pt */
     const availW = pageW - margin * 2;
     const availH = pageH - margin * 2;
     const scale = Math.min(availW / PAGE.width, availH / PAGE.height);
