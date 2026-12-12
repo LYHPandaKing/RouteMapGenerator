@@ -1,138 +1,420 @@
 /* ======================================================
-   KMB Route Map Generator v2
-   app.js — 主程式與事件綁定
+   app.js — 主程式：搜尋、載入、編輯、資料庫、下載
 ====================================================== */
 
 const APP = {
-    layoutMode: "single",
-    routeNo: "",
-    variants: [],
-    outboundVariant: null,
-    inboundVariant: null,
-    outboundStops: [],
-    inboundStops: [],
+    project: defaultProject(),
     editTarget: "outbound",
-    loopIndex: -1,
+    variants: [],
+    circularStops: null,
     canvas: null,
     ctx: null
 };
 
-window.addEventListener("DOMContentLoaded", () => {
-    initCanvas();
-    initUI();
-    bindEvents();
-    generatePreview();
-});
+const $ = id => document.getElementById(id);
 
-function initCanvas() {
-    APP.canvas = document.getElementById("routeCanvas");
+window.addEventListener("DOMContentLoaded", () => {
+    APP.canvas = $("routeCanvas");
     APP.canvas.width = PAGE.width;
     APP.canvas.height = PAGE.height;
     APP.ctx = APP.canvas.getContext("2d");
-}
-
-function initUI() {
-    document.getElementById("returnCard").style.display = "none";
-    document.getElementById("circularCard").style.display = "none";
-}
+    bindEvents();
+    renderDatabaseList();
+    generatePreview();
+});
 
 let previewTimer = null;
 function schedulePreview() {
     clearTimeout(previewTimer);
-    previewTimer = setTimeout(generatePreview, 250);
-}
-
-function bindEvents() {
-
-    document.getElementById("searchBtn")
-        .addEventListener("click", searchRoute);
-
-    document.getElementById("routeInput")
-        .addEventListener("keydown", event => {
-            if (event.key === "Enter") searchRoute();
-        });
-
-    document.getElementById("outboundSelect")
-        .addEventListener("change", () => loadDirection("outbound"));
-
-    document.getElementById("returnSelect")
-        .addEventListener("change", () => loadDirection("inbound"));
-
-    document.getElementById("layoutMode")
-        .addEventListener("change", layoutChanged);
-
-    document.getElementById("loopPoint")
-        .addEventListener("change", event => {
-            APP.loopIndex = Number(event.target.value);
-            generatePreview();
-        });
-
-    document.getElementById("templateSelect")
-        .addEventListener("change", generatePreview);
-
-    ["priceInput", "destinationTC", "destinationEN", "stationList"]
-        .forEach(id => {
-            document.getElementById(id)
-                .addEventListener("input", schedulePreview);
-        });
-
-    document.getElementById("editTarget")
-        .addEventListener("change", event => {
-            saveStationList();
-            APP.editTarget = event.target.value;
-            syncStationList();
-        });
-
-    document.getElementById("generateBtn")
-        .addEventListener("click", () => {
-            saveStationList();
-            generatePreview();
-            updateStatus("預覽已更新。", "success");
-        });
-
-    document.getElementById("downloadBtn")
-        .addEventListener("click", downloadPNG);
-}
-
-function layoutChanged() {
-
-    APP.layoutMode = document.getElementById("layoutMode").value;
-
-    const returnCard = document.getElementById("returnCard");
-    const circularCard = document.getElementById("circularCard");
-
-    returnCard.style.display =
-        APP.layoutMode === "dual" ? "block" : "none";
-    circularCard.style.display =
-        APP.layoutMode === "circular" ? "block" : "none";
-
-    generatePreview();
+    previewTimer = setTimeout(generatePreview, 200);
 }
 
 function generatePreview() {
     if (!APP.ctx) return;
-    drawRouteMap(APP.ctx);
+    uiToProject();
+    drawRouteMap(APP.ctx, APP.project);
 }
 
-function updateStatus(message, type = "") {
-    const el = document.getElementById("searchStatus");
+/* ---------- UI <-> project ---------- */
+
+function uiToProject() {
+    const p = APP.project;
+    p.routeNo = $("routeInput").value.trim().toUpperCase();
+    p.layout = $("layoutMode").value;
+    p.signColor = $("signColor").value;
+    p.terminusTop = { tc: $("terminusTopTC").value.trim(), en: $("terminusTopEN").value.trim() };
+    p.terminusBottom = { tc: $("terminusBottomTC").value.trim(), en: $("terminusBottomEN").value.trim() };
+    p.leftSign = $("leftSign").value;
+    p[APP.editTarget] = parseEntries($("entryList").value, p[APP.editTarget]);
+    p.timetableText = $("timetableText").value;
+    p.fareText = $("fareText").value;
+    p.interchangeText = $("interchangeText").value;
+    p.effectiveDate = $("effectiveDate").value;
+}
+
+function projectToUI() {
+    const p = APP.project;
+    $("routeInput").value = p.routeNo || "";
+    $("layoutMode").value = p.layout;
+    $("signColor").value = p.signColor;
+    $("terminusTopTC").value = p.terminusTop.tc || "";
+    $("terminusTopEN").value = p.terminusTop.en || "";
+    $("terminusBottomTC").value = p.terminusBottom.tc || "";
+    $("terminusBottomEN").value = p.terminusBottom.en || "";
+    $("leftSign").value = p.leftSign || "";
+    $("entryList").value = serializeEntries(p[APP.editTarget]);
+    $("timetableText").value = p.timetableText || "";
+    $("fareText").value = p.fareText || "";
+    $("interchangeText").value = p.interchangeText || "";
+    $("effectiveDate").value = p.effectiveDate || "";
+}
+
+function updateStatus(message, type) {
+    const el = $("searchStatus");
     el.innerText = message;
     el.className = "status" + (type ? ` status-${type}` : "");
 }
 
-function getRouteNumber() {
-    return document.getElementById("routeInput")
-        .value.trim().toUpperCase();
+/* ---------- 事件 ---------- */
+
+function bindEvents() {
+    $("searchBtn").addEventListener("click", searchRoute);
+    $("routeInput").addEventListener("keydown", e => {
+        if (e.key === "Enter") searchRoute();
+    });
+    $("outboundSelect").addEventListener("change", () => loadOutbound());
+    $("returnSelect").addEventListener("change", () => loadInbound());
+    $("loopPoint").addEventListener("change", () => {
+        const idx = Number($("loopPoint").value);
+        if (APP.circularStops && idx > 0) {
+            applyCircularSplit(idx);
+            projectToUI();
+            generatePreview();
+        }
+    });
+    $("layoutMode").addEventListener("change", () => {
+        uiToProject();
+        if (APP.project.layout === "circular" &&
+            !APP.project.inbound.length && APP.project.outbound.length > 2) {
+            const stops = APP.project.outbound
+                .filter(e => e.type !== "section")
+                .map(e => ({ id: e.stopId, tc: e.tc, en: e.en, lat: e.lat, long: e.long }));
+            APP.circularStops = stops;
+            const split = splitCircular(stops, APP.project.terminusBottom.tc);
+            APP.project.outbound = split.outbound;
+            APP.project.inbound = split.inbound;
+            populateLoopPoints(split.loopIndex);
+            projectToUI();
+        }
+        generatePreview();
+    });
+    ["signColor", "terminusTopTC", "terminusTopEN", "terminusBottomTC",
+     "terminusBottomEN", "leftSign", "entryList", "timetableText",
+     "fareText", "interchangeText", "effectiveDate"]
+        .forEach(id => $(id).addEventListener("input", schedulePreview));
+
+    $("editTarget").addEventListener("change", e => {
+        uiToProject();
+        APP.editTarget = e.target.value;
+        $("entryList").value = serializeEntries(APP.project[APP.editTarget]);
+    });
+
+    document.querySelectorAll(".insert-btn").forEach(btn => {
+        btn.addEventListener("click", () => insertMarker(btn.dataset.prefix));
+    });
+
+    $("osmBtn").addEventListener("click", addOsmStreets);
+    $("downloadPngBtn").addEventListener("click", () => {
+        uiToProject();
+        drawRouteMap(APP.ctx, APP.project);
+        downloadPNG(APP.canvas, APP.project.routeNo);
+    });
+    $("downloadPdfBtn").addEventListener("click", () => {
+        uiToProject();
+        drawRouteMap(APP.ctx, APP.project);
+        downloadPDF(APP.canvas, APP.project.routeNo);
+    });
+
+    $("dbAddBtn").addEventListener("click", () => {
+        uiToProject();
+        if (!APP.project.routeNo) {
+            dbStatus("請先輸入路線號碼。", "error");
+            return;
+        }
+        const result = RouteDatabase.upsert(APP.project);
+        renderDatabaseList();
+        dbStatus(result === "added"
+            ? `已加入路線 ${APP.project.routeNo} 到資料庫。`
+            : `已更新資料庫內的路線 ${APP.project.routeNo}。`, "success");
+    });
+    $("dbExportBtn").addEventListener("click", () => {
+        uiToProject();
+        if (APP.project.routeNo && APP.project.outbound.length) {
+            RouteDatabase.upsert(APP.project);
+            renderDatabaseList();
+        }
+        if (!RouteDatabase.list().length) {
+            dbStatus("資料庫是空的，請先加入至少一條路線。", "error");
+            return;
+        }
+        RouteDatabase.exportFile();
+        dbStatus(`已 export 資料庫檔案（共 ${RouteDatabase.list().length} 條路線）。`, "success");
+    });
+    $("dbImportBtn").addEventListener("click", () => $("dbImportFile").click());
+    $("dbImportFile").addEventListener("change", async e => {
+        const file = e.target.files[0];
+        e.target.value = "";
+        if (!file) return;
+        try {
+            const result = await RouteDatabase.importFile(file);
+            renderDatabaseList();
+            dbStatus(`Import 完成：新增 ${result.added} 條、更新 ${result.updated} 條，資料庫現有 ${result.total} 條路線。`, "success");
+        } catch (err) {
+            dbStatus(err.message, "error");
+        }
+    });
 }
 
-function getFare() {
-    return document.getElementById("priceInput").value.trim();
+function insertMarker(prefix) {
+    const ta = $("entryList");
+    const start = ta.selectionStart;
+    if (prefix === "---") {
+        const lineStart = ta.value.lastIndexOf("\n", start - 1) + 1;
+        ta.value = ta.value.slice(0, lineStart) + "---\n" + ta.value.slice(lineStart);
+        ta.focus();
+        ta.selectionStart = ta.selectionEnd = lineStart + 4;
+    } else {
+        const lineStart = ta.value.lastIndexOf("\n", start - 1) + 1;
+        const existing = ta.value[lineStart];
+        if (["@", "^", "#", "&", "+", "="].includes(existing)) {
+            ta.value = ta.value.slice(0, lineStart) + prefix + ta.value.slice(lineStart + 1);
+        } else {
+            ta.value = ta.value.slice(0, lineStart) + prefix + ta.value.slice(lineStart);
+        }
+        ta.focus();
+        ta.selectionStart = ta.selectionEnd = start + 1;
+    }
+    schedulePreview();
 }
 
-function getDestinationTC() {
-    return document.getElementById("destinationTC").value;
+/* ---------- 搜尋與載入 ---------- */
+
+function variantLabel(v) {
+    const special = Number(v.service_type) > 1 ? `（特別班次 ${v.service_type}）` : "";
+    return `${v.orig_tc} → ${v.dest_tc}${special}`;
 }
 
-function getDestinationEN() {
-    return document.getElementById("destinationEN").value;
+async function searchRoute() {
+    const routeNo = $("routeInput").value.trim().toUpperCase();
+    if (!routeNo) {
+        updateStatus("請輸入路線號碼。", "error");
+        return;
+    }
+    updateStatus(`搜尋路線 ${routeNo} 中…`);
+    $("searchBtn").disabled = true;
+    try {
+        const variants = await KmbApi.getRouteVariants(routeNo);
+        if (!variants.length) {
+            const similar = await KmbApi.getSimilarRoutes(routeNo);
+            updateStatus(`找不到路線 ${routeNo}` +
+                (similar.length ? `，相近路線：${similar.join("、")}` : "。"), "error");
+            return;
+        }
+        APP.variants = variants;
+        const outbound = variants.filter(v => v.bound === "O");
+        const inbound = variants.filter(v => v.bound === "I");
+
+        $("outboundSelect").innerHTML = outbound.map((v, i) =>
+            `<option value="${i}">${variantLabel(v)}</option>`).join("");
+        $("returnSelect").innerHTML =
+            inbound.map((v, i) => `<option value="${i}">${variantLabel(v)}</option>`).join("") +
+            `<option value="-1">不使用（單向）</option>`;
+
+        const isCircular = !inbound.length &&
+            outbound.some(v => (v.dest_tc || "").includes("循環線"));
+        APP.project = defaultProject();
+        APP.project.routeNo = routeNo;
+        APP.project.layout = isCircular ? "circular" : inbound.length ? "dual" : "single";
+        APP.circularStops = null;
+        if (!$("timetableText").value.trim()) {
+            APP.project.timetableText =
+                "[星期一至星期五 Mondays to Fridays]\n" +
+                "[星期六 Saturdays]\n" +
+                "[星期日及假期 Sundays & Holidays]\n";
+        } else {
+            APP.project.timetableText = $("timetableText").value;
+        }
+        APP.project.fareText = $("fareText").value;
+        APP.editTarget = "outbound";
+        $("editTarget").value = "outbound";
+
+        await loadOutbound();
+        if (APP.project.layout === "dual") await loadInbound();
+        projectToUI();
+        generatePreview();
+        const outCount = APP.project.outbound.filter(e => e.type !== "section").length;
+        const inCount = APP.project.inbound.filter(e => e.type !== "section").length;
+        updateStatus(`已載入路線 ${routeNo}：去程 ${outCount} 項` +
+            (inCount ? `、回程 ${inCount} 項` : "") +
+            `，模式：${{ dual: "雙向", single: "單向", circular: "循環線" }[APP.project.layout]}。`, "success");
+    } catch (err) {
+        updateStatus(`載入失敗：${err.message}`, "error");
+    } finally {
+        $("searchBtn").disabled = false;
+    }
+}
+
+function selectedVariant(bound) {
+    const list = APP.variants.filter(v => v.bound === bound);
+    const select = bound === "O" ? $("outboundSelect") : $("returnSelect");
+    const idx = Number(select.value);
+    return idx >= 0 ? list[idx] : null;
+}
+
+async function loadOutbound() {
+    const variant = selectedVariant("O");
+    if (!variant) return;
+    const stops = await KmbApi.getRouteStops(
+        APP.project.routeNo, "O", variant.service_type);
+    APP.project.terminusTop = { tc: variant.orig_tc, en: variant.orig_en };
+    if (APP.project.layout === "circular") {
+        APP.circularStops = stops;
+        const loopName = (variant.dest_tc || "").replace("（循環線）", "").trim();
+        APP.project.terminusBottom = {
+            tc: loopName,
+            en: (variant.dest_en || "").replace(/\(CIRCULAR\)/i, "").trim()
+        };
+        const split = splitCircular(stops, loopName);
+        APP.project.outbound = split.outbound;
+        APP.project.inbound = split.inbound;
+        populateLoopPoints(split.loopIndex);
+    } else {
+        APP.project.terminusBottom = { tc: variant.dest_tc, en: variant.dest_en };
+        APP.project.outbound = stops.map(stopToEntry);
+    }
+    if (APP.editTarget === "outbound") {
+        $("entryList").value = serializeEntries(APP.project.outbound);
+    }
+    $("terminusTopTC").value = APP.project.terminusTop.tc;
+    $("terminusTopEN").value = APP.project.terminusTop.en;
+    $("terminusBottomTC").value = APP.project.terminusBottom.tc;
+    $("terminusBottomEN").value = APP.project.terminusBottom.en;
+    schedulePreview();
+}
+
+async function loadInbound() {
+    const variant = selectedVariant("I");
+    if (!variant) {
+        APP.project.inbound = [];
+        schedulePreview();
+        return;
+    }
+    const stops = await KmbApi.getRouteStops(
+        APP.project.routeNo, "I", variant.service_type);
+    APP.project.inbound = stops.map(stopToEntry);
+    if (APP.editTarget === "inbound") {
+        $("entryList").value = serializeEntries(APP.project.inbound);
+    }
+    schedulePreview();
+}
+
+function populateLoopPoints(selectedIndex) {
+    if (!APP.circularStops) return;
+    $("loopPoint").innerHTML = APP.circularStops.map((s, i) =>
+        `<option value="${i}"${i === selectedIndex ? " selected" : ""}>${s.tc}</option>`).join("");
+}
+
+function applyCircularSplit(idx) {
+    const entries = APP.circularStops.map(stopToEntry);
+    APP.project.outbound = entries.slice(0, idx + 1);
+    let inbound = entries.slice(idx);
+    if (inbound.length > 1 &&
+        inbound[inbound.length - 1].stopId &&
+        inbound[inbound.length - 1].stopId === entries[0].stopId) {
+        inbound = inbound.slice(0, -1);
+    }
+    APP.project.inbound = inbound;
+    APP.project.terminusBottom = {
+        tc: entries[idx].tc.replace("（循環線）", "").trim(),
+        en: entries[idx].en
+    };
+}
+
+/* ---------- OSM 街道 ---------- */
+
+async function addOsmStreets() {
+    uiToProject();
+    const target = APP.editTarget;
+    const existing = APP.project[target]
+        .filter(e => ["road", "tunnel", "highway"].includes(e.type)).length;
+    if (existing && !confirm(`現有 ${existing} 行街道／隧道／公路將被 OSM 結果取代，繼續？`)) {
+        return;
+    }
+    const btn = $("osmBtn");
+    btn.disabled = true;
+    $("osmStatus").innerText = "向 OpenStreetMap 查詢行車路徑中…";
+    $("osmStatus").className = "status";
+    try {
+        const before = APP.project[target].length;
+        APP.project[target] = await OsmStreets.addStreets(APP.project[target]);
+        $("entryList").value = serializeEntries(APP.project[target]);
+        generatePreview();
+        const added = APP.project[target]
+            .filter(e => ["road", "tunnel", "highway"].includes(e.type)).length;
+        $("osmStatus").innerText =
+            `已加入 ${added} 行途經街道／隧道／公路（${target === "outbound" ? "去程" : "回程"}），請按實際情況增刪修訂。`;
+        $("osmStatus").className = "status status-success";
+    } catch (err) {
+        $("osmStatus").innerText = `加入街道失敗：${err.message}`;
+        $("osmStatus").className = "status status-error";
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+/* ---------- 資料庫 UI ---------- */
+
+function dbStatus(message, type) {
+    const el = $("dbStatus");
+    el.innerText = message;
+    el.className = "status" + (type ? ` status-${type}` : "");
+}
+
+function renderDatabaseList() {
+    const routes = RouteDatabase.list();
+    const container = $("dbList");
+    if (!routes.length) {
+        container.innerText = "資料庫暫時是空的。";
+        return;
+    }
+    container.innerHTML = "";
+    routes.forEach((route, i) => {
+        const item = document.createElement("div");
+        item.className = "db-item";
+        const layoutName = { dual: "雙向", single: "單向", circular: "循環線" }[route.layout] || "";
+        item.innerHTML =
+            `<span class="db-route"></span>` +
+            `<span class="db-desc"></span>` +
+            `<button data-action="load">載入</button>` +
+            `<button data-action="delete">刪除</button>`;
+        item.querySelector(".db-route").innerText = route.routeNo;
+        item.querySelector(".db-desc").innerText =
+            `${route.terminusTop.tc} ⇄ ${route.terminusBottom.tc}（${layoutName}）`;
+        item.querySelector('[data-action="load"]').addEventListener("click", () => {
+            APP.project = Object.assign(defaultProject(), cloneProject(route));
+            APP.circularStops = null;
+            APP.variants = [];
+            projectToUI();
+            generatePreview();
+            updateStatus(`已由資料庫載入路線 ${route.routeNo}。`, "success");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        });
+        item.querySelector('[data-action="delete"]').addEventListener("click", () => {
+            if (confirm(`刪除資料庫內的路線 ${route.routeNo}？`)) {
+                RouteDatabase.remove(i);
+                renderDatabaseList();
+            }
+        });
+        container.appendChild(item);
+    });
 }

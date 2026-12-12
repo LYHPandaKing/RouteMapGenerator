@@ -1,58 +1,76 @@
 /* ======================================================
-   KMB Route Map Generator v2
-   download.js — 以 2 倍解像度下載 PNG（A4 列印尺寸）
+   download.js — PNG（954×1320 同官方舊圖尺寸）及
+   A4 PDF（圖像滿版闊度置中，可直接列印）
 ====================================================== */
 
-function downloadPNG() {
+function downloadBlob(blob, filename) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
 
-    const hasStops =
-        getStopsForDraw("outbound").length > 0 ||
-        getStopsForDraw("inbound").length > 0;
+function downloadPNG(canvas, routeNo) {
+    canvas.toBlob(blob => {
+        if (blob) downloadBlob(blob, `kmb-${routeNo || "route"}-954x1320.png`);
+    }, "image/png");
+}
 
-    if (!hasStops) {
-        updateStatus("請先搜尋路線，載入站點後才可下載。", "error");
-        return;
-    }
+/* 手寫最小 PDF：A4 直向，嵌入 JPEG 圖像 */
+function downloadPDF(canvas, routeNo) {
+    const jpegDataUrl = canvas.toDataURL("image/jpeg", 0.94);
+    const base64 = jpegDataUrl.split(",")[1];
+    const binary = atob(base64);
+    const jpegBytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) jpegBytes[i] = binary.charCodeAt(i);
 
-    const scale = 2;
-    const offscreen = document.createElement("canvas");
-    offscreen.width = PAGE.width * scale;
-    offscreen.height = PAGE.height * scale;
+    const pageW = 595.28, pageH = 841.89; /* A4 pt */
+    const imgW = pageW;
+    const imgH = pageW * PAGE.height / PAGE.width;
+    const imgX = 0;
+    const imgY = (pageH - imgH) / 2;
+    const content = `q ${imgW.toFixed(2)} 0 0 ${imgH.toFixed(2)} ${imgX.toFixed(2)} ${imgY.toFixed(2)} cm /Im0 Do Q`;
 
-    const ctx = offscreen.getContext("2d");
-    ctx.scale(scale, scale);
-    drawRouteMap(ctx);
-
-    const routeNo = APP.routeNo || getRouteNumber() || "route";
-    const modeName = {
-        single: "單向",
-        dual: "雙向",
-        circular: "循環線"
-    }[APP.layoutMode] || APP.layoutMode;
-    const filename = `KMB_${routeNo}_${modeName}.png`;
-
-    const triggerDownload = href => {
-        const link = document.createElement("a");
-        link.download = filename;
-        link.href = href;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
+    const encoder = new TextEncoder();
+    const parts = [];
+    const offsets = [];
+    let length = 0;
+    const push = data => {
+        const bytes = typeof data === "string" ? encoder.encode(data) : data;
+        parts.push(bytes);
+        length += bytes.length;
+    };
+    const object = (num, body) => {
+        offsets[num] = length;
+        push(`${num} 0 obj\n`);
+        if (typeof body === "string") push(body);
+        else body();
+        push("\nendobj\n");
     };
 
-    if (offscreen.toBlob) {
-        offscreen.toBlob(blob => {
-            if (!blob) {
-                triggerDownload(offscreen.toDataURL("image/png"));
-                return;
-            }
-            const url = URL.createObjectURL(blob);
-            triggerDownload(url);
-            setTimeout(() => URL.revokeObjectURL(url), 4000);
-        }, "image/png");
-    } else {
-        triggerDownload(offscreen.toDataURL("image/png"));
-    }
+    push("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+    object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+    object(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] ` +
+        `/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
+    object(4, () => {
+        push(`<< /Type /XObject /Subtype /Image /Width ${PAGE.width} /Height ${PAGE.height} ` +
+            `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode ` +
+            `/Length ${jpegBytes.length} >>\nstream\n`);
+        push(jpegBytes);
+        push("\nendstream");
+    });
+    object(5, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
 
-    updateStatus(`已下載 ${filename}（${offscreen.width} × ${offscreen.height}）。`, "success");
+    const xrefPos = length;
+    let xref = "xref\n0 6\n0000000000 65535 f \n";
+    for (let i = 1; i <= 5; i++) {
+        xref += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
+    }
+    push(xref);
+    push(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+
+    const blob = new Blob(parts, { type: "application/pdf" });
+    downloadBlob(blob, `kmb-${routeNo || "route"}-A4.pdf`);
 }

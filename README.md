@@ -1,42 +1,42 @@
-# 九巴路線圖生成器 KMB Route Map Generator
+# 九巴舊版路線圖生成器 KMB Old-Style Route Map Generator
 
-非官方工具：輸入九巴路線號碼，自動載入站點並生成 A4 路線圖，可下載 PNG。
+非官方工具：融合九巴開放數據（data.etabus.gov.hk）與 OpenStreetMap，
+復刻舊款九巴車廂路線圖，輸出尺寸與官方舊圖相同（**954 × 1320**），
+另可生成 A4 PDF 直接列印。
 
 **網站：** https://lyhpandaking.github.io/RouteMapGenerator/
 
 ## 功能
 
-- 搜尋九巴路線，自動列出去程／回程及特別班次
-- 站點資料來自 [data.etabus.gov.hk](https://data.etabus.gov.hk) 開放資料（雙語站名）
-- 三種路線模式：單向、雙向（去程＋回程）、循環線（可選循環點）
-- 三種樣式：KMB 舊版、KMB 新版、E-Display
-- 可編輯收費、目的地（中／英）及站點列表（每行一站，格式：`中文站名 | English`）
-- A4 直向預覽（794 × 1123），下載 2 倍解像度 PNG（1588 × 2246）
+- **搜尋路線**：輸入路線號碼，自動載入去程／回程班次與雙語站點，
+  自動判斷雙向／單向／循環線佈局（循環線為雙線＋底部連接，循環點可改選）。
+- **復刻佈局**：左邊雙線路線圖（右線去程啡紅向下、左線回程橄欖綠向上、
+  黃點車站、紅字街道、分段底色），右邊歡迎牌、路線號碼牌
+  （過海隧道線紅底、西隧 9 字頭綠底、其餘黑底，可手動覆寫）、
+  時間表、收費表、生效日期紅條、乘客熱線。
+- **文字佈局編輯**：每行一項 `中文 | English`；
+  `@`街道、`^`隧道、`#`高速公路、`&`轉車站、`+`醫院、`=`港鐵站、
+  `---`收費分段界線。時間表與收費表同樣以文字格式編輯。
+- **OSM 街道**：按站與站之間實際行車路徑（OpenStreetMap／OSRM）
+  自動加入途經街道，之後可自行增刪修訂。
+- **下載**：PNG（954×1320，與官方舊圖同尺寸）；A4 PDF（滿版闊度置中）。
+- **多路線資料庫**：GitHub Pages 不能儲存資料，資料庫以 JSON 檔案形式
+  export／import——一個檔案可存多條路線，可傳給任何人在本頁 import
+  讀取生成；之後再新增路線再 export，會累積到同一個檔案。
+  資料庫同時會存在瀏覽器 localStorage，重新整理不會遺失。
 
-## 使用方法
+## 檔案結構
 
-1. 輸入路線號碼（例如 `960`），按「搜尋」
-2. 選擇去程／回程方向及路線模式
-3. 按需要修改收費、目的地及站名，預覽會自動更新
-4. 按「Download PNG」下載路線圖
+- `index.html` / `style.css` — 介面
+- `js/api.js` — 九巴開放數據 API
+- `js/model.js` — 數據模型與文字格式互轉
+- `js/draw.js` — 舊版路線圖繪製（954×1320）
+- `js/osm.js` — OpenStreetMap 途經街道
+- `js/database.js` — 多路線資料庫 export／import
+- `js/download.js` — PNG／A4 PDF 下載
+- `js/app.js` — 主程式
 
-## 技術
+## 聲明
 
-純靜態網站（HTML / CSS / JavaScript），以 Canvas 繪製路線圖，
-透過 GitHub Pages 部署，毋須後端伺服器。
-
-```
-index.html      頁面結構
-style.css       樣式
-js/api.js       九巴開放資料 API
-js/search.js    路線搜尋與方向載入
-js/editor.js    站點列表編輯、目的地、循環點
-js/layout.js    站點排版計算
-js/draw.js      路線圖繪製（三種樣式）
-js/download.js  PNG 下載
-js/app.js       主程式與事件綁定
-```
-
-## 免責聲明
-
-本工具與九巴（KMB）無關，站點資料只供參考，請以九巴官方公布為準。
+非官方工具，與九巴（KMB）無關。站點資料來自 data.etabus.gov.hk 開放資料，
+街道資料來自 OpenStreetMap 貢獻者，只供參考，請以官方公布為準。

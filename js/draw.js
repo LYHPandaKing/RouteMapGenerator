@@ -1,424 +1,673 @@
 /* ======================================================
-   KMB Route Map Generator v2
-   draw.js — 路線圖繪製（舊版／新版／E-Display 三種樣式）
+   draw.js — 復刻九巴舊版車廂路線圖（954×1320）
+   左：雙線路線圖（右線去程啡紅向下／左線回程橄欖綠向上）
+   右：歡迎牌＋路線牌、時間表、收費表、生效日期、熱線
 ====================================================== */
 
-const TEMPLATES = {
-    old: {
-        background: "#ffffff",
-        headerBg: "#d6001c",
-        headerText: "#ffffff",
-        headerSub: "rgba(255,255,255,.85)",
-        routeColor: "#d6001c",
-        text: "#222222",
-        subText: "#666666",
-        fareBg: "#ffffff",
-        fareText: "#d6001c",
-        divider: "#e5e5e5",
-        footer: "#999999"
-    },
-    new: {
-        background: "#ffffff",
-        headerBg: "#ffffff",
-        headerText: "#1a1a1a",
-        headerSub: "#666666",
-        routeColor: "#d6001c",
-        text: "#1a1a1a",
-        subText: "#777777",
-        fareBg: "#d6001c",
-        fareText: "#ffffff",
-        divider: "#eeeeee",
-        footer: "#aaaaaa"
-    },
-    edisplay: {
-        background: "#111418",
-        headerBg: "#111418",
-        headerText: "#ffffff",
-        headerSub: "#ffb3ba",
-        routeColor: "#ff2b3a",
-        text: "#f5f5f5",
-        subText: "#b9c0c7",
-        fareBg: "#ff2b3a",
-        fareText: "#ffffff",
-        divider: "#2a2f36",
-        footer: "#7c858f"
-    }
+const FONT = '"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif';
+const COL = {
+    brown: "#8a4b2a",
+    lineDown: "#8f3a1d",
+    lineUp: "#5c7028",
+    roadRed: "#c8102e",
+    olive: "#8a9455",
+    signBlack: "#000000",
+    signRed: "#e60012",
+    signGreen: "#009a44"
 };
 
-const FONT_TC = '"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif';
+function setFont(ctx, size, weight) {
+    ctx.font = `${weight || ""} ${size}px ${FONT}`.trim();
+}
 
-/* 文字太長時以 … 截斷 */
-function fitText(ctx, text, maxWidth) {
-    if (!text) return "";
-    if (ctx.measureText(text).width <= maxWidth) return text;
-    let result = text;
-    while (result.length > 1 &&
-           ctx.measureText(result + "…").width > maxWidth) {
-        result = result.slice(0, -1);
+function fitFontSize(ctx, text, maxWidth, baseSize, weight, minSize) {
+    let size = baseSize;
+    setFont(ctx, size, weight);
+    while (size > (minSize || 9) && ctx.measureText(text).width > maxWidth) {
+        size -= 1;
+        setFont(ctx, size, weight);
     }
-    return result + "…";
+    return size;
+}
+
+function wrapLines(ctx, text, maxWidth) {
+    const lines = [];
+    String(text || "").split("\n").forEach(paragraph => {
+        if (!paragraph) { lines.push(""); return; }
+        let line = "";
+        for (const ch of paragraph) {
+            if (ctx.measureText(line + ch).width > maxWidth && line) {
+                lines.push(line);
+                line = ch;
+            } else {
+                line += ch;
+            }
+        }
+        if (line) lines.push(line);
+    });
+    return lines;
 }
 
 function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.arcTo(x + w, y, x + w, y + r, r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-    ctx.lineTo(x + r, y + h);
-    ctx.arcTo(x, y + h, x, y + h - r, r);
-    ctx.lineTo(x, y + r);
-    ctx.arcTo(x, y, x + r, y, r);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
 }
 
-/* ---------- 頁首 ---------- */
+/* ---------------- 圖標 ---------------- */
 
-function drawHeader(ctx, palette) {
-
-    const W = PAGE.width;
-    const routeNo = APP.routeNo || getRouteNumber() || "—";
-    const destTC = getDestinationTC().trim();
-    const destEN = getDestinationEN().trim();
-    const fare = getFare().trim();
-    const template = document.getElementById("templateSelect").value;
-
-    ctx.fillStyle = palette.headerBg;
-    ctx.fillRect(0, 0, W, 132);
-
-    if (template === "new" || template === "edisplay") {
-        /* 路線號碼紅色牌 */
-        ctx.fillStyle = palette.routeColor;
-        roundRect(ctx, 36, 28, 170, 76, 12);
+function drawIcon(ctx, type, cx, cy, size) {
+    const s = size;
+    ctx.save();
+    if (type === "tunnel") {
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#222";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy + s * 0.28, s * 0.46, Math.PI, 0);
+        ctx.lineTo(cx + s * 0.46, cy + s * 0.5);
+        ctx.lineTo(cx - s * 0.46, cy + s * 0.5);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, cy + s * 0.28, s * 0.28, Math.PI, 0);
+        ctx.lineTo(cx + s * 0.28, cy + s * 0.5);
+        ctx.moveTo(cx - s * 0.28, cy + s * 0.5);
+        ctx.lineTo(cx - s * 0.28, cy + s * 0.28);
+        ctx.stroke();
+    } else if (type === "highway") {
+        ctx.strokeStyle = COL.roadRed;
+        ctx.fillStyle = COL.roadRed;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - s * 0.5); ctx.lineTo(cx, cy + s * 0.5);
+        ctx.moveTo(cx - s * 0.5, cy - s * 0.28); ctx.lineTo(cx + s * 0.5, cy - s * 0.28);
+        ctx.moveTo(cx - s * 0.5, cy + s * 0.28); ctx.lineTo(cx + s * 0.5, cy + s * 0.28);
+        ctx.stroke();
+        [[-0.5, -0.28], [0.5, -0.28], [-0.5, 0.28], [0.5, 0.28]].forEach(p => {
+            ctx.beginPath();
+            ctx.arc(cx + p[0] * s, cy + p[1] * s, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+        });
+    } else if (type === "bbi") {
+        ctx.fillStyle = "#1a8a3c";
+        roundRect(ctx, cx - s * 0.48, cy - s * 0.5, s * 0.96, s, 4);
         ctx.fill();
         ctx.fillStyle = "#ffffff";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.font = `bold ${routeNo.length > 4 ? 40 : 52}px Arial,${FONT_TC}`;
-        ctx.fillText(routeNo, 36 + 85, 68);
-        ctx.textAlign = "left";
-    } else {
-        ctx.fillStyle = palette.headerText;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.font = `bold ${routeNo.length > 4 ? 56 : 72}px Arial,${FONT_TC}`;
-        ctx.fillText(routeNo, 36, 66);
-    }
-
-    const textX = template === "old" ? 36 + Math.max(150, routeNo.length * 46) : 230;
-
-    ctx.fillStyle = palette.headerText;
-    ctx.textBaseline = "alphabetic";
-    ctx.font = `bold 34px ${FONT_TC}`;
-    ctx.fillText(
-        fitText(ctx, destTC ? `往 ${destTC}` : "請搜尋路線", W - textX - 170),
-        textX, 62
-    );
-
-    ctx.fillStyle = palette.headerSub;
-    ctx.font = "19px Arial,sans-serif";
-    ctx.fillText(
-        fitText(ctx, destEN ? `To ${destEN}` : "KMB Route Map Generator", W - textX - 170),
-        textX, 96
-    );
-
-    /* 收費 */
-    if (fare) {
-        const label = fare.startsWith("$") ? fare : `$${fare}`;
-        ctx.font = "bold 26px Arial,sans-serif";
-        const w = Math.max(104, ctx.measureText(label).width + 36);
-        ctx.fillStyle = palette.fareBg;
-        roundRect(ctx, W - 36 - w, 34, w, 64, 10);
-        ctx.fill();
-        ctx.fillStyle = palette.fareText;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.font = "15px Arial," + FONT_TC;
-        ctx.fillText("全程收費", W - 36 - w / 2, 52);
-        ctx.font = "bold 26px Arial,sans-serif";
-        ctx.fillText(label, W - 36 - w / 2, 80);
-        ctx.textAlign = "left";
-        ctx.textBaseline = "alphabetic";
-    }
-
-    if (template !== "old") {
-        ctx.fillStyle = palette.routeColor;
-        ctx.fillRect(0, 132, W, 5);
-    }
-}
-
-function drawFooter(ctx, palette) {
-    ctx.fillStyle = palette.footer;
-    ctx.font = `14px ${FONT_TC}`;
-    ctx.textAlign = "center";
-    ctx.fillText(
-        "非官方工具 Unofficial Tool｜資料來源：data.etabus.gov.hk｜只供參考",
-        PAGE.width / 2,
-        PAGE.height - 22
-    );
-    ctx.textAlign = "left";
-}
-
-/* ---------- 站點欄（單向／雙向共用） ---------- */
-
-function drawStopColumn(ctx, stops, area, palette, maxColumns = 2) {
-
-    if (!stops.length) {
-        ctx.fillStyle = palette.subText;
-        ctx.font = `20px ${FONT_TC}`;
-        ctx.textAlign = "center";
-        ctx.fillText("未有站點資料", area.x + area.width / 2, area.y + 60);
-        ctx.textAlign = "left";
-        return;
-    }
-
-    const layout = columnLayout(stops.length, area, maxColumns);
-    const { points, spacing } = layout;
-    const bilingual = spacing >= 40;
-    const tcSize = bilingual
-        ? (spacing >= 48 ? 21 : 19)
-        : Math.max(11, Math.min(17, Math.floor(spacing * 0.68)));
-    const enSize = 13;
-
-    /* 路線（逐欄畫線，欄與欄之間以弧線連接） */
-    ctx.strokeStyle = palette.routeColor;
-    ctx.lineWidth = 6;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-
-    let columnStart = 0;
-    for (let i = 1; i <= points.length; i++) {
-        if (i === points.length || points[i].column !== points[columnStart].column) {
-            const first = points[columnStart];
-            const last = points[i - 1];
-            ctx.beginPath();
-            ctx.moveTo(first.x, first.y);
-            ctx.lineTo(last.x, last.y);
-            ctx.stroke();
-            /* 連接下一欄 */
-            if (i < points.length) {
-                const next = points[i];
-                ctx.beginPath();
-                ctx.moveTo(last.x, last.y);
-                ctx.bezierCurveTo(
-                    last.x, last.y + 44,
-                    next.x, next.y - 44,
-                    next.x, next.y
-                );
-                ctx.stroke();
-            }
-            columnStart = i;
-        }
-    }
-
-    /* 站點與站名 */
-    stops.forEach((stop, i) => {
-        const p = points[i];
-        const isTerminal = i === 0 || i === stops.length - 1;
-        const labelX = p.x + 24;
-        const labelMax = p.columnWidth - 58;
-
+        ctx.fillRect(cx - s * 0.36, cy - s * 0.38, s * 0.72, s * 0.34);
+        ctx.fillRect(cx - s * 0.36, cy + s * 0.08, s * 0.3, s * 0.2);
+        ctx.fillRect(cx + s * 0.06, cy + s * 0.08, s * 0.3, s * 0.2);
         ctx.beginPath();
-        ctx.arc(p.x, p.y, isTerminal ? 11 : 8, 0, Math.PI * 2);
-        ctx.fillStyle = isTerminal ? palette.routeColor : palette.background;
+        ctx.arc(cx - s * 0.26, cy + s * 0.42, s * 0.11, 0, Math.PI * 2);
+        ctx.arc(cx + s * 0.26, cy + s * 0.42, s * 0.11, 0, Math.PI * 2);
         ctx.fill();
-        ctx.lineWidth = 3.5;
-        ctx.strokeStyle = palette.routeColor;
+    } else if (type === "hospital") {
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = COL.roadRed;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, s * 0.5, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = COL.roadRed;
+        ctx.fillRect(cx - s * 0.11, cy - s * 0.34, s * 0.22, s * 0.68);
+        ctx.fillRect(cx - s * 0.34, cy - s * 0.11, s * 0.68, s * 0.22);
+    } else if (type === "mtr") {
+        ctx.strokeStyle = COL.roadRed;
+        ctx.lineWidth = 3.4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, s * 0.44, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx - s * 0.44, cy); ctx.lineTo(cx + s * 0.44, cy);
+        ctx.moveTo(cx, cy - s * 0.44); ctx.lineTo(cx, cy + s * 0.44);
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+    }
+    ctx.restore();
+}
 
-        ctx.textAlign = "left";
-        if (bilingual && stop.en) {
-            ctx.fillStyle = palette.text;
-            ctx.font = `bold ${tcSize}px ${FONT_TC}`;
-            ctx.fillText(fitText(ctx, stop.tc, labelMax), labelX, p.y - 1);
-            ctx.fillStyle = palette.subText;
-            ctx.font = `${enSize}px Arial,sans-serif`;
-            ctx.fillText(fitText(ctx, stop.en, labelMax), labelX, p.y + enSize + 4);
+/* ---------------- 左邊路線圖 ---------------- */
+
+function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel) {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = "#222";
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(x, y, w, h);
+    ctx.fillStyle = "#000";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const tc = terminus.tc || "";
+    const en = terminus.en || "";
+    let textY = y + h / 2;
+    if (circularLabel) {
+        setFont(ctx, 17, "bold");
+        ctx.fillText("（循環線） CIRCULAR", x + w / 2, y + 16);
+        textY = y + h / 2 + 12;
+    }
+    const oneLine = [tc, en].filter(Boolean).join("  ");
+    if (!oneLine) return;
+    const size = fitFontSize(ctx, oneLine, w - 70, 30, "", 14);
+    if (size >= 19 || !en || !tc) {
+        setFont(ctx, size);
+        ctx.fillText(oneLine, x + w / 2, textY);
+    } else {
+        const s1 = fitFontSize(ctx, tc, w - 70, 24, "", 13);
+        setFont(ctx, s1);
+        ctx.fillText(tc, x + w / 2, textY - 13);
+        const s2 = fitFontSize(ctx, en, w - 70, 18, "", 11);
+        setFont(ctx, s2);
+        ctx.fillText(en, x + w / 2, textY + 13);
+    }
+}
+
+function drawEntryColumn(ctx, entries, opts) {
+    const drawable = entries.filter(e => e.type !== "section");
+    const n = drawable.length;
+    if (!n) return;
+    const slot = opts.height / n;
+    const tcSize = Math.max(9, Math.min(19, slot * 0.42));
+    const enSize = Math.max(8, tcSize * 0.84);
+    const isRight = opts.side === "right";
+    const labelX = isRight ? opts.lineX + 17 : opts.lineX - 17;
+    const maxW = isRight
+        ? (opts.mapX + opts.mapW - 6) - labelX
+        : labelX - (opts.mapX + 6);
+
+    drawable.forEach((entry, i) => {
+        const cy = opts.top + (i + 0.5) * slot;
+        const isRoadLike = ["road", "tunnel", "highway"].includes(entry.type);
+        const color = isRoadLike ? COL.roadRed : "#000000";
+
+        if (["stop", "hospital", "mtr", "bbi"].includes(entry.type)) {
+            ctx.fillStyle = "#ffe600";
+            ctx.beginPath();
+            ctx.arc(opts.lineX + (isRight ? 8 : -8), cy, Math.min(7.5, slot * 0.32), 0, Math.PI * 2);
+            ctx.fill();
+        }
+        if (["tunnel", "highway", "bbi", "hospital", "mtr"].includes(entry.type)) {
+            drawIcon(ctx, entry.type, opts.lineX, cy, Math.min(24, Math.max(15, slot * 0.8)));
+        }
+
+        ctx.fillStyle = color;
+        ctx.textBaseline = "middle";
+        ctx.textAlign = isRight ? "left" : "right";
+        const tc = entry.tc || "";
+        const en = entry.en || "";
+        const oneLine = isRight
+            ? [tc, en].filter(Boolean).join(" ")
+            : [en, tc].filter(Boolean).join(" ");
+        setFont(ctx, tcSize);
+        if (!en || !tc || ctx.measureText(oneLine).width <= maxW) {
+            const size = fitFontSize(ctx, oneLine, maxW, tcSize, "", 8.5);
+            setFont(ctx, size);
+            ctx.fillText(oneLine, labelX, cy);
         } else {
-            ctx.fillStyle = palette.text;
-            ctx.font = `bold ${tcSize}px ${FONT_TC}`;
-            ctx.textBaseline = "middle";
-            ctx.fillText(fitText(ctx, stop.tc, labelMax), labelX, p.y + 1);
-            ctx.textBaseline = "alphabetic";
+            const lineGap = Math.min(slot * 0.46, tcSize * 1.12);
+            const s1 = fitFontSize(ctx, tc, maxW, tcSize, "", 8.5);
+            setFont(ctx, s1);
+            ctx.fillText(tc, labelX, cy - lineGap / 2);
+            const s2 = fitFontSize(ctx, en, maxW, enSize, "", 8);
+            setFont(ctx, s2);
+            ctx.fillText(en, labelX, cy + lineGap / 2 + 1);
         }
     });
 }
 
-/* ---------- 三種模式 ---------- */
+function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
+    const topBandH = 54;
+    const bottomBandH = project.layout === "circular" ? 74 : 54;
+    const mapTop = y + topBandH;
+    const mapBottom = bottomY - bottomBandH;
+    const mapH = mapBottom - mapTop;
 
-function drawSingle(ctx, palette) {
-    const stops = getStopsForDraw("outbound");
-    drawStopColumn(
-        ctx, stops,
-        { x: 48, y: 176, width: PAGE.width - 96, height: PAGE.height - 176 - 64 },
-        palette, 2
-    );
-}
-
-function drawDual(ctx, palette) {
-
-    const outbound = getStopsForDraw("outbound");
-    const inbound = getStopsForDraw("inbound");
-    const half = (PAGE.width - 96) / 2;
-
-    const headings = [
-        {
-            title: "去程",
-            dest: APP.outboundVariant ? `往 ${APP.outboundVariant.dest_tc}` : "",
-            x: 48
-        },
-        {
-            title: "回程",
-            dest: APP.inboundVariant ? `往 ${APP.inboundVariant.dest_tc}` : "（未選擇）",
-            x: 48 + half + 12
-        }
-    ];
-
-    headings.forEach(h => {
-        ctx.fillStyle = palette.routeColor;
-        ctx.font = `bold 24px ${FONT_TC}`;
-        ctx.fillText(h.title, h.x, 182);
-        ctx.fillStyle = palette.text;
-        ctx.font = `bold 19px ${FONT_TC}`;
-        ctx.fillText(fitText(ctx, h.dest, half - 90), h.x + 62, 182);
+    /* 分段底色：按去程分段界線位置橫向分段 */
+    const outbound = project.outbound || [];
+    const drawableOut = outbound.filter(e => e.type !== "section").length;
+    const boundaries = [];
+    let count = 0;
+    outbound.forEach(e => {
+        if (e.type === "section") {
+            if (drawableOut > 0) boundaries.push(mapTop + (count / drawableOut) * mapH);
+        } else count++;
     });
+    const bandEdges = [mapTop, ...boundaries, mapBottom];
+    for (let i = 0; i < bandEdges.length - 1; i++) {
+        ctx.fillStyle = boundaries.length
+            ? SECTION_COLORS[i % SECTION_COLORS.length]
+            : "#c9dff2";
+        ctx.fillRect(x, bandEdges[i], w, bandEdges[i + 1] - bandEdges[i]);
+    }
+    ctx.strokeStyle = "#222";
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(x, mapTop, w, mapH);
 
-    ctx.strokeStyle = palette.divider;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(PAGE.width / 2, 200);
-    ctx.lineTo(PAGE.width / 2, PAGE.height - 60);
-    ctx.stroke();
+    const leftLineX = x + w * 0.465;
+    const rightLineX = x + w * 0.535;
+    const singleLineX = x + w * 0.485;
+    const lineW = 13;
 
-    const area = { y: 224, width: half - 12, height: PAGE.height - 224 - 64 };
-    drawStopColumn(ctx, outbound, { ...area, x: 48 }, palette, 1);
-    drawStopColumn(ctx, inbound, { ...area, x: 48 + half + 12 }, palette, 1);
-}
-
-function drawCircular(ctx, palette) {
-
-    const stops = getStopsForDraw("outbound");
-    const area = {
-        x: 36, y: 168,
-        width: PAGE.width - 72,
-        height: PAGE.height - 168 - 60
+    const drawLine = (lx, color) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(lx - lineW / 2, mapTop, lineW, mapH);
+    };
+    const drawArrow = (lx, color, dir) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        if (dir === "down") {
+            ctx.moveTo(lx - 16, mapBottom - 4);
+            ctx.lineTo(lx + 16, mapBottom - 4);
+            ctx.lineTo(lx, mapBottom + 24);
+        } else {
+            ctx.moveTo(lx - 16, mapTop + 4);
+            ctx.lineTo(lx + 16, mapTop + 4);
+            ctx.lineTo(lx, mapTop - 24);
+        }
+        ctx.closePath();
+        ctx.fill();
     };
 
-    if (!stops.length) {
-        drawStopColumn(ctx, stops, area, palette, 1);
+    if (project.layout === "single") {
+        drawLine(singleLineX, COL.lineDown);
+        if (project.leftSign && project.leftSign.trim()) {
+            const bx = x + 12, bw = singleLineX - x - 42;
+            ctx.fillStyle = "#2e1a5e";
+            ctx.fillRect(bx, mapTop + 12, bw, mapH - 24);
+            ctx.fillStyle = "#ffffff";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            const lines = project.leftSign.split("\n").map(s => s.trim()).filter(Boolean);
+            const size = Math.min(56, (mapH - 80) / Math.max(lines.length, 1) / 1.25);
+            lines.forEach((line, i) => {
+                const s = fitFontSize(ctx, line, bw - 24, size, "", 16);
+                setFont(ctx, s);
+                ctx.fillText(line, bx + bw / 2,
+                    mapTop + mapH / 2 + (i - (lines.length - 1) / 2) * size * 1.25);
+            });
+        }
+        drawEntryColumn(ctx, outbound, {
+            lineX: singleLineX, side: "right", top: mapTop, height: mapH, mapX: x, mapW: w
+        });
+    } else {
+        drawLine(leftLineX, COL.lineUp);
+        drawLine(rightLineX, COL.lineDown);
+        if (project.layout === "circular") {
+            ctx.fillStyle = COL.lineDown;
+            ctx.fillRect(leftLineX, mapBottom - 16, (rightLineX - leftLineX) / 2, 11);
+            ctx.fillStyle = COL.lineUp;
+            ctx.fillRect((leftLineX + rightLineX) / 2, mapBottom - 16, (rightLineX - leftLineX) / 2, 11);
+        }
+        drawEntryColumn(ctx, outbound, {
+            lineX: rightLineX, side: "right", top: mapTop, height: mapH, mapX: x, mapW: w
+        });
+        /* 回程按行車次序儲存，顯示時倒序（由底至頂） */
+        drawEntryColumn(ctx, (project.inbound || []).slice().reverse(), {
+            lineX: leftLineX, side: "left", top: mapTop, height: mapH, mapX: x, mapW: w
+        });
+    }
+
+    if (!outbound.length && !(project.inbound || []).length) {
+        ctx.fillStyle = "rgba(0,0,0,.45)";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        setFont(ctx, 22);
+        ctx.fillText("搜尋路線後，站點會自動載入", x + w / 2, mapTop + mapH / 2 - 16);
+        setFont(ctx, 16);
+        ctx.fillText("Search a route to load its stops", x + w / 2, mapTop + mapH / 2 + 16);
+    }
+
+    drawTerminusBand(ctx, x, y, w, topBandH, project.terminusTop, false);
+    drawTerminusBand(ctx, x, mapBottom, w, bottomBandH, project.terminusBottom,
+        project.layout === "circular");
+
+    if (project.layout === "single") {
+        drawArrow(singleLineX, COL.lineDown, "down");
+    } else {
+        drawArrow(rightLineX, COL.lineDown, "down");
+        drawArrow(leftLineX, COL.lineUp, "up");
+    }
+
+    /* 底部橄欖綠圖例條 */
+    const legendY = bottomY + 6;
+    ctx.fillStyle = COL.olive;
+    ctx.fillRect(x, legendY, w, 34);
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillStyle = COL.roadRed;
+    setFont(ctx, 13.5);
+    ctx.fillText("紅字表示途經街道", x + 34, legendY + 11);
+    setFont(ctx, 10.5);
+    ctx.fillText("Roads observed are shown in red", x + 12, legendY + 25);
+    ctx.fillStyle = "#000";
+    setFont(ctx, 13.5);
+    ctx.fillText("黑字表示途經車站名稱", x + w / 2 + 6, legendY + 11);
+    setFont(ctx, 10.5);
+    ctx.fillText("bus stops observed are shown in black", x + w / 2 + 6, legendY + 25);
+}
+
+/* ---------------- 右邊資料欄 ---------------- */
+
+function drawRightHeader(ctx, project, x, y, w) {
+    const h = 126;
+    ctx.fillStyle = COL.brown;
+    ctx.fillRect(x, y, 182, 58);
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    setFont(ctx, 19, "bold");
+    ctx.fillText("歡迎乘搭九龍巴士", x + 10, y + 17);
+    setFont(ctx, 15);
+    ctx.fillText("Welcome aboard", x + 10, y + 41);
+    ctx.fillStyle = COL.signRed;
+    setFont(ctx, 42, "bold italic");
+    ctx.fillText("九巴KMB", x + 2, y + 88);
+    ctx.fillStyle = "#000";
+    setFont(ctx, 16, "bold");
+    ctx.fillText("九巴服務  日日進步", x + 4, y + 116);
+    const signX = x + 190, signW = w - 190;
+    const colorName = resolveSignColor(project);
+    ctx.fillStyle = colorName === "red" ? COL.signRed
+        : colorName === "green" ? COL.signGreen : COL.signBlack;
+    ctx.fillRect(signX, y, signW, h);
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    const routeNo = project.routeNo || "—";
+    const size = fitFontSize(ctx, routeNo, signW - 18, 96, "bold", 30);
+    setFont(ctx, size, "bold");
+    ctx.fillText(routeNo, signX + signW / 2, y + h / 2 + 4);
+    return h;
+}
+
+function measureTimetable(project) {
+    const sections = parseTimetable(project.timetableText);
+    let h = 46 + 42;
+    sections.forEach(sec => {
+        if (sec.title) h += 25;
+        sec.rows.forEach(r => {
+            h += r.kind === "notice" ? 34 : r.kind === "remark" ? 20 : 21;
+        });
+        h += 6;
+    });
+    return Math.max(240, Math.min(640, h + 12));
+}
+
+function drawTimetable(ctx, project, x, y, w, h) {
+    ctx.fillStyle = "#ffffff";
+    roundRect(ctx, x, y, w, h, 8);
+    ctx.fill();
+    ctx.strokeStyle = COL.brown;
+    ctx.lineWidth = 2.2;
+    roundRect(ctx, x, y, w, h, 8);
+    ctx.stroke();
+
+    ctx.save();
+    roundRect(ctx, x, y, w, h, 8);
+    ctx.clip();
+    ctx.fillStyle = COL.brown;
+    ctx.fillRect(x, y, 118, 46);
+    ctx.fillStyle = "#f7ec9d";
+    ctx.fillRect(x + 118, y, w - 118, 46);
+    ctx.restore();
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    setFont(ctx, 19, "bold");
+    ctx.fillText("時間表", x + 10, y + 15);
+    setFont(ctx, 14, "bold");
+    ctx.fillText("TIMETABLE", x + 10, y + 35);
+    ctx.fillStyle = "#000";
+    setFont(ctx, 10.5);
+    const notice = wrapLines(ctx,
+        "編定班次隨時因交通情況或車務調動而作適當調整，恕不另行通知 Scheduled departures may be adjusted subject to traffic conditions without prior notice",
+        w - 132);
+    notice.slice(0, 3).forEach((line, i) => {
+        ctx.fillText(line, x + 126, y + 11 + i * 13);
+    });
+
+    const dual = project.layout === "dual";
+    const colW = dual ? w / 2 : w;
+    let cy = y + 46;
+
+    ctx.fillStyle = "#000";
+    const drawOrigin = (ox, terminus) => {
+        setFont(ctx, 15, "bold");
+        ctx.textAlign = "left";
+        ctx.fillText(`${terminus.tc || ""}開`, ox + 10, cy + 13);
+        setFont(ctx, 11.5);
+        ctx.fillText(`From ${(terminus.en || "").toUpperCase()}`, ox + 10, cy + 31);
+        ctx.textAlign = "right";
+        setFont(ctx, 11.5);
+        ctx.fillText("班次（分）", ox + colW - 10, cy + 13);
+        ctx.fillText("Freq (mins)", ox + colW - 10, cy + 29);
+    };
+    drawOrigin(x, project.terminusTop);
+    if (dual) drawOrigin(x + colW, project.terminusBottom);
+    cy += 42;
+
+    const sections = parseTimetable(project.timetableText);
+    if (!sections.length) {
+        ctx.fillStyle = "rgba(0,0,0,.4)";
+        ctx.textAlign = "center";
+        setFont(ctx, 16);
+        ctx.fillText("（時間表未填寫）", x + w / 2, cy + 40);
         return;
     }
 
-    const loopIndex =
-        APP.loopIndex >= 0 && APP.loopIndex < stops.length
-            ? APP.loopIndex
-            : 0;
-    const layout = circularLayout(stops.length, area, loopIndex);
-    const { points, cx, cy, rx, ry } = layout;
+    let needed = 0;
+    sections.forEach(sec => {
+        if (sec.title) needed += 25;
+        sec.rows.forEach(r => {
+            needed += r.kind === "notice" ? 34 : r.kind === "remark" ? 20 : 21;
+        });
+        needed += 6;
+    });
+    const avail = y + h - cy - 8;
+    const scale = Math.min(1, avail / Math.max(needed, 1));
+    const rowH = 21 * scale;
 
-    /* 環線 */
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = palette.routeColor;
-    ctx.lineWidth = 6;
-    ctx.stroke();
-
-    /* 行車方向箭頭（右側） */
-    const arrowX = cx + rx;
-    ctx.beginPath();
-    ctx.moveTo(arrowX - 12, cy - 16);
-    ctx.lineTo(arrowX + 12, cy - 16);
-    ctx.lineTo(arrowX, cy + 10);
-    ctx.closePath();
-    ctx.fillStyle = palette.routeColor;
-    ctx.fill();
-
-    /* 中央資訊 */
-    ctx.textAlign = "center";
-    ctx.fillStyle = palette.text;
-    ctx.font = `bold 30px ${FONT_TC}`;
-    ctx.fillText("循環線", cx, cy - 8);
-    ctx.fillStyle = palette.subText;
-    ctx.font = `18px ${FONT_TC}`;
-    ctx.fillText(
-        fitText(ctx, `循環點：${stops[loopIndex].tc}`, rx * 1.5),
-        cx, cy + 26
-    );
-    ctx.textAlign = "left";
-
-    const tcSize = stops.length > 48 ? 12 : stops.length > 36 ? 14 : stops.length > 26 ? 16 : 18;
-
-    stops.forEach((stop, i) => {
-        const p = points[i];
-        const isLoop = i === loopIndex;
-
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, isLoop ? 12 : 8, 0, Math.PI * 2);
-        ctx.fillStyle = isLoop ? palette.routeColor : palette.background;
-        ctx.fill();
-        ctx.lineWidth = 3.5;
-        ctx.strokeStyle = palette.routeColor;
-        ctx.stroke();
-
-        /* 站名放在環外側，左右按位置對齊 */
-        const cos = Math.cos(p.angle);
-        const labelX = p.x + cos * 18;
-        ctx.font = `${isLoop ? "bold " : ""}${tcSize}px ${FONT_TC}`;
-        ctx.fillStyle = palette.text;
-        if (cos > 0.25) {
-            ctx.textAlign = "left";
-            ctx.fillText(fitText(ctx, stop.tc, 132), labelX, p.y + 5);
-        } else if (cos < -0.25) {
-            ctx.textAlign = "right";
-            ctx.fillText(fitText(ctx, stop.tc, 132), labelX, p.y + 5);
-        } else {
+    sections.forEach(sec => {
+        if (sec.title) {
+            ctx.fillStyle = timetableTitleColor(sec.title);
+            ctx.fillRect(x + 4, cy, w - 8, 23 * scale + 2);
+            ctx.fillStyle = "#ffffff";
             ctx.textAlign = "center";
-            const y = p.y + (Math.sin(p.angle) < 0 ? -24 : 32);
-            ctx.fillText(fitText(ctx, stop.tc, 220), p.x, y);
+            const size = fitFontSize(ctx, sec.title, w - 30, 16, "bold", 11);
+            setFont(ctx, size, "bold");
+            ctx.fillText(sec.title, x + w / 2, cy + (23 * scale + 2) / 2 + 1);
+            cy += 25 * scale + 2;
         }
-        ctx.textAlign = "left";
+        sec.rows.forEach(row => {
+            if (row.kind === "notice") {
+                ctx.fillStyle = COL.roadRed;
+                ctx.textAlign = "left";
+                const size = fitFontSize(ctx, row.text, w - 24, 20, "bold", 12);
+                setFont(ctx, size, "bold");
+                ctx.fillText(row.text, x + 12, cy + 15 * scale);
+                cy += 34 * scale;
+            } else if (row.kind === "remark") {
+                ctx.fillStyle = "#333";
+                ctx.textAlign = "left";
+                setFont(ctx, Math.max(10, 12.5 * scale));
+                ctx.fillText(row.text, x + 12, cy + 10 * scale);
+                cy += 20 * scale;
+            } else {
+                ctx.fillStyle = "#000";
+                const drawHalf = (ox, half) => {
+                    if (!half) return;
+                    setFont(ctx, Math.max(10.5, 15.5 * scale));
+                    ctx.textAlign = "left";
+                    ctx.fillText(half.time, ox + 12, cy + rowH / 2);
+                    ctx.textAlign = "right";
+                    ctx.fillText(half.freq, ox + colW - 14, cy + rowH / 2);
+                };
+                drawHalf(x, row.left);
+                if (dual) {
+                    ctx.strokeStyle = "#bbb";
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(x + colW, cy);
+                    ctx.lineTo(x + colW, cy + rowH);
+                    ctx.stroke();
+                    drawHalf(x + colW, row.right);
+                }
+                cy += rowH;
+            }
+        });
+        cy += 6 * scale;
     });
 }
 
-/* ---------- 主繪製 ---------- */
+function drawFareTable(ctx, project, x, y, w, h) {
+    ctx.fillStyle = "#f9e784";
+    roundRect(ctx, x, y, w, h, 8);
+    ctx.fill();
+    ctx.strokeStyle = COL.brown;
+    ctx.lineWidth = 2.2;
+    roundRect(ctx, x, y, w, h, 8);
+    ctx.stroke();
 
-function drawRouteMap(ctx) {
+    ctx.save();
+    roundRect(ctx, x, y, w, h, 8);
+    ctx.clip();
+    ctx.fillStyle = COL.brown;
+    ctx.fillRect(x, y, 118, 54);
+    ctx.fillStyle = "#f2b879";
+    ctx.fillRect(x + 118, y, w - 118, 54);
+    ctx.restore();
 
-    const template = document.getElementById("templateSelect").value;
-    const palette = TEMPLATES[template] || TEMPLATES.old;
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    setFont(ctx, 19, "bold");
+    ctx.fillText("收費表", x + 10, y + 17);
+    setFont(ctx, 14, "bold");
+    ctx.fillText("FARETABLE", x + 10, y + 38);
+    ctx.fillStyle = "#000";
+    setFont(ctx, 11);
+    const half = wrapLines(ctx,
+        "十二歲以下小童及六十五歲或以上長者，可獲半價乘車優惠。Half fare for persons aged below 12 or aged 65 or above.",
+        w - 132);
+    half.slice(0, 3).forEach((line, i) => {
+        ctx.fillText(line, x + 126, y + 13 + i * 14);
+    });
 
-    ctx.fillStyle = palette.background;
-    ctx.fillRect(0, 0, PAGE.width, PAGE.height);
-
-    drawHeader(ctx, palette);
-    drawFooter(ctx, palette);
-
-    const hasStops =
-        getStopsForDraw("outbound").length > 0 ||
-        getStopsForDraw("inbound").length > 0;
-
-    if (!hasStops) {
-        ctx.fillStyle = palette.subText;
-        ctx.font = `22px ${FONT_TC}`;
-        ctx.textAlign = "center";
-        ctx.fillText(
-            "輸入路線號碼並按「搜尋」，路線圖會在此預覽",
-            PAGE.width / 2,
-            PAGE.height / 2
-        );
+    const fares = parseFares(project.fareText);
+    let cy = y + 54;
+    fares.forEach((fare, i) => {
+        const rowH = 52;
+        if (cy + rowH > y + h - 6) return;
+        ctx.fillStyle = SECTION_COLORS[i % SECTION_COLORS.length];
+        ctx.fillRect(x + 3, cy, w - 6, rowH);
+        ctx.fillStyle = "#000";
         ctx.textAlign = "left";
-        return;
+        const descW = w - 130;
+        setFont(ctx, 16.5, i === 0 ? "bold" : "");
+        const tcLines = wrapLines(ctx, fare.tc, descW).slice(0, 2);
+        tcLines.forEach((line, li) => {
+            ctx.fillText(line, x + 12, cy + 16 + li * 19);
+        });
+        if (fare.en) {
+            setFont(ctx, 12);
+            const enLines = wrapLines(ctx, fare.en, descW).slice(0, Math.max(0, 2 - tcLines.length + 1));
+            enLines.forEach((line, li) => {
+                ctx.fillText(line, x + 12, cy + 16 + tcLines.length * 19 + li * 15);
+            });
+        }
+        ctx.textAlign = "right";
+        const amtSize = fitFontSize(ctx, fare.amount, 118, 36, "bold", 18);
+        setFont(ctx, amtSize, "bold");
+        ctx.fillText(fare.amount, x + w - 12, cy + rowH / 2 + 2);
+        cy += rowH;
+    });
+
+    if (project.interchangeText && project.interchangeText.trim()) {
+        const boxY = cy + 10;
+        const boxH = y + h - boxY - 10;
+        if (boxH > 40) {
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(x + 12, boxY, w - 24, boxH);
+            ctx.fillStyle = "#000";
+            ctx.textAlign = "left";
+            ctx.textBaseline = "top";
+            setFont(ctx, 13.5);
+            const lines = wrapLines(ctx, project.interchangeText.trim(), w - 44);
+            lines.slice(0, Math.floor((boxH - 16) / 19)).forEach((line, i) => {
+                ctx.fillText(line, x + 22, boxY + 9 + i * 19);
+            });
+            ctx.textBaseline = "middle";
+        }
+    }
+}
+
+function drawRightColumn(ctx, project, x, y, w, bottomY) {
+    const headerH = drawRightHeader(ctx, project, x, y, w);
+    let cy = y + headerH + 8;
+
+    const hasDate = !!(project.effectiveDate && project.effectiveDate.trim());
+    const bottomFixed = (hasDate ? 62 + 6 : 0) + 34 + 6 + 36;
+    const avail = bottomY - cy - bottomFixed;
+    const timetableH = Math.min(measureTimetable(project), avail - 220);
+    drawTimetable(ctx, project, x, cy, w, timetableH);
+    cy += timetableH + 8;
+    const fareH = bottomY - bottomFixed - cy;
+    drawFareTable(ctx, project, x, cy, w, fareH);
+    cy += fareH + 6;
+
+    if (hasDate) {
+        ctx.fillStyle = COL.signRed;
+        ctx.fillRect(x, cy, w, 62);
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        const text = `本路線資料生效日期： ${project.effectiveDate.trim()}`;
+        const size = fitFontSize(ctx, text, w - 24, 21, "", 13);
+        setFont(ctx, size);
+        ctx.fillText(text, x + 12, cy + 32);
+        cy += 62 + 6;
     }
 
-    switch (APP.layoutMode) {
-        case "dual":
-            drawDual(ctx, palette);
-            break;
-        case "circular":
-            drawCircular(ctx, palette);
-            break;
-        default:
-            drawSingle(ctx, palette);
-    }
+    ctx.fillStyle = COL.olive;
+    ctx.fillRect(x, cy, w, 34);
+    ctx.fillStyle = "#ffe600";
+    ctx.beginPath();
+    ctx.arc(x + 18, cy + 17, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#000";
+    ctx.textAlign = "left";
+    setFont(ctx, 13.5);
+    ctx.fillText("表示此街道或地點附近有中途站", x + 34, cy + 11);
+    setFont(ctx, 10.5);
+    ctx.fillText("Indicates there is an en-route stop on this road or close to this landmark.", x + 34, cy + 25);
+    cy += 34 + 6;
+
+    ctx.strokeStyle = "#222";
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(x, cy, w - 132, 36);
+    ctx.fillStyle = "#000";
+    setFont(ctx, 12);
+    ctx.fillText("乘客諮詢熱線", x + 8, cy + 11);
+    setFont(ctx, 9.5);
+    ctx.fillText("Passenger Enquiry Hotline", x + 8, cy + 26);
+    ctx.textAlign = "right";
+    setFont(ctx, 19, "bold");
+    ctx.fillText("2745 4466", x + w - 142, cy + 19);
+    ctx.fillStyle = COL.brown;
+    ctx.fillRect(x + w - 126, cy, 126, 36);
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    setFont(ctx, 17, "bold");
+    ctx.fillText("www.kmb.hk", x + w - 63, cy + 19);
+}
+
+/* ---------------- 主繪圖 ---------------- */
+
+function drawRouteMap(ctx, project) {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, PAGE.width, PAGE.height);
+    drawRouteDiagram(ctx, project, 8, 8, 540, 1262);
+    drawRightColumn(ctx, project, 556, 8, 390, 1302);
 }

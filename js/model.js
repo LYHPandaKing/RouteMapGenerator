@@ -1,0 +1,210 @@
+/* ======================================================
+   model.js — 路線項目數據模型與文字格式互轉
+   條目種類：stop 車站 / road 街道 / tunnel 隧道 /
+   highway 高速公路 / bbi 轉車站 / hospital 醫院 /
+   mtr 港鐵站 / section 收費分段界線
+====================================================== */
+
+const PAGE = { width: 954, height: 1320 };
+
+const ENTRY_PREFIX = {
+    road: "@",
+    tunnel: "^",
+    highway: "#",
+    bbi: "&",
+    hospital: "+",
+    mtr: "="
+};
+
+const PREFIX_ENTRY = {};
+Object.keys(ENTRY_PREFIX).forEach(k => { PREFIX_ENTRY[ENTRY_PREFIX[k]] = k; });
+
+/* 分段底色色序（跟官方舊圖：綠→黃→藍→橙粉→紫） */
+const SECTION_COLORS = [
+    "#d7e8bd", /* 淺綠 */
+    "#f6ec9d", /* 黃 */
+    "#c9dff2", /* 淺藍 */
+    "#f5d3ba", /* 淺橙粉 */
+    "#dcd2ee", /* 紫 */
+    "#cde8d4", /* 青綠 */
+    "#f2d7e0"  /* 粉紅 */
+];
+
+function defaultProject() {
+    return {
+        routeNo: "",
+        layout: "dual",          /* dual | single | circular */
+        signColor: "auto",       /* auto | black | red | green */
+        terminusTop: { tc: "", en: "" },
+        terminusBottom: { tc: "", en: "" },
+        leftSign: "",
+        outbound: [],            /* 條目陣列（行車次序） */
+        inbound: [],
+        timetableText: "",
+        fareText: "",
+        interchangeText: "",
+        effectiveDate: ""
+    };
+}
+
+function cloneProject(p) {
+    return JSON.parse(JSON.stringify(p));
+}
+
+/* ---------- 條目 <-> 文字 ---------- */
+
+function serializeEntries(entries) {
+    return (entries || []).map(e => {
+        if (e.type === "section") return "---";
+        const prefix = ENTRY_PREFIX[e.type] || "";
+        return prefix + (e.tc || "") + (e.en ? " | " + e.en : "");
+    }).join("\n");
+}
+
+/* 解析文字；existing 用來保留座標／站 ID（按中文名配對） */
+function parseEntries(text, existing) {
+    const pool = (existing || []).slice();
+    const result = [];
+    String(text || "").split("\n").forEach(raw => {
+        const line = raw.trim();
+        if (!line) return;
+        if (/^-{3,}$/.test(line)) {
+            result.push({ type: "section", tc: "", en: "" });
+            return;
+        }
+        let type = "stop";
+        let body = line;
+        if (PREFIX_ENTRY[line[0]]) {
+            type = PREFIX_ENTRY[line[0]];
+            body = line.slice(1).trim();
+        }
+        const parts = body.split("|").map(s => s.trim());
+        const entry = { type, tc: parts[0] || "", en: parts[1] || "" };
+        const idx = pool.findIndex(e => e.tc === entry.tc && e.lat != null);
+        if (idx >= 0) {
+            const old = pool.splice(idx, 1)[0];
+            entry.lat = old.lat;
+            entry.long = old.long;
+            if (old.stopId) entry.stopId = old.stopId;
+        }
+        result.push(entry);
+    });
+    return result;
+}
+
+/* ---------- 路線牌底色 ---------- */
+
+/* 過海隧道線紅底；西隧 9 字頭綠底；其餘黑底 */
+function resolveSignColor(project) {
+    if (project.signColor && project.signColor !== "auto") {
+        return project.signColor;
+    }
+    const routeNo = String(project.routeNo || "").toUpperCase();
+    const all = (project.outbound || []).concat(project.inbound || []);
+    const names = all.map(e => e.tc || "").join(" ");
+    const viaWestern = names.includes("西區海底隧道") || /^9\d\d/.test(routeNo);
+    const viaHarbour = viaWestern ||
+        names.includes("海底隧道") ||
+        names.includes("東區海底隧道");
+    if (viaWestern && /^9/.test(routeNo)) return "green";
+    if (viaHarbour) return "red";
+    return "black";
+}
+
+/* ---------- 由 API 站點建立條目 ---------- */
+
+function stopToEntry(stop) {
+    let type = "stop";
+    if ((stop.tc || "").includes("轉車站")) type = "bbi";
+    else if ((stop.tc || "").includes("醫院")) type = "hospital";
+    return {
+        type,
+        tc: stop.tc || "",
+        en: stop.en || "",
+        lat: stop.lat != null ? Number(stop.lat) : null,
+        long: stop.long != null ? Number(stop.long) : null,
+        stopId: stop.id || ""
+    };
+}
+
+/* 循環線：按循環點站名切開站序做去程／回程兩欄 */
+function splitCircular(stops, loopStopName) {
+    const entries = stops.map(stopToEntry);
+    let idx = -1;
+    if (loopStopName) {
+        idx = entries.findIndex((e, i) =>
+            i > 0 && i < entries.length - 1 &&
+            (e.tc.includes(loopStopName) || loopStopName.includes(e.tc)));
+    }
+    if (idx < 0) idx = Math.floor(entries.length / 2);
+    const outbound = entries.slice(0, idx + 1);
+    let inbound = entries.slice(idx);
+    /* 尾站通常重複總站，剔除 */
+    if (inbound.length > 1 &&
+        inbound[inbound.length - 1].stopId &&
+        inbound[inbound.length - 1].stopId === entries[0].stopId) {
+        inbound = inbound.slice(0, -1);
+    }
+    return { outbound, inbound, loopIndex: idx };
+}
+
+/* ---------- 時間表文字解析 ---------- */
+/* 格式：
+   [星期一至星期五 Mondays to Fridays]
+   06:05 - 12:20 | 25-30 || 05:40 - 10:00 | 20-25
+   !星期日及公眾假期暫停服務 No service on Sun / PH
+   *備註小字
+*/
+function parseTimetable(text) {
+    const sections = [];
+    let current = null;
+    String(text || "").split("\n").forEach(raw => {
+        const line = raw.trim();
+        if (!line) return;
+        if (line.startsWith("[") && line.endsWith("]")) {
+            current = { title: line.slice(1, -1).trim(), rows: [] };
+            sections.push(current);
+            return;
+        }
+        if (!current) {
+            current = { title: "", rows: [] };
+            sections.push(current);
+        }
+        if (line.startsWith("!")) {
+            current.rows.push({ kind: "notice", text: line.slice(1).trim() });
+        } else if (line.startsWith("*")) {
+            current.rows.push({ kind: "remark", text: line.slice(1).trim() });
+        } else {
+            const halves = line.split("||").map(s => s.trim());
+            const parseHalf = h => {
+                if (!h) return null;
+                const p = h.split("|").map(s => s.trim());
+                return { time: p[0] || "", freq: p[1] || "" };
+            };
+            current.rows.push({
+                kind: "row",
+                left: parseHalf(halves[0]),
+                right: parseHalf(halves[1])
+            });
+        }
+    });
+    return sections;
+}
+
+function timetableTitleColor(title) {
+    if (/星期日|假期|Sunday|Holiday/i.test(title)) return "#d40000";
+    if (/星期六|Saturday/i.test(title)) return "#141c4d";
+    return "#000000";
+}
+
+/* ---------- 收費表文字解析 ---------- */
+/* 每行：說明中文 | English | $金額 */
+function parseFares(text) {
+    return String(text || "").split("\n")
+        .map(l => l.trim())
+        .filter(Boolean)
+        .map(line => {
+            const p = line.split("|").map(s => s.trim());
+            return { tc: p[0] || "", en: p[1] || "", amount: p[2] || "" };
+        });
+}
