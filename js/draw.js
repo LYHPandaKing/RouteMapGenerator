@@ -644,13 +644,13 @@ function drawRightHeader(ctx, project, x, y, w) {
     ctx.textAlign = "center";
     const routeNo = project.routeNo || "—";
     /* 路線號碼：方正字迹-学贞简帛繁体（子集 webfont）；
-       數字後英文字母細 2 號，數字前字母同數字一樣大 */
+       數字後英文字母高度約數字 2/3，數字前字母同數字一樣大 */
     const m = routeNo.match(/^([A-Za-z]*)(.*?)([A-Za-z]+)$/);
     const parts = m && /\d/.test(m[2])
-        ? [{ t: m[1] + m[2], d: 0 }, { t: m[3], d: -2 }]
-        : [{ t: routeNo, d: 0 }];
+        ? [{ t: m[1] + m[2], r: 1 }, { t: m[3], r: 2 / 3 }]
+        : [{ t: routeNo, r: 1 }];
     const totalW = size => parts.reduce((sum, p) => {
-        ctx.font = `${size + p.d}px ${ROUTE_FONT}`;
+        ctx.font = `${size * p.r}px ${ROUTE_FONT}`;
         return sum + ctx.measureText(p.t).width;
     }, 0);
     let size = 114;
@@ -659,7 +659,7 @@ function drawRightHeader(ctx, project, x, y, w) {
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
     parts.forEach(p => {
-        ctx.font = `${size + p.d}px ${ROUTE_FONT}`;
+        ctx.font = `${size * p.r}px ${ROUTE_FONT}`;
         ctx.fillText(p.t, px, y + h / 2 + size * 0.36);
         px += ctx.measureText(p.t).width;
     });
