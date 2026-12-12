@@ -442,13 +442,13 @@ function bindEvents() {
                     return;
                 }
                 /* 開放數據搵唔到：還原 OCR 草稿 */
-                Object.assign(p, {
+                Object.assign(APP.project, {
                     routeNo: r.routeNo,
                     outbound: r.outbound, inbound: r.inbound,
                     layout: r.inbound.length ? "dual" : "single"
                 });
-                if (r.terminusTop) p.terminusTop = r.terminusTop;
-                if (r.terminusBottom) p.terminusBottom = r.terminusBottom;
+                if (r.terminusTop) APP.project.terminusTop = r.terminusTop;
+                if (r.terminusBottom) APP.project.terminusBottom = r.terminusBottom;
                 projectToUI();
                 generatePreview();
             }
