@@ -103,6 +103,8 @@
 
             <section class="card">
                 <h2>4. 時間表</h2>
+                <button id="govDataBtn">🏛️ 自動載入時間表＋車費（運輸署開放數據）</button>
+                <div id="govDataStatus" class="status">由 data.gov.hk 運輸署「公共交通服務班次資料（GTFS）」自動填入時間表、分段收費、分段界線及生效日期，之後可再手動修訂。</div>
                 <p class="hint">
                     <code>[星期一至星期五 Mondays to Fridays]</code> 為日別標題（星期六自動深藍、星期日及假期自動紅底）；<br>
                     每行：<code>時段 | 班次 || 回程時段 | 班次</code>（單向／循環只填左邊）；<br>
@@ -174,6 +176,7 @@
 <script src="js/model.js?v=3"></script>
 <script src="js/draw.js?v=3"></script>
 <script src="js/osm.js?v=3"></script>
+<script src="js/govdata.js?v=3"></script>
 <script src="js/database.js?v=3"></script>
 <script src="js/download.js?v=3"></script>
 <script src="js/app.js?v=3"></script>

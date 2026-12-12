@@ -22,6 +22,7 @@ button.primary:hover { background: #962222; }
 button:disabled { opacity: .5; cursor: wait; }
 .insert-btn { padding: 4px 9px; font-size: 13px; border-color: #999; color: #444; }
 #osmBtn { width: 100%; margin-top: 8px; }
+#govDataBtn { width: 100%; margin-bottom: 4px; }
 .status { font-size: 13.5px; color: #666; margin-top: 8px; min-height: 18px; }
 .status-success { color: #1c7a2e; }
 .status-error { color: #b02a2a; }

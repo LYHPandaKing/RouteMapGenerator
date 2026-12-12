@@ -1,0 +1,259 @@
+/* ======================================================
+   govdata.js — 運輸署開放數據（data.gov.hk）
+   - 公共交通服務班次資料（GTFS）：routes / trips /
+     frequencies / calendar → 時間表時段＋班次
+   - GTFS fare_attributes：站與站車費矩陣 → 分段收費
+   數據每兩星期更新；檔案以 Cache Storage 快取 7 日。
+====================================================== */
+
+const GovData = (() => {
+
+    const GTFS = "https://static.data.gov.hk/td/pt-headway-tc/";
+    const CACHE_NAME = "govdata-v1";
+    const CACHE_TTL = 7 * 24 * 3600 * 1000;
+
+    async function fetchText(url, onProgress) {
+        try {
+            const cache = await caches.open(CACHE_NAME);
+            const hit = await cache.match(url);
+            if (hit) {
+                const ts = Number(hit.headers.get("x-cached-at") || 0);
+                if (Date.now() - ts < CACHE_TTL) return await hit.text();
+            }
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`下載失敗 (${response.status})`);
+            const text = await response.text();
+            const stored = new Response(text, {
+                headers: { "x-cached-at": String(Date.now()) }
+            });
+            cache.put(url, stored).catch(() => {});
+            return text;
+        } catch (err) {
+            if (err.message && err.message.includes("下載失敗")) throw err;
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`下載失敗 (${response.status})`);
+            return await response.text();
+        }
+    }
+
+    function parseCsv(text) {
+        const rows = [];
+        let row = [], field = "", inQuotes = false;
+        const src = text.replace(/^\uFEFF/, "");
+        for (let i = 0; i < src.length; i++) {
+            const ch = src[i];
+            if (inQuotes) {
+                if (ch === '"') {
+                    if (src[i + 1] === '"') { field += '"'; i++; }
+                    else inQuotes = false;
+                } else field += ch;
+            } else if (ch === '"') inQuotes = true;
+            else if (ch === ",") { row.push(field); field = ""; }
+            else if (ch === "\n" || ch === "\r") {
+                if (ch === "\r" && src[i + 1] === "\n") i++;
+                row.push(field); field = "";
+                if (row.length > 1 || row[0]) rows.push(row);
+                row = [];
+            } else field += ch;
+        }
+        if (field || row.length) { row.push(field); rows.push(row); }
+        const header = rows.shift() || [];
+        return rows.map(r => {
+            const obj = {};
+            header.forEach((h, i) => { obj[h.trim()] = (r[i] || "").trim(); });
+            return obj;
+        });
+    }
+
+    function classifyService(cal) {
+        if (!cal) return null;
+        if (cal.sunday === "1") return "sunday";
+        if (cal.saturday === "1" && cal.monday !== "1") return "saturday";
+        if (cal.monday === "1" || cal.tuesday === "1") return "weekday";
+        if (cal.saturday === "1") return "saturday";
+        return null;
+    }
+
+    function fmtTime(t) {
+        const [h, m] = t.split(":");
+        const hour = Number(h) % 24;
+        return `${String(hour).padStart(2, "0")}:${m}`;
+    }
+
+    /* 合併連續時段：班次相差 ≤2 分鐘視為同一時段，顯示範圍 */
+    function mergeBands(bands) {
+        const sorted = bands.slice().sort((a, b) => a.start.localeCompare(b.start));
+        const merged = [];
+        sorted.forEach(band => {
+            const last = merged[merged.length - 1];
+            if (last && last.end === band.start &&
+                Math.abs(band.headway - last.min) <= 2 &&
+                Math.abs(band.headway - last.max) <= 2) {
+                last.end = band.end;
+                last.min = Math.min(last.min, band.headway);
+                last.max = Math.max(last.max, band.headway);
+            } else {
+                merged.push({
+                    start: band.start, end: band.end,
+                    min: band.headway, max: band.headway
+                });
+            }
+        });
+        return merged;
+    }
+
+    function bandsToLines(bands) {
+        return mergeBands(bands).map(b => ({
+            time: `${fmtTime(b.start)} - ${fmtTime(b.end)}`,
+            freq: b.min === b.max ? `${b.min}` : `${b.min}-${b.max}`
+        }));
+    }
+
+    async function findRoute(routeNo, terminusTc) {
+        const routes = parseCsv(await fetchText(GTFS + "routes.txt"));
+        const candidates = routes.filter(r =>
+            r.route_short_name.toUpperCase() === routeNo &&
+            ["KMB", "LWB"].includes(r.agency_id));
+        if (!candidates.length) return null;
+        if (candidates.length === 1) return candidates[0];
+        const norm = s => (s || "").replace(/[（）()\s]/g, "");
+        const match = candidates.find(r =>
+            norm(r.route_long_name).includes(norm(terminusTc)));
+        return match || candidates.find(r => r.agency_id === "KMB") || candidates[0];
+    }
+
+    /* 回傳 { timetableText } */
+    async function loadTimetable(route, layout) {
+        const [tripsText, freqText, calText] = await Promise.all([
+            fetchText(GTFS + "trips.txt"),
+            fetchText(GTFS + "frequencies.txt"),
+            fetchText(GTFS + "calendar.txt")
+        ]);
+        const calendar = {};
+        parseCsv(calText).forEach(c => { calendar[c.service_id] = c; });
+        const freq = {};
+        parseCsv(freqText).forEach(f => { freq[f.trip_id] = f; });
+
+        /* bands[group][direction] */
+        const bands = { weekday: { 1: [], 2: [] }, saturday: { 1: [], 2: [] }, sunday: { 1: [], 2: [] } };
+        parseCsv(tripsText)
+            .filter(t => t.route_id === route.route_id)
+            .forEach(t => {
+                const group = classifyService(calendar[t.service_id]);
+                const f = freq[t.trip_id];
+                if (!group || !f) return;
+                const direction = t.trip_id.split("-")[1] === "2" ? 2 : 1;
+                bands[group][direction].push({
+                    start: f.start_time, end: f.end_time,
+                    headway: Math.round(Number(f.headway_secs) / 60)
+                });
+            });
+
+        const titles = {
+            weekday: "[星期一至星期五 Mondays to Fridays]",
+            saturday: "[星期六 Saturdays]",
+            sunday: "[星期日及假期 Sundays & Holidays]"
+        };
+        const lines = [];
+        ["weekday", "saturday", "sunday"].forEach(group => {
+            const left = bandsToLines(bands[group][1]);
+            const right = layout === "dual" ? bandsToLines(bands[group][2]) : [];
+            if (!left.length && !right.length) return;
+            lines.push(titles[group]);
+            const n = Math.max(left.length, right.length);
+            for (let i = 0; i < n; i++) {
+                const l = left[i] ? `${left[i].time} | ${left[i].freq}` : "";
+                const r = right[i] ? `${right[i].time} | ${right[i].freq}` : "";
+                lines.push(r ? `${l} || ${r}` : l);
+            }
+        });
+        return lines.join("\n");
+    }
+
+    /* 回傳 { fareText, sectionSeqs }：由車費矩陣推導分段收費 */
+    async function loadFares(route, project) {
+        const text = await fetchText(GTFS + "fare_attributes.txt");
+        const prefix = route.route_id + "-";
+        const matrix = {};
+        text.split("\n").forEach(line => {
+            if (!line.startsWith(prefix)) return;
+            const parts = line.split(",");
+            const id = parts[0].split("-");
+            matrix[`${id[1]}-${id[2]}-${id[3]}`] = parseFloat(parts[1]);
+        });
+        if (!Object.keys(matrix).length) return null;
+
+        const stopEntries = dir => (project[dir] || [])
+            .filter(e => ["stop", "bbi", "hospital", "mtr"].includes(e.type));
+        const rows = [];
+        const sectionSeqs = [];
+
+        [1, 2].forEach(direction => {
+            const entries = stopEntries(direction === 1 ? "outbound" : "inbound");
+            const destTerminus = direction === 1
+                ? project.terminusBottom : project.terminusTop;
+            let maxSeq = 0;
+            Object.keys(matrix).forEach(k => {
+                const p = k.split("-");
+                if (Number(p[0]) === direction) maxSeq = Math.max(maxSeq, Number(p[2]));
+            });
+            if (!maxSeq) return;
+            let prevPrice = null;
+            for (let seq = 1; seq < maxSeq; seq++) {
+                const price = matrix[`${direction}-${seq}-${maxSeq}`];
+                if (price == null) continue;
+                if (prevPrice === null) {
+                    if (direction === 1) {
+                        rows.push({
+                            tc: "全程", en: "Full Fare",
+                            amount: `$${price}`, sort: 0
+                        });
+                    }
+                } else if (price < prevPrice) {
+                    const stop = entries[seq - 1];
+                    rows.push({
+                        tc: `由${stop ? stop.tc : ""}往${destTerminus.tc}`,
+                        en: `From ${stop ? stop.en : ""} to ${destTerminus.en}`,
+                        amount: `$${price}`,
+                        sort: direction * 100 + seq
+                    });
+                    if (direction === 1) sectionSeqs.push(seq);
+                }
+                prevPrice = price;
+            }
+        });
+
+        rows.sort((a, b) => a.sort - b.sort);
+        return {
+            fareText: rows.map(r => `${r.tc} | ${r.en} | ${r.amount}`).join("\n"),
+            sectionSeqs
+        };
+    }
+
+    async function loadEffectiveDate() {
+        try {
+            const text = await fetchText(
+                "https://static.data.gov.hk/td/routes-fares-geojson/DATA_LAST_UPDATED_DATE.csv");
+            const m = text.match(/(\d{4})-(\d{2})-(\d{2})/);
+            if (m) return `${Number(m[3])} / ${Number(m[2])} / ${m[1]}`;
+        } catch (err) { /* 忽略 */ }
+        return "";
+    }
+
+    /* 主入口：按路線號碼載入時間表＋車費＋生效日期 */
+    async function loadRouteData(project, onStatus) {
+        onStatus("向運輸署開放數據查詢路線中…");
+        const route = await findRoute(project.routeNo, project.terminusTop.tc);
+        if (!route) {
+            throw new Error(`運輸署數據找不到路線 ${project.routeNo}。`);
+        }
+        onStatus("下載班次數據（GTFS）中…");
+        const timetableText = await loadTimetable(route, project.layout);
+        onStatus("下載車費數據中（首次約 27MB，之後有快取）…");
+        const fares = await loadFares(route, project);
+        const effectiveDate = await loadEffectiveDate();
+        return { route, timetableText, fares, effectiveDate };
+    }
+
+    return { loadRouteData, mergeBands, classifyService, parseCsv };
+})();

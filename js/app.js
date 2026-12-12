@@ -124,6 +124,7 @@ function bindEvents() {
     });
 
     $("osmBtn").addEventListener("click", addOsmStreets);
+    $("govDataBtn").addEventListener("click", loadGovData);
     $("downloadPngBtn").addEventListener("click", () => {
         uiToProject();
         drawRouteMap(APP.ctx, APP.project);
@@ -376,6 +377,68 @@ async function addOsmStreets() {
     } finally {
         btn.disabled = false;
     }
+}
+
+/* ---------- 運輸署開放數據：時間表＋車費 ---------- */
+
+async function loadGovData() {
+    uiToProject();
+    if (!APP.project.routeNo || !APP.project.outbound.length) {
+        govStatus("請先搜尋並載入路線。", "error");
+        return;
+    }
+    const hasTimetableRows = APP.project.timetableText
+        .split("\n").some(l => l.includes("|"));
+    if ((hasTimetableRows || APP.project.fareText.trim()) &&
+        !confirm("現有時間表／收費表內容將被運輸署數據取代，繼續？")) {
+        return;
+    }
+    const btn = $("govDataBtn");
+    btn.disabled = true;
+    try {
+        const result = await GovData.loadRouteData(APP.project,
+            msg => govStatus(msg));
+        if (result.timetableText) {
+            APP.project.timetableText = result.timetableText;
+        }
+        let fareNote = "";
+        if (result.fares) {
+            APP.project.fareText = result.fares.fareText;
+            /* 按分段收費位置在去程插入分段界線（取代舊界線） */
+            const seqs = new Set(result.fares.sectionSeqs);
+            const rebuilt = [];
+            let stopSeq = 0;
+            APP.project.outbound.forEach(entry => {
+                if (entry.type === "section") return;
+                if (["stop", "bbi", "hospital", "mtr"].includes(entry.type)) {
+                    stopSeq++;
+                    if (seqs.has(stopSeq)) {
+                        rebuilt.push({ type: "section", tc: "", en: "" });
+                    }
+                }
+                rebuilt.push(entry);
+            });
+            APP.project.outbound = rebuilt;
+            fareNote = `、分段收費 ${result.fares.fareText.split("\n").length} 行` +
+                `、分段界線 ${seqs.size} 條`;
+        }
+        if (result.effectiveDate) {
+            APP.project.effectiveDate = result.effectiveDate;
+        }
+        projectToUI();
+        generatePreview();
+        govStatus(`已自動載入時間表${fareNote}，生效日期 ${APP.project.effectiveDate || "—"}，請檢查後再修訂。`, "success");
+    } catch (err) {
+        govStatus(`載入失敗：${err.message}`, "error");
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+function govStatus(message, type) {
+    const el = $("govDataStatus");
+    el.innerText = message;
+    el.className = "status" + (type ? ` status-${type}` : "");
 }
 
 /* ---------- 資料庫 UI ---------- */
