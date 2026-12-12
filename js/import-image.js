@@ -63,7 +63,8 @@ const ImageImport = (() => {
         /* 分區裁切放大逐區 OCR：全圖一次過細字認唔到 */
         const sx = 954 / W, sy = 1320 / H;
         const regions = [
-            { x0: 0, y0: 0, x1: 580, y1: 1320 },
+            { x0: 0, y0: 0, x1: 285, y1: 1320 },
+            { x0: 278, y0: 0, x1: 580, y1: 1320 },
             { x0: 555, y0: 0, x1: 954, y1: 150 },
             { x0: 555, y0: 140, x1: 954, y1: 1320 }
         ];
@@ -80,8 +81,40 @@ const ImageImport = (() => {
                 rctx.fillStyle = "#fff";
                 rctx.fillRect(0, 0, rc.width, rc.height);
                 rctx.drawImage(bitmap, cx0, cy0, cw, ch, 0, 0, rc.width, rc.height);
+                /* 二值化：彩色底色變白，黑字同紅字變黑 */
+                const img = rctx.getImageData(0, 0, rc.width, rc.height);
+                const px = img.data;
+                for (let i = 0; i < px.length; i += 4) {
+                    const r = px[i], g = px[i + 1], b = px[i + 2];
+                    const ink = (r > 130 && g < 115 && b < 115) ||
+                        (r * 0.3 + g * 0.59 + b * 0.11) < 135;
+                    px[i] = px[i + 1] = px[i + 2] = ink ? 0 : 255;
+                }
+                rctx.putImageData(img, 0, 0);
                 const { data } = await worker.recognize(rc);
-                (data.lines || []).forEach(l => {
+                /* 用 words 按 y 分行，避免整欄黏埋一齊 */
+                const words = (data.words || []).filter(w =>
+                    w.text && w.text.trim() && w.confidence > 30);
+                const grouped = [];
+                words.sort((a, b) => a.bbox.y0 - b.bbox.y0).forEach(w => {
+                    const g = grouped.find(g =>
+                        Math.abs((g.bbox.y0 + g.bbox.y1) / 2 -
+                            (w.bbox.y0 + w.bbox.y1) / 2) <
+                        Math.max(8, (w.bbox.y1 - w.bbox.y0) * 0.6));
+                    if (g) {
+                        g.words.push(w);
+                        g.bbox.x0 = Math.min(g.bbox.x0, w.bbox.x0);
+                        g.bbox.x1 = Math.max(g.bbox.x1, w.bbox.x1);
+                        g.bbox.y0 = Math.min(g.bbox.y0, w.bbox.y0);
+                        g.bbox.y1 = Math.max(g.bbox.y1, w.bbox.y1);
+                    } else grouped.push({ words: [w], bbox: { ...w.bbox } });
+                });
+                grouped.map(g => ({
+                    text: g.words.sort((a, b) => a.bbox.x0 - b.bbox.x0)
+                        .map(w => w.text).join(" "),
+                    bbox: g.bbox,
+                    confidence: Math.min(...g.words.map(w => w.confidence))
+                })).forEach(l => {
                     const text = (l.text || "").trim();
                     if (!text || l.confidence <= 30) return;
                     const raw = {
