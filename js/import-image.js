@@ -60,22 +60,46 @@ const ImageImport = (() => {
                     onProgress(Math.round(m.progress * 100));
             }
         });
-        let data;
+        /* 分區裁切放大逐區 OCR：全圖一次過細字認唔到 */
+        const sx = 954 / W, sy = 1320 / H;
+        const regions = [
+            { x0: 0, y0: 0, x1: 580, y1: 1320 },
+            { x0: 555, y0: 0, x1: 954, y1: 150 },
+            { x0: 555, y0: 140, x1: 954, y1: 1320 }
+        ];
+        const lines = [];
         try {
-            ({ data } = await worker.recognize(file));
+            await worker.setParameters({ tessedit_pageseg_mode: "6" });
+            for (const [ri, rg] of regions.entries()) {
+                const cx0 = rg.x0 / sx, cy0 = rg.y0 / sy;
+                const cw = (rg.x1 - rg.x0) / sx, ch = (rg.y1 - rg.y0) / sy;
+                const scale = Math.min(3, 2200 / cw);
+                const rc = document.createElement("canvas");
+                rc.width = cw * scale; rc.height = ch * scale;
+                const rctx = rc.getContext("2d");
+                rctx.fillStyle = "#fff";
+                rctx.fillRect(0, 0, rc.width, rc.height);
+                rctx.drawImage(bitmap, cx0, cy0, cw, ch, 0, 0, rc.width, rc.height);
+                const { data } = await worker.recognize(rc);
+                (data.lines || []).forEach(l => {
+                    const text = (l.text || "").trim();
+                    if (!text || l.confidence <= 30) return;
+                    const raw = {
+                        x0: cx0 + l.bbox.x0 / scale, x1: cx0 + l.bbox.x1 / scale,
+                        y0: cy0 + l.bbox.y0 / scale, y1: cy0 + l.bbox.y1 / scale
+                    };
+                    lines.push({
+                        text,
+                        x0: raw.x0 * sx, x1: raw.x1 * sx,
+                        y0: raw.y0 * sy, y1: raw.y1 * sy,
+                        raw, conf: l.confidence
+                    });
+                });
+                if (onProgress) onProgress(Math.round((ri + 1) / regions.length * 100));
+            }
         } finally {
             await worker.terminate();
         }
-
-        /* 座標正規化到官方 954×1320 版面 */
-        const sx = 954 / W, sy = 1320 / H;
-        const lines = (data.lines || []).map(l => ({
-            text: (l.text || "").trim(),
-            x0: l.bbox.x0 * sx, x1: l.bbox.x1 * sx,
-            y0: l.bbox.y0 * sy, y1: l.bbox.y1 * sy,
-            raw: l.bbox,
-            conf: l.confidence
-        })).filter(l => l.text && l.conf > 35);
 
         const result = { outbound: [], inbound: [] };
 
