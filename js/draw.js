@@ -582,10 +582,10 @@ function drawRightHeader(ctx, project, x, y, w) {
     ctx.textBaseline = "middle";
     const welcomeTc = project.welcomeTc != null ? project.welcomeTc : "歡迎乘搭九龍巴士";
     const welcomeEn = project.welcomeEn != null ? project.welcomeEn : "Welcome aboard";
-    const wSize = fitFontSize(ctx, welcomeTc, 166, 19, "bold", 10);
+    const wSize = fitFontSize(ctx, welcomeTc, 162, 19, "bold", 8);
     setFont(ctx, wSize, "bold");
     ctx.fillText(welcomeTc, x + 10, y + 17);
-    const weSize = fitFontSize(ctx, welcomeEn, 166, 15, "", 9);
+    const weSize = fitFontSize(ctx, welcomeEn, 162, 15, "", 7);
     setFont(ctx, weSize);
     ctx.fillText(welcomeEn, x + 10, y + 41);
     if (logoImage && logoImage.complete && logoImage.naturalWidth) {
