@@ -346,15 +346,12 @@ async function searchRoute() {
         APP.project.company = company;
         APP.project.layout = isCircular ? "circular" : inbound.length ? "dual" : "single";
         APP.circularStops = null;
-        if (!$("timetableText").value.trim()) {
-            APP.project.timetableText =
-                "[星期一至星期五 Mondays to Fridays]\n" +
-                "[星期六 Saturdays]\n" +
-                "[星期日及假期 Sundays & Holidays]\n";
-        } else {
-            APP.project.timetableText = $("timetableText").value;
-        }
-        APP.project.fareText = $("fareText").value;
+        /* 新路線清除舊時間表／車費，避免撈錯上一條 */
+        APP.project.timetableText =
+            "[星期一至星期五 Mondays to Fridays]\n" +
+            "[星期六 Saturdays]\n" +
+            "[星期日及假期 Sundays & Holidays]\n";
+        APP.project.fareText = "";
         APP.editTarget = "outbound";
         $("editTarget").value = "outbound";
 

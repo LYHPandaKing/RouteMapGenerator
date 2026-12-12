@@ -115,21 +115,26 @@ const GovData = (() => {
         }));
     }
 
-    async function findRoute(routeNo, terminusTc, project) {
+    /* 部分公司（城巴）去回程係兩個 route_id，要一併處理 */
+    async function findRoutes(routeNo, project) {
         const routes = parseCsv(await fetchText(GTFS + "routes.txt"));
         const candidates = routes.filter(r =>
             r.route_short_name.toUpperCase() === routeNo &&
             agencyIdsFor(project).includes(r.agency_id));
-        if (!candidates.length) return null;
-        if (candidates.length === 1) return candidates[0];
         const norm = s => (s || "").replace(/[（）()\s]/g, "");
-        const match = candidates.find(r =>
-            norm(r.route_long_name).includes(norm(terminusTc)));
-        return match || candidates[0];
+        const top = norm(project.terminusTop.tc);
+        const bottom = norm(project.terminusBottom.tc);
+        return candidates.map(r => {
+            const name = norm(r.route_long_name);
+            let dir = null;
+            if (top && name.startsWith(top)) dir = 1;
+            else if (bottom && name.startsWith(bottom)) dir = 2;
+            return { route: r, dir };
+        }).filter(x => x.dir !== null || candidates.length === 1);
     }
 
     /* 回傳 { timetableText } */
-    async function loadTimetable(route, layout) {
+    async function loadTimetable(routeDirs, layout) {
         const [tripsText, freqText, calText] = await Promise.all([
             fetchText(GTFS + "trips.txt"),
             fetchText(GTFS + "frequencies.txt"),
@@ -142,13 +147,16 @@ const GovData = (() => {
 
         /* bands[group][direction] */
         const bands = { weekday: { 1: [], 2: [] }, saturday: { 1: [], 2: [] }, sunday: { 1: [], 2: [] } };
+        const dirByRoute = {};
+        routeDirs.forEach(x => { dirByRoute[x.route.route_id] = x.dir; });
         parseCsv(tripsText)
-            .filter(t => t.route_id === route.route_id)
+            .filter(t => t.route_id in dirByRoute)
             .forEach(t => {
                 const group = classifyService(calendar[t.service_id]);
                 const f = freq[t.trip_id];
                 if (!group || !f) return;
-                const direction = t.trip_id.split("-")[1] === "2" ? 2 : 1;
+                const direction = dirByRoute[t.route_id] ||
+                    (t.trip_id.split("-")[1] === "2" ? 2 : 1);
                 bands[group][direction].push({
                     start: f.start_time, end: f.end_time,
                     headway: Math.round(Number(f.headway_secs) / 60)
@@ -177,15 +185,17 @@ const GovData = (() => {
     }
 
     /* 回傳 { fareText, sectionSeqs }：由車費矩陣推導分段收費 */
-    async function loadFares(route, project) {
+    async function loadFares(routeDirs, project) {
         const text = await fetchText(GTFS + "fare_attributes.txt");
-        const prefix = route.route_id + "-";
+        const dirByRoute = {};
+        routeDirs.forEach(x => { dirByRoute[x.route.route_id] = x.dir; });
         const matrix = {};
         text.split("\n").forEach(line => {
-            if (!line.startsWith(prefix)) return;
             const parts = line.split(",");
             const id = parts[0].split("-");
-            matrix[`${id[1]}-${id[2]}-${id[3]}`] = parseFloat(parts[1]);
+            if (!(id[0] in dirByRoute)) return;
+            const direction = dirByRoute[id[0]] || Number(id[1]);
+            matrix[`${direction}-${id[2]}-${id[3]}`] = parseFloat(parts[1]);
         });
         if (!Object.keys(matrix).length) return null;
 
@@ -270,14 +280,15 @@ const GovData = (() => {
     /* 主入口：按路線號碼載入時間表＋車費＋生效日期 */
     async function loadRouteData(project, onStatus) {
         onStatus("向運輸署開放數據查詢路線中…");
-        const route = await findRoute(project.routeNo, project.terminusTop.tc, project);
-        if (!route) {
+        const routeDirs = await findRoutes(project.routeNo, project);
+        if (!routeDirs.length) {
             throw new Error(`運輸署數據找不到路線 ${project.routeNo}。`);
         }
         onStatus("下載班次數據（GTFS）中…");
-        const timetableText = await loadTimetable(route, project.layout);
+        const timetableText = await loadTimetable(routeDirs, project.layout);
         onStatus("下載車費數據中（首次約 27MB，之後有快取）…");
-        const fares = await loadFares(route, project);
+        const fares = await loadFares(routeDirs, project);
+        const route = routeDirs[0].route;
         const effectiveDate = await loadEffectiveDate();
         return { route, timetableText, fares, effectiveDate };
     }
