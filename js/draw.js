@@ -631,7 +631,9 @@ function drawRightHeader(ctx, project, x, y, w) {
     }
     const signX = x + 190, signW = w - 190;
     const colorName = resolveSignColor(project);
-    ctx.fillStyle = colorName === "red" ? COL.signRed
+    ctx.fillStyle = colorName === "custom"
+        ? (project.signCustomColor || "#000000")
+        : colorName === "red" ? COL.signRed
         : colorName === "green" ? COL.signGreen : COL.signBlack;
     ctx.fillRect(signX, y, signW, h);
     ctx.fillStyle = "#ffffff";

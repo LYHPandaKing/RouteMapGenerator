@@ -68,6 +68,7 @@ function projectToUI() {
     $("companySelect").value = p.company || "KMB";
     $("layoutMode").value = p.layout;
     $("signColor").value = p.signColor;
+    if (typeof syncSignColorUI === "function") syncSignColorUI();
     $("terminusTopTC").value = p.terminusTop.tc || "";
     $("terminusTopEN").value = p.terminusTop.en || "";
     $("terminusBottomTC").value = p.terminusBottom.tc || "";
@@ -133,6 +134,16 @@ function buildSectionColorUI() {
         });
         box.appendChild(row);
     });
+}
+
+function syncSignColorUI() {
+    const hex = APP.project.signCustomColor || "#000000";
+    $("signCustomColor").value = hex;
+    const cmyk = hexToCmyk(hex);
+    $("signC").value = cmyk.c;
+    $("signM").value = cmyk.m;
+    $("signY").value = cmyk.y;
+    $("signK").value = cmyk.k;
 }
 
 function syncSpecialColorUI() {
@@ -237,6 +248,24 @@ function bindEvents() {
         btn.addEventListener("click", () => insertMarker(btn.dataset.prefix));
     });
 
+    $("signCustomColor").addEventListener("input", e => {
+        APP.project.signCustomColor = e.target.value;
+        APP.project.signColor = "custom";
+        $("signColor").value = "custom";
+        syncSignColorUI();
+        schedulePreview();
+    });
+    ["signC", "signM", "signY", "signK"].forEach(id => {
+        $(id).addEventListener("input", () => {
+            APP.project.signCustomColor = cmykToHex(
+                $("signC").value, $("signM").value,
+                $("signY").value, $("signK").value);
+            APP.project.signColor = "custom";
+            $("signColor").value = "custom";
+            $("signCustomColor").value = APP.project.signCustomColor;
+            schedulePreview();
+        });
+    });
     $("specialColor").addEventListener("input", e => {
         APP.project.specialColor = e.target.value;
         syncSpecialColorUI();

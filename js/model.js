@@ -61,6 +61,7 @@ function defaultProject() {
         company: "KMB",
         layout: "dual",          /* dual | single | circular */
         signColor: "auto",
+        signCustomColor: "#000000",
         sectionColors: SECTION_COLORS.slice(),
         specialColor: "#d9d9d9",       /* auto | black | red | green */
         terminusTop: { tc: "", en: "" },
