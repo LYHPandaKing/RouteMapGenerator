@@ -9,7 +9,7 @@
     <meta name="description" content="融合九巴開放數據，復刻舊款車廂路線圖（954×1320）：自動載入站點、編輯街道／分段／時間表／收費表，下載同尺寸 PNG 及 A4 PDF，支援多路線資料庫 export／import。非官方工具。">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚌</text></svg>">
 
-    <link rel="stylesheet" href="style.css?v=11">
+    <link rel="stylesheet" href="style.css?v=12">
 </head>
 
 <body>
@@ -75,10 +75,12 @@
                 <label class="field-label" for="leftSign">左側大字牌（單向模式專用，可留空）</label>
                 <textarea id="leftSign" rows="3" placeholder="例如：&#10;特別班次往中環&#10;Express Service to Central"></textarea>
 
-                <label class="field-label">分段顏色（左圖底色＋收費表行色）</label>
-                <p class="hint">預設色由官方舊圖提取常用收費區段色。可揀色或輸入 CMYK（0–100%）自訂，改動即時預覽，並會隨 JSON 資料庫保存。</p>
-                <div id="sectionColors"></div>
-                <button id="resetSectionColors" type="button">還原官方常用色</button>
+                <details class="color-details">
+                    <summary>分段顏色（左圖底色＋收費表行色，撳開調整）</summary>
+                    <p class="hint">預設色由官方舊圖提取常用收費區段色。可揀色或輸入 CMYK（0–100%）自訂；一改全部同步（左圖左右底色＋右方收費表），即時預覽，並會隨 JSON 資料庫保存。</p>
+                    <div id="sectionColors"></div>
+                    <button id="resetSectionColors" type="button">還原官方常用色</button>
+                </details>
 
                 <label class="field-label" for="logoUpload">右上角九巴 Logo</label>
                 <p class="hint">預設使用已下載到本網站的 KMB.svg（177×71）。自行上載建議尺寸 <strong>177×71</strong>（闊高比約 2.5:1，圖上顯示約 184×66，連原裝口號），SVG 或透明底 PNG 最佳。⚠️ 自行上載的 Logo 只存在今次瀏覽，<strong>不會隨 JSON export／資料庫保存</strong>，匯入 JSON 後需重新上載。</p>
@@ -187,14 +189,14 @@
 
 </div>
 
-<script src="js/api.js?v=11"></script>
-<script src="js/model.js?v=11"></script>
-<script src="js/draw.js?v=11"></script>
-<script src="js/osm.js?v=11"></script>
-<script src="js/govdata.js?v=11"></script>
-<script src="js/database.js?v=11"></script>
-<script src="js/download.js?v=11"></script>
-<script src="js/app.js?v=11"></script>
+<script src="js/api.js?v=12"></script>
+<script src="js/model.js?v=12"></script>
+<script src="js/draw.js?v=12"></script>
+<script src="js/osm.js?v=12"></script>
+<script src="js/govdata.js?v=12"></script>
+<script src="js/database.js?v=12"></script>
+<script src="js/download.js?v=12"></script>
+<script src="js/app.js?v=12"></script>
 
 </body>
 

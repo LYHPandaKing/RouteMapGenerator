@@ -56,3 +56,6 @@ footer { color: #777; font-size: 13px; margin-top: 18px; line-height: 1.6; }
 .color-row input[type="color"] { width: 42px; height: 28px; padding: 0; border: 1px solid #bbb; }
 .color-row .cmyk { width: 52px; }
 .color-row .cmyk-label { font-size: 12px; color: #555; }
+
+.color-details { margin: 14px 0; }
+.color-details summary { cursor: pointer; font-weight: bold; font-size: 14px; padding: 6px 0; }

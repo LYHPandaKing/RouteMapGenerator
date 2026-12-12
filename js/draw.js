@@ -307,7 +307,7 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     for (let i = 0; i < bandEdges.length - 1; i++) {
         ctx.fillStyle = boundaries.length
             ? palette[i % palette.length]
-            : palette[2] || "#c3d9f2";
+            : palette[0]; /* 無分段界線都用第1段色，同收費表一致 */
         const bh = bandEdges[i + 1] - bandEdges[i];
         if (project.layout === "single") {
             ctx.fillRect(singleLineX - 10, bandEdges[i],
@@ -366,15 +366,9 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
             mapX: x, mapW: w, plan: outPlan
         });
     } else if (project.layout === "circular") {
-        /* 官方循環線：兩線直落到底，底部橫條連接成方角 U 形，底部冇箭頭 */
-        drawLine(leftLineX, COL.lineUp);
-        drawLine(rightLineX, COL.lineDown);
-        ctx.fillStyle = COL.lineUp;
-        ctx.fillRect(leftLineX - lineW / 2, mapBottom - 11,
-            (rightLineX - leftLineX) / 2 + lineW / 2, 11);
-        ctx.fillStyle = COL.lineDown;
-        ctx.fillRect((leftLineX + rightLineX) / 2, mapBottom - 11,
-            (rightLineX - leftLineX) / 2 + lineW / 2, 11);
+        /* 循環線：兩線直落踩入白色總站橫額，橫條喺白底入面連接 */
+        drawLine(leftLineX, COL.lineUp, mapBottom + 13);
+        drawLine(rightLineX, COL.lineDown, mapBottom + 13);
         drawEntryColumn(ctx, outbound, {
             lineX: rightLineX, side: "right", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: outPlan
@@ -414,6 +408,18 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawArrow(singleLineX, COL.lineDown, "down");
     } else if (project.layout === "circular") {
         drawArrow(leftLineX, COL.lineUp, "up");
+        /* 綠紅橫線踩入白色總站位置（喺白底之上、文字之上方） */
+        ctx.fillStyle = COL.lineUp;
+        ctx.fillRect(leftLineX - lineW / 2, mapBottom + 2,
+            (rightLineX - leftLineX) / 2 + lineW / 2, 11);
+        ctx.fillStyle = COL.lineDown;
+        ctx.fillRect((leftLineX + rightLineX) / 2, mapBottom + 2,
+            (rightLineX - leftLineX) / 2 + lineW / 2, 11);
+        /* 線身踩入白底部分（總站橫額畫完之後補返） */
+        ctx.fillStyle = COL.lineUp;
+        ctx.fillRect(leftLineX - lineW / 2, mapBottom, lineW, 13);
+        ctx.fillStyle = COL.lineDown;
+        ctx.fillRect(rightLineX - lineW / 2, mapBottom, lineW, 13);
     } else {
         drawArrow(rightLineX, COL.lineDown, "down");
         drawArrow(leftLineX, COL.lineUp, "up");
