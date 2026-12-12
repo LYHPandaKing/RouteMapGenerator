@@ -54,6 +54,11 @@ function uiToProject() {
     p.leftSign = $("leftSign").value;
     p.welcomeTc = $("welcomeTc").value;
     p.welcomeEn = $("welcomeEn").value;
+    p.companyPreset = $("companyPreset").value;
+    p.hotlineTc = $("hotlineTc").value;
+    p.hotlineEn = $("hotlineEn").value;
+    p.hotlineNumber = $("hotlineNumber").value;
+    p.websiteText = $("websiteText").value;
     p[APP.editTarget] = parseEntries($("entryList").value, p[APP.editTarget]);
     p.timetableText = $("timetableText").value;
     p.fareMode = $("fareMode").value;
@@ -82,6 +87,11 @@ function projectToUI() {
     $("leftSign").value = p.leftSign || "";
     $("welcomeTc").value = p.welcomeTc != null ? p.welcomeTc : "歡迎乘搭九龍巴士";
     $("welcomeEn").value = p.welcomeEn != null ? p.welcomeEn : "Welcome aboard";
+    $("companyPreset").value = p.companyPreset || "kmb";
+    $("hotlineTc").value = p.hotlineTc != null ? p.hotlineTc : "乘客諮詢熱線";
+    $("hotlineEn").value = p.hotlineEn != null ? p.hotlineEn : "Passenger Enquiry Hotline";
+    $("hotlineNumber").value = p.hotlineNumber != null ? p.hotlineNumber : "2745 4466";
+    $("websiteText").value = p.websiteText != null ? p.websiteText : "www.kmb.hk";
     $("entryList").value = serializeEntries(p[APP.editTarget]);
     $("timetableText").value = p.timetableText || "";
     $("fareMode").value = p.fareMode || "single";
@@ -247,7 +257,8 @@ function bindEvents() {
     ["signColor", "terminusTopTC", "terminusTopEN", "terminusBottomTC",
      "terminusBottomEN", "terminusTopLeftTC", "terminusTopLeftEN",
      "terminusBottomLeftTC", "terminusBottomLeftEN", "specialLabelTop",
-     "specialLabelBottom", "leftSign", "welcomeTc", "welcomeEn", "entryList", "timetableText",
+     "specialLabelBottom", "leftSign", "welcomeTc", "welcomeEn",
+     "hotlineTc", "hotlineEn", "hotlineNumber", "websiteText", "entryList", "timetableText",
      "fareMode", "fareText", "interchangeText", "effectiveDate"]
         .forEach(id => $(id).addEventListener("input", schedulePreview));
 
@@ -298,11 +309,30 @@ function bindEvents() {
         buildSectionColorUI();
         generatePreview();
     });
+    $("companyPreset").addEventListener("change", e => {
+        const p = APP.project;
+        if (e.target.value === "blank") {
+            p.welcomeTc = ""; p.welcomeEn = "";
+            p.hotlineTc = ""; p.hotlineEn = "";
+            p.hotlineNumber = ""; p.websiteText = "";
+            p.logoBlank = true;
+        } else {
+            p.welcomeTc = "歡迎乘搭九龍巴士"; p.welcomeEn = "Welcome aboard";
+            p.hotlineTc = "乘客諮詢熱線";
+            p.hotlineEn = "Passenger Enquiry Hotline";
+            p.hotlineNumber = "2745 4466"; p.websiteText = "www.kmb.hk";
+            p.logoBlank = false;
+        }
+        p.companyPreset = e.target.value;
+        projectToUI();
+        generatePreview();
+    });
     $("logoUpload").addEventListener("change", e => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         const img = new Image();
         img.onload = () => {
+            APP.project.logoBlank = false;
             setLogoImage(img);
             generatePreview();
             updateStatus("已更換 Logo（只限今次瀏覽，不會隨 JSON export 保存，匯入後需重新上載）。", "success");
@@ -311,6 +341,7 @@ function bindEvents() {
         img.src = URL.createObjectURL(file);
     });
     $("resetLogo").addEventListener("click", () => {
+        APP.project.logoBlank = false;
         $("logoUpload").value = "";
         loadDefaultLogo();
     });

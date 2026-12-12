@@ -74,6 +74,12 @@ function defaultProject() {
         leftSign: "",
         welcomeTc: "歡迎乘搭九龍巴士",
         welcomeEn: "Welcome aboard",
+        companyPreset: "kmb",
+        hotlineTc: "乘客諮詢熱線",
+        hotlineEn: "Passenger Enquiry Hotline",
+        hotlineNumber: "2745 4466",
+        websiteText: "www.kmb.hk",
+        logoBlank: false,
         outbound: [],            /* 條目陣列（行車次序） */
         inbound: [],
         timetableText: "",

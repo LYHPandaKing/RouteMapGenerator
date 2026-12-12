@@ -612,7 +612,9 @@ function drawRightHeader(ctx, project, x, y, w) {
     const weSize = fitFontSize(ctx, welcomeEn, 162, 15, "", 7);
     setFont(ctx, weSize);
     ctx.fillText(welcomeEn, x + 10, y + 34);
-    if (logoImage && logoImage.complete && logoImage.naturalWidth) {
+    if (project.logoBlank) {
+        /* 空白預設：唔畫 Logo */
+    } else if (logoImage && logoImage.complete && logoImage.naturalWidth) {
         /* 整個 SVG 連原裝口號（特殊字體），唔再另外畫口號 */
         const boxW = 156, boxH = 64; /* 縮細留白，唔好太迫 */
         const scale = Math.min(boxW / logoImage.naturalWidth,
@@ -976,18 +978,18 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
     ctx.strokeRect(x, cy, w - 132, 34);
     ctx.fillStyle = "#000";
     setFont(ctx, 12);
-    ctx.fillText("乘客諮詢熱線", x + 8, cy + 11);
+    ctx.fillText(project.hotlineTc != null ? project.hotlineTc : "乘客諮詢熱線", x + 8, cy + 11);
     setFont(ctx, 9.5);
-    ctx.fillText("Passenger Enquiry Hotline", x + 8, cy + 26);
+    ctx.fillText(project.hotlineEn != null ? project.hotlineEn : "Passenger Enquiry Hotline", x + 8, cy + 26);
     ctx.textAlign = "right";
     setFont(ctx, 19, "bold");
-    ctx.fillText("2745 4466", x + w - 142, cy + 18);
+    ctx.fillText(project.hotlineNumber != null ? project.hotlineNumber : "2745 4466", x + w - 142, cy + 18);
     ctx.fillStyle = COL.brown;
     ctx.fillRect(x + w - 126, cy, 126, 34);
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
     setFont(ctx, 17, "bold");
-    ctx.fillText("www.kmb.hk", x + w - 63, cy + 18);
+    ctx.fillText(project.websiteText != null ? project.websiteText : "www.kmb.hk", x + w - 63, cy + 18);
 }
 
 /* ---------------- 主繪圖 ---------------- */

@@ -9,7 +9,7 @@
     <meta name="description" content="融合九巴開放數據，復刻舊款車廂路線圖（954×1320）：自動載入站點、編輯街道／分段／時間表／收費表，下載同尺寸 PNG 及 A4 PDF，支援多路線資料庫 export／import。非官方工具。">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚌</text></svg>">
 
-    <link rel="stylesheet" href="style.css?v=46">
+    <link rel="stylesheet" href="style.css?v=47">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -133,9 +133,6 @@
                 </div>
                 </div>
 
-                <label class="field-label" for="welcomeTc">右上角歡迎牌文字（可自訂）</label>
-                <input id="welcomeTc" type="text" value="歡迎乘搭九龍巴士">
-                <input id="welcomeEn" type="text" value="Welcome aboard">
                 <label class="field-label" for="leftSign">左側大字牌（單向模式專用，可留空）</label>
                 <textarea id="leftSign" rows="3" placeholder="例如：&#10;特別班次往目的地&#10;Express Service to Destination"></textarea>
 
@@ -154,14 +151,36 @@
                     </div>
                 </details>
 
+            </section>
+
+            <section class="card">
+                <h2>3. 公司資料</h2>
+                <label class="field-label" for="companyPreset">公司預設</label>
+                <select id="companyPreset">
+                    <option value="kmb">九巴</option>
+                    <option value="blank">空白（由零開始自訂）</option>
+                </select>
+                <p class="hint">揀預設會填入該公司嘅歡迎牌、Logo、熱線同網址；之後每項都可以再自行修改。揀「空白」會清走全部，由零開始。</p>
+                <label class="field-label" for="welcomeTc">右上角歡迎牌文字（可自訂）</label>
+                <input id="welcomeTc" type="text" value="歡迎乘搭九龍巴士">
+                <input id="welcomeEn" type="text" value="Welcome aboard">
                 <label class="field-label" for="logoUpload">右上角九巴 Logo</label>
                 <p class="hint">預設使用已下載到本網站的 KMB.svg（177×71）。自行上載建議尺寸 <strong>177×71</strong>（闊高比約 2.5:1，圖上顯示約 184×66，連原裝口號），SVG 或透明底 PNG 最佳。⚠️ 自行上載的 Logo 只存在今次瀏覽，<strong>不會隨 JSON export／資料庫保存</strong>，匯入 JSON 後需重新上載。</p>
                 <input id="logoUpload" type="file" accept="image/*,.svg">
                 <button id="resetLogo" type="button">還原預設 Logo</button>
+                <label class="field-label">右下角乘客諮詢熱線文字</label>
+                <div class="row">
+                    <input id="hotlineTc" type="text" value="乘客諮詢熱線">
+                    <input id="hotlineEn" type="text" value="Passenger Enquiry Hotline">
+                </div>
+                <label class="field-label" for="hotlineNumber">熱線電話號碼</label>
+                <input id="hotlineNumber" type="text" value="2745 4466">
+                <label class="field-label" for="websiteText">右下角公司網址</label>
+                <input id="websiteText" type="text" value="www.kmb.hk">
             </section>
 
             <section class="card">
-                <h2>3. 路線條目編輯（文字佈局）</h2>
+                <h2>4. 路線條目編輯（文字佈局）</h2>
                 <select id="editTarget">
                     <option value="outbound">編輯去程（右欄，由上至下）</option>
                     <option value="inbound">編輯回程（左欄，按行車次序輸入）</option>
@@ -189,7 +208,7 @@
             </section>
 
             <section class="card">
-                <h2>4. 時間表</h2>
+                <h2>5. 時間表</h2>
                 <button id="govDataBtn">🏛️ 自動載入時間表＋車費（運輸署開放數據）</button>
                 <div id="govDataStatus" class="status">由 data.gov.hk 運輸署「公共交通服務班次資料（GTFS）」自動填入時間表、分段收費、分段界線及生效日期，之後可再手動修訂。</div>
                 <p class="hint">
@@ -201,7 +220,7 @@
             </section>
 
             <section class="card">
-                <h2>5. 收費表</h2>
+                <h2>6. 收費表</h2>
                 <label class="field-label" for="fareMode">分段收費模式</label>
                 <select id="fareMode">
                     <option value="single">單向分段（由 X 往 Y）</option>
@@ -218,7 +237,7 @@
             </section>
 
             <section class="card">
-                <h2>6. 下載</h2>
+                <h2>7. 下載</h2>
                 <div class="row">
                     <button id="downloadPngBtn" class="primary">💾 PNG（954×1320）</button>
                     <button id="downloadPdfBtn" class="primary">🖨️ A4 PDF</button>
@@ -227,7 +246,7 @@
             </section>
 
             <section class="card">
-                <h2>7. 路線資料庫（export／import）</h2>
+                <h2>8. 路線資料庫（export／import）</h2>
                 <p class="hint">
                     GitHub Pages 不能儲存資料，所以資料庫以檔案形式保存：把多條路線加入資料庫後 export 成一個檔案，可傳給任何人，對方在本頁 import 後即可讀取、生成完全一樣的路線圖；之後再新增路線、再 export，就會累積到同一個檔案。注意：自行上載的 Logo 不會隨 JSON 保存，import 後需重新上載（預設 Logo 不受影響）。
                 </p>
@@ -264,14 +283,14 @@
 
 </div>
 
-<script src="js/api.js?v=46"></script>
-<script src="js/model.js?v=46"></script>
-<script src="js/draw.js?v=46"></script>
-<script src="js/osm.js?v=46"></script>
-<script src="js/govdata.js?v=46"></script>
-<script src="js/database.js?v=46"></script>
-<script src="js/download.js?v=46"></script>
-<script src="js/app.js?v=46"></script>
+<script src="js/api.js?v=47"></script>
+<script src="js/model.js?v=47"></script>
+<script src="js/draw.js?v=47"></script>
+<script src="js/osm.js?v=47"></script>
+<script src="js/govdata.js?v=47"></script>
+<script src="js/database.js?v=47"></script>
+<script src="js/download.js?v=47"></script>
+<script src="js/app.js?v=47"></script>
 
 </body>
 
