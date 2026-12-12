@@ -5,7 +5,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>KMB Route Map Generator v2 (Unofficial)</title>
+    <title>九巴路線圖生成器 KMB Route Map Generator v2（非官方）</title>
+    <meta name="description" content="輸入九巴路線號碼，自動載入站點並生成 A4 路線圖，可編輯站名、收費及目的地，下載 PNG。非官方工具，資料來源 data.etabus.gov.hk。">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚌</text></svg>">
 
     <link rel="stylesheet" href="style.css">
 </head>
@@ -180,15 +182,15 @@
 
                     </option>
 
-                    <option value="new" disabled>
+                    <option value="new">
 
-                        KMB 新版（開發中）
+                        KMB 新版
 
                     </option>
 
-                    <option value="edisplay" disabled>
+                    <option value="edisplay">
 
-                        E-Display（開發中）
+                        E-Display
 
                     </option>
 
@@ -218,10 +220,17 @@
 
                 <h2>站點列表</h2>
 
+                <select id="editTarget">
+                    <option value="outbound">編輯去程站點</option>
+                    <option value="inbound">編輯回程站點</option>
+                </select>
+
+                <p class="hint">每行一站，格式：中文站名 | English。修改後預覽會自動更新。</p>
+
                 <textarea
                     id="stationList"
                     rows="18"
-                    placeholder="載入後可自由修改站名"></textarea>
+                    placeholder="搜尋路線後，站點會自動載入到這裡，可自由修改站名"></textarea>
 
             </section>
 
@@ -278,6 +287,12 @@
         </main>
 
     </div>
+
+    <footer>
+        <p>非官方工具，與九巴（KMB）無關。站點資料來自
+        <a href="https://data.etabus.gov.hk" target="_blank" rel="noopener">data.etabus.gov.hk</a>
+        開放資料，只供參考，請以九巴官方公布為準。</p>
+    </footer>
 
 </div>
 

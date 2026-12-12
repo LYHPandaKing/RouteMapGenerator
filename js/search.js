@@ -1,191 +1,177 @@
-// ============================================
-// search.js
-// RouteMap Generator
-// ============================================
+/* ======================================================
+   KMB Route Map Generator v2
+   search.js — 路線搜尋與方向載入
+====================================================== */
 
-class SearchManager {
+function variantLabel(variant) {
+    const serviceName =
+        String(variant.service_type) === "1"
+            ? "主線"
+            : `特別班次 ${variant.service_type}`;
+    return `往 ${variant.dest_tc}（${variant.orig_tc} 開出｜${serviceName}）`;
+}
 
-    constructor(app) {
+function variantValue(variant) {
+    return `${variant.bound}|${variant.service_type}`;
+}
 
-        this.app = app;
+function findVariant(value) {
+    if (!value) return null;
+    const [bound, serviceType] = value.split("|");
+    return APP.variants.find(
+        v => v.bound === bound && String(v.service_type) === serviceType
+    ) || null;
+}
 
-        this.input =
-            document.getElementById("stationSearch");
+async function searchRoute() {
 
-        this.result =
-            document.getElementById("searchResult");
+    const routeNo = getRouteNumber();
 
-        this.currentIndex = -1;
-        this.filtered = [];
-
-        this.init();
-
+    if (!routeNo) {
+        updateStatus("請先輸入路線號碼，例如 960。", "error");
+        return;
     }
 
-    init() {
+    const searchBtn = document.getElementById("searchBtn");
+    searchBtn.disabled = true;
+    updateStatus(`正在搜尋路線 ${routeNo} …`);
 
-        if (!this.input) return;
+    try {
 
-        this.input.addEventListener("input", () => {
+        const variants = await KmbApi.getRouteVariants(routeNo);
 
-            this.search(this.input.value);
-
-        });
-
-        this.input.addEventListener("keydown", e => {
-
-            switch (e.key) {
-
-                case "ArrowDown":
-
-                    this.move(1);
-
-                    break;
-
-                case "ArrowUp":
-
-                    this.move(-1);
-
-                    break;
-
-                case "Enter":
-
-                    this.select();
-
-                    break;
-
-            }
-
-        });
-
-    }
-
-    search(keyword) {
-
-        keyword = keyword.trim().toLowerCase();
-
-        this.result.innerHTML = "";
-
-        this.filtered = [];
-
-        this.currentIndex = -1;
-
-        if (keyword.length === 0)
-            return;
-
-        this.filtered = this.app.route.stations.filter(station => {
-
-            return (
-
-                station.name.toLowerCase().includes(keyword) ||
-
-                (station.en &&
-                    station.en.toLowerCase().includes(keyword))
-
+        if (variants.length === 0) {
+            const similar = await KmbApi.getSimilarRoutes(routeNo);
+            updateStatus(
+                similar.length
+                    ? `找不到路線 ${routeNo}。相近路線：${similar.join("、")}`
+                    : `找不到路線 ${routeNo}，請檢查號碼是否正確。`,
+                "error"
             );
-
-        });
-
-        this.filtered.forEach((station, index) => {
-
-            const div = document.createElement("div");
-
-            div.className = "search-item";
-
-            div.innerHTML =
-
-                `<strong>${station.name}</strong><br>
-                 <small>${station.en || ""}</small>`;
-
-            div.onclick = () => {
-
-                this.focusStation(station);
-
-            };
-
-            this.result.appendChild(div);
-
-        });
-
-    }
-
-    move(step) {
-
-        if (this.filtered.length === 0)
             return;
+        }
 
-        this.currentIndex += step;
+        APP.routeNo = routeNo;
+        APP.variants = variants;
 
-        if (this.currentIndex < 0)
-            this.currentIndex = this.filtered.length - 1;
+        const outbound = variants.filter(v => v.bound === "O");
+        const inbound = variants.filter(v => v.bound === "I");
 
-        if (this.currentIndex >= this.filtered.length)
-            this.currentIndex = 0;
-
-        [...this.result.children].forEach((el, i) => {
-
-            el.classList.toggle(
-                "active",
-                i === this.currentIndex
-            );
-
+        /* 去程選單：優先列出去程，沒有去程時列出全部 */
+        const outboundSelect = document.getElementById("outboundSelect");
+        outboundSelect.innerHTML = "";
+        (outbound.length ? outbound : variants).forEach(v => {
+            const option = document.createElement("option");
+            option.value = variantValue(v);
+            option.textContent = variantLabel(v);
+            outboundSelect.appendChild(option);
         });
 
-    }
+        /* 回程選單 */
+        const returnSelect = document.getElementById("returnSelect");
+        returnSelect.innerHTML = "";
+        const noneOption = document.createElement("option");
+        noneOption.value = "";
+        noneOption.textContent = "不使用";
+        returnSelect.appendChild(noneOption);
+        inbound.forEach(v => {
+            const option = document.createElement("option");
+            option.value = variantValue(v);
+            option.textContent = variantLabel(v);
+            returnSelect.appendChild(option);
+        });
+        /* 預設選同去程相同 service_type 的回程主線 */
+        const defaultReturn =
+            inbound.find(v => String(v.service_type) === "1") || inbound[0];
+        if (defaultReturn) {
+            returnSelect.value = variantValue(defaultReturn);
+        }
 
-    select() {
-
-        if (this.currentIndex < 0)
-            return;
-
-        this.focusStation(
-
-            this.filtered[this.currentIndex]
-
+        updateStatus(
+            `找到 ${variants.length} 個方向，正在載入站點 …`
         );
 
-    }
-
-    focusStation(station) {
-
-        this.result.innerHTML = "";
-
-        this.input.value = station.name;
-
-        if (this.app.renderer) {
-
-            this.app.renderer.highlightStation(station.id);
-
+        await loadDirection("outbound");
+        if (returnSelect.value) {
+            await loadDirection("inbound", { silent: true });
         }
 
-        if (this.app.canvas) {
+        updateStatus(
+            `路線 ${routeNo} 已載入：去程 ${APP.outboundStops.length} 站` +
+            (APP.inboundStops.length
+                ? `、回程 ${APP.inboundStops.length} 站`
+                : "") +
+            "。可修改站名、收費及目的地後下載 PNG。",
+            "success"
+        );
 
-            const canvas = this.app.canvas;
-
-            const x = station.x || 0;
-            const y = station.y || 0;
-
-            canvas.panTo({
-
-                x,
-                y
-
-            });
-
-        }
-
-    }
-
-    clear() {
-
-        this.result.innerHTML = "";
-
-        this.input.value = "";
-
-        this.filtered = [];
-
+    } catch (err) {
+        console.error(err);
+        updateStatus("查詢失敗，請檢查網絡後再試。", "error");
+    } finally {
+        searchBtn.disabled = false;
     }
 
 }
 
-window.SearchManager = SearchManager;
+/* 載入某一方向的站點 */
+async function loadDirection(which, options = {}) {
+
+    const select = document.getElementById(
+        which === "outbound" ? "outboundSelect" : "returnSelect"
+    );
+    const variant = findVariant(select.value);
+
+    if (!variant) {
+        if (which === "inbound") {
+            APP.inboundVariant = null;
+            APP.inboundStops = [];
+            if (APP.editTarget === "inbound") syncStationList();
+            generatePreview();
+        }
+        return;
+    }
+
+    if (!options.silent) {
+        updateStatus(
+            `正在載入${which === "outbound" ? "去程" : "回程"}站點 …`
+        );
+    }
+
+    try {
+
+        const stops = await KmbApi.getRouteStops(
+            APP.routeNo,
+            variant.bound,
+            variant.service_type
+        );
+
+        if (which === "outbound") {
+            APP.outboundVariant = variant;
+            APP.outboundStops = stops;
+            updateDestinationFromVariant(variant);
+            populateLoopPoints();
+        } else {
+            APP.inboundVariant = variant;
+            APP.inboundStops = stops;
+        }
+
+        if (APP.editTarget === which) {
+            syncStationList();
+        }
+
+        generatePreview();
+
+        if (!options.silent) {
+            updateStatus(
+                `${which === "outbound" ? "去程" : "回程"}已載入 ${stops.length} 站。`,
+                "success"
+            );
+        }
+
+    } catch (err) {
+        console.error(err);
+        updateStatus("載入站點失敗，請稍後再試。", "error");
+    }
+
+}

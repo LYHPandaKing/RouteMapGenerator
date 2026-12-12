@@ -1,301 +1,75 @@
-// src/js/layout.js
+/* ======================================================
+   KMB Route Map Generator v2
+   layout.js — 站點排版計算（A4 直向 794 × 1123）
+====================================================== */
 
-export default class Layout {
+const PAGE = { width: 794, height: 1123 };
 
-    constructor(canvas) {
+/*
+ * 直線欄排版：在 area 內由上而下排列 count 個站點。
+ * 站數太多時自動分欄（最多 maxColumns 欄），
+ * 回傳每個站點的 {x, y, column} 及欄距、站距。
+ */
+function columnLayout(count, area, maxColumns = 2) {
 
-        this.canvas = canvas;
-
-        this.paper = {
-            portrait: {
-                width: 794,
-                height: 1123
-            },
-            landscape: {
-                width: 1123,
-                height: 794
-            }
-        };
-
-        this.orientation = "portrait";
-
-        this.margin = 40;
-
-        this.zoom = 1;
-
-        this.gridSize = 20;
-
-        this.gridVisible = false;
-
-        this.gridObjects = [];
-
-        this.updateCanvas();
+    if (count <= 0) {
+        return { points: [], columns: 1, spacing: 0, columnWidth: area.width };
     }
 
-    //--------------------------------
-    // Paper
-    //--------------------------------
-
-    setOrientation(mode) {
-
-        if (!["portrait", "landscape"].includes(mode))
-            return;
-
-        this.orientation = mode;
-
-        this.updateCanvas();
-    }
-
-    updateCanvas() {
-
-        const paper = this.paper[this.orientation];
-
-        this.canvas.setWidth(paper.width);
-        this.canvas.setHeight(paper.height);
-
-        this.canvas.calcOffset();
-
-        this.renderGrid();
-
-        this.canvas.requestRenderAll();
-
-    }
-
-    //--------------------------------
-    // Margin
-    //--------------------------------
-
-    setMargin(value) {
-
-        this.margin = value;
-
-    }
-
-    getDrawableArea() {
-
-        const paper = this.paper[this.orientation];
-
-        return {
-
-            x: this.margin,
-
-            y: this.margin,
-
-            width: paper.width - this.margin * 2,
-
-            height: paper.height - this.margin * 2
-
-        };
-
-    }
-
-    //--------------------------------
-    // Zoom
-    //--------------------------------
-
-    setZoom(value) {
-
-        value = Math.max(0.2, Math.min(5, value));
-
-        this.zoom = value;
-
-        this.canvas.setZoom(value);
-
-        this.canvas.requestRenderAll();
-
-    }
-
-    zoomIn(step = 0.1) {
-
-        this.setZoom(this.zoom + step);
-
-    }
-
-    zoomOut(step = 0.1) {
-
-        this.setZoom(this.zoom - step);
-
-    }
-
-    resetZoom() {
-
-        this.setZoom(1);
-
-    }
-
-    //--------------------------------
-    // Pan
-    //--------------------------------
-
-    pan(dx, dy) {
-
-        const vpt = this.canvas.viewportTransform;
-
-        vpt[4] += dx;
-
-        vpt[5] += dy;
-
-        this.canvas.requestRenderAll();
-
-    }
-
-    resetView() {
-
-        this.canvas.setViewportTransform([1,0,0,1,0,0]);
-
-        this.zoom = 1;
-
-        this.canvas.requestRenderAll();
-
-    }
-
-    //--------------------------------
-    // Grid
-    //--------------------------------
-
-    showGrid() {
-
-        this.gridVisible = true;
-
-        this.renderGrid();
-
-    }
-
-    hideGrid() {
-
-        this.gridVisible = false;
-
-        this.renderGrid();
-
-    }
-
-    toggleGrid() {
-
-        this.gridVisible = !this.gridVisible;
-
-        this.renderGrid();
-
-    }
-
-    renderGrid() {
-
-        this.gridObjects.forEach(obj => this.canvas.remove(obj));
-
-        this.gridObjects = [];
-
-        if (!this.gridVisible)
-            return;
-
-        const width = this.canvas.getWidth();
-
-        const height = this.canvas.getHeight();
-
-        for (let x = 0; x <= width; x += this.gridSize) {
-
-            const line = new fabric.Line([x,0,x,height],{
-
-                stroke:"#eeeeee",
-
-                selectable:false,
-
-                evented:false
-
-            });
-
-            this.gridObjects.push(line);
-
-            this.canvas.add(line);
-
-        }
-
-        for (let y = 0; y <= height; y += this.gridSize) {
-
-            const line = new fabric.Line([0,y,width,y],{
-
-                stroke:"#eeeeee",
-
-                selectable:false,
-
-                evented:false
-
-            });
-
-            this.gridObjects.push(line);
-
-            this.canvas.add(line);
-
-        }
-
-        this.gridObjects.forEach(o=>o.sendToBack());
-
-    }
-
-    //--------------------------------
-    // Auto Center
-    //--------------------------------
-
-    centerObjects() {
-
-        const objects = this.canvas.getObjects().filter(obj=>!this.gridObjects.includes(obj));
-
-        if(objects.length===0)
-            return;
-
-        const group = new fabric.Group(objects);
-
-        group.center();
-
-        group.destroy();
-
-        this.canvas.requestRenderAll();
-
-    }
-
-    //--------------------------------
-    // Fit Route
-    //--------------------------------
-
-    fitToPage() {
-
-        const objects=this.canvas.getObjects().filter(obj=>!this.gridObjects.includes(obj));
-
-        if(objects.length===0)
-            return;
-
-        const group=new fabric.Group(objects);
-
-        const bounds=group.getBoundingRect();
-
-        const area=this.getDrawableArea();
-
-        const scale=Math.min(
-
-            area.width/bounds.width,
-
-            area.height/bounds.height
-
-        );
-
-        objects.forEach(obj=>{
-
-            obj.scaleX*=scale;
-
-            obj.scaleY*=scale;
-
-            obj.left*=scale;
-
-            obj.top*=scale;
-
-            obj.setCoords();
-
+    /* 雙語站名需要約 34px 站距，低於此值便分欄 */
+    const minSpacing = 34;
+    const maxRows = Math.max(2, Math.floor(area.height / minSpacing) + 1);
+    const columns = Math.min(
+        maxColumns,
+        Math.max(1, Math.ceil(count / maxRows))
+    );
+    const rows = Math.ceil(count / columns);
+    const columnWidth = area.width / columns;
+    const spacing =
+        rows > 1
+            ? Math.min(58, area.height / (rows - 1))
+            : 0;
+    const totalHeight = spacing * (rows - 1);
+    const startY = area.y + (area.height - totalHeight) / 2;
+
+    const points = [];
+    for (let i = 0; i < count; i++) {
+        const column = Math.floor(i / rows);
+        const row = i % rows;
+        points.push({
+            x: area.x + column * columnWidth + 26,
+            y: startY + row * spacing,
+            column,
+            columnWidth
         });
-
-        group.destroy();
-
-        this.centerObjects();
-
-        this.canvas.requestRenderAll();
-
     }
 
+    return { points, columns, spacing, columnWidth, rows };
+}
+
+/*
+ * 循環線排版：站點沿橢圓排列，loopIndex 的站點置於頂部。
+ */
+function circularLayout(count, area, loopIndex = 0) {
+
+    const cx = area.x + area.width / 2;
+    const cy = area.y + area.height / 2;
+    const rx = area.width / 2 - 130;
+    const ry = area.height / 2 - 40;
+
+    const points = [];
+    for (let i = 0; i < count; i++) {
+        const order = (i - loopIndex + count) % count;
+        /* 由頂部開始順時針 */
+        const angle = -Math.PI / 2 + (order / count) * Math.PI * 2;
+        points.push({
+            x: cx + Math.cos(angle) * rx,
+            y: cy + Math.sin(angle) * ry,
+            angle,
+            cx,
+            cy
+        });
+    }
+
+    return { points, cx, cy, rx, ry };
 }

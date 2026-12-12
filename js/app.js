@@ -1,368 +1,138 @@
 /* ======================================================
    KMB Route Map Generator v2
-   app.js
-====================================================== */
-
-/* ======================================================
-   Global Variables
+   app.js — 主程式與事件綁定
 ====================================================== */
 
 const APP = {
-
     layoutMode: "single",
-
     routeNo: "",
-
-    outbound: null,
-
-    inbound: null,
-
-    currentStops: [],
-
-    returnStops: [],
-
+    variants: [],
+    outboundVariant: null,
+    inboundVariant: null,
+    outboundStops: [],
+    inboundStops: [],
+    editTarget: "outbound",
     loopIndex: -1,
-
     canvas: null,
-
     ctx: null
-
 };
 
-/* ======================================================
-   DOM Ready
-====================================================== */
-
 window.addEventListener("DOMContentLoaded", () => {
-
     initCanvas();
-
     initUI();
-
     bindEvents();
-
+    generatePreview();
 });
 
-/* ======================================================
-   Canvas
-====================================================== */
-
-function initCanvas(){
-
+function initCanvas() {
     APP.canvas = document.getElementById("routeCanvas");
-
+    APP.canvas.width = PAGE.width;
+    APP.canvas.height = PAGE.height;
     APP.ctx = APP.canvas.getContext("2d");
-
-    APP.canvas.width = 794;
-
-    APP.canvas.height = 1123;
-
-    clearCanvas();
-
 }
 
-/* ======================================================
-   Clear Canvas
-====================================================== */
-
-function clearCanvas(){
-
-    APP.ctx.fillStyle = "#ffffff";
-
-    APP.ctx.fillRect(
-
-        0,
-
-        0,
-
-        APP.canvas.width,
-
-        APP.canvas.height
-
-    );
-
+function initUI() {
+    document.getElementById("returnCard").style.display = "none";
+    document.getElementById("circularCard").style.display = "none";
 }
 
-/* ======================================================
-   UI
-====================================================== */
-
-function initUI(){
-
-    document.getElementById("returnCard").style.display="none";
-
-    document.getElementById("circularCard").style.display="none";
-
+let previewTimer = null;
+function schedulePreview() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(generatePreview, 250);
 }
 
-/* ======================================================
-   Event Binding
-====================================================== */
+function bindEvents() {
 
-function bindEvents(){
+    document.getElementById("searchBtn")
+        .addEventListener("click", searchRoute);
 
-    document
+    document.getElementById("routeInput")
+        .addEventListener("keydown", event => {
+            if (event.key === "Enter") searchRoute();
+        });
 
-    .getElementById("layoutMode")
+    document.getElementById("outboundSelect")
+        .addEventListener("change", () => loadDirection("outbound"));
 
-    .addEventListener(
+    document.getElementById("returnSelect")
+        .addEventListener("change", () => loadDirection("inbound"));
 
-        "change",
+    document.getElementById("layoutMode")
+        .addEventListener("change", layoutChanged);
 
-        layoutChanged
+    document.getElementById("loopPoint")
+        .addEventListener("change", event => {
+            APP.loopIndex = Number(event.target.value);
+            generatePreview();
+        });
 
-    );
+    document.getElementById("templateSelect")
+        .addEventListener("change", generatePreview);
 
-    document
+    ["priceInput", "destinationTC", "destinationEN", "stationList"]
+        .forEach(id => {
+            document.getElementById(id)
+                .addEventListener("input", schedulePreview);
+        });
 
-    .getElementById("searchBtn")
+    document.getElementById("editTarget")
+        .addEventListener("change", event => {
+            saveStationList();
+            APP.editTarget = event.target.value;
+            syncStationList();
+        });
 
-    .addEventListener(
+    document.getElementById("generateBtn")
+        .addEventListener("click", () => {
+            saveStationList();
+            generatePreview();
+            updateStatus("預覽已更新。", "success");
+        });
 
-        "click",
-
-        () => {
-
-            if(typeof searchRoute==="function"){
-
-                searchRoute();
-
-            }
-
-        }
-
-    );
-
-    document
-
-    .getElementById("generateBtn")
-
-    .addEventListener(
-
-        "click",
-
-        generatePreview
-
-    );
-
-    document
-
-    .getElementById("downloadBtn")
-
-    .addEventListener(
-
-        "click",
-
-        () => {
-
-            if(typeof downloadPNG==="function"){
-
-                downloadPNG();
-
-            }
-
-        }
-
-    );
-
+    document.getElementById("downloadBtn")
+        .addEventListener("click", downloadPNG);
 }
 
-/* ======================================================
-   Layout Changed
-====================================================== */
+function layoutChanged() {
 
-function layoutChanged(){
+    APP.layoutMode = document.getElementById("layoutMode").value;
 
-    APP.layoutMode =
+    const returnCard = document.getElementById("returnCard");
+    const circularCard = document.getElementById("circularCard");
 
-    document
+    returnCard.style.display =
+        APP.layoutMode === "dual" ? "block" : "none";
+    circularCard.style.display =
+        APP.layoutMode === "circular" ? "block" : "none";
 
-    .getElementById("layoutMode")
-
-    .value;
-
-    const returnCard =
-
-    document
-
-    .getElementById("returnCard");
-
-    const circularCard =
-
-    document
-
-    .getElementById("circularCard");
-
-    switch(APP.layoutMode){
-
-        case "single":
-
-            returnCard.style.display="none";
-
-            circularCard.style.display="none";
-
-            break;
-
-        case "dual":
-
-            returnCard.style.display="block";
-
-            circularCard.style.display="none";
-
-            break;
-
-        case "circular":
-
-            returnCard.style.display="none";
-
-            circularCard.style.display="block";
-
-            break;
-
-    }
-
+    generatePreview();
 }
 
-/* ======================================================
-   Generate Preview
-====================================================== */
-
-function generatePreview(){
-
-    clearCanvas();
-
-    switch(APP.layoutMode){
-
-        case "single":
-
-            if(typeof drawSingle==="function")
-
-                drawSingle();
-
-            break;
-
-        case "dual":
-
-            if(typeof drawDual==="function")
-
-                drawDual();
-
-            break;
-
-        case "circular":
-
-            if(typeof drawCircular==="function")
-
-                drawCircular();
-
-            break;
-
-    }
-
+function generatePreview() {
+    if (!APP.ctx) return;
+    drawRouteMap(APP.ctx);
 }
 
-/* ======================================================
-   Update Status
-====================================================== */
-
-function updateStatus(message){
-
-    document
-
-    .getElementById("searchStatus")
-
-    .innerText=message;
-
+function updateStatus(message, type = "") {
+    const el = document.getElementById("searchStatus");
+    el.innerText = message;
+    el.className = "status" + (type ? ` status-${type}` : "");
 }
 
-/* ======================================================
-   Route Info
-====================================================== */
-
-function getRouteNumber(){
-
-    return document
-
-    .getElementById("routeInput")
-
-    .value
-
-    .trim()
-
-    .toUpperCase();
-
+function getRouteNumber() {
+    return document.getElementById("routeInput")
+        .value.trim().toUpperCase();
 }
 
-function getFare(){
-
-    return document
-
-    .getElementById("priceInput")
-
-    .value
-
-    .trim();
-
+function getFare() {
+    return document.getElementById("priceInput").value.trim();
 }
 
-function getDestinationTC(){
-
-    return document
-
-    .getElementById("destinationTC")
-
-    .value;
-
+function getDestinationTC() {
+    return document.getElementById("destinationTC").value;
 }
 
-function getDestinationEN(){
-
-    return document
-
-    .getElementById("destinationEN")
-
-    .value;
-
+function getDestinationEN() {
+    return document.getElementById("destinationEN").value;
 }
-
-/* ======================================================
-   Stop List
-====================================================== */
-
-function getManualStops(){
-
-    const text=
-
-    document
-
-    .getElementById("stationList")
-
-    .value;
-
-    return text
-
-    .split("\n")
-
-    .filter(
-
-        x=>x.trim()!==""
-
-    );
-
-}
-
-/* ======================================================
-   Auto Resize
-====================================================== */
-
-window.addEventListener(
-
-    "resize",
-
-    ()=>{
-
-        // 預留
-
-    }
-
-);

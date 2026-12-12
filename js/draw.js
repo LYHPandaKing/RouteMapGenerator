@@ -1,681 +1,424 @@
-/**
- * draw.js
- * RouteMapGenerator
- * Canvas Drawing Engine
- */
+/* ======================================================
+   KMB Route Map Generator v2
+   draw.js — 路線圖繪製（舊版／新版／E-Display 三種樣式）
+====================================================== */
 
-export default class DrawEngine {
-    constructor(canvas, options = {}) {
-        this.canvas = canvas;
-        this.ctx = canvas.getContext("2d");
-
-        this.options = {
-            background: "#FFFFFF",
-            routeWidth: 12,
-            routeColor: "#E4002B",
-
-            stationRadius: 8,
-            stationFill: "#FFFFFF",
-            stationStroke: "#000000",
-            stationStrokeWidth: 2,
-
-            font: "18px Arial",
-            textColor: "#000000",
-
-            ...options
-        };
+const TEMPLATES = {
+    old: {
+        background: "#ffffff",
+        headerBg: "#d6001c",
+        headerText: "#ffffff",
+        headerSub: "rgba(255,255,255,.85)",
+        routeColor: "#d6001c",
+        text: "#222222",
+        subText: "#666666",
+        fareBg: "#ffffff",
+        fareText: "#d6001c",
+        divider: "#e5e5e5",
+        footer: "#999999"
+    },
+    new: {
+        background: "#ffffff",
+        headerBg: "#ffffff",
+        headerText: "#1a1a1a",
+        headerSub: "#666666",
+        routeColor: "#d6001c",
+        text: "#1a1a1a",
+        subText: "#777777",
+        fareBg: "#d6001c",
+        fareText: "#ffffff",
+        divider: "#eeeeee",
+        footer: "#aaaaaa"
+    },
+    edisplay: {
+        background: "#111418",
+        headerBg: "#111418",
+        headerText: "#ffffff",
+        headerSub: "#ffb3ba",
+        routeColor: "#ff2b3a",
+        text: "#f5f5f5",
+        subText: "#b9c0c7",
+        fareBg: "#ff2b3a",
+        fareText: "#ffffff",
+        divider: "#2a2f36",
+        footer: "#7c858f"
     }
+};
 
-    /**
-     * Clear canvas
-     */
-    clear() {
-        this.ctx.clearRect(
-            0,
-            0,
-            this.canvas.width,
-            this.canvas.height
-        );
+const FONT_TC = '"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif';
+
+/* 文字太長時以 … 截斷 */
+function fitText(ctx, text, maxWidth) {
+    if (!text) return "";
+    if (ctx.measureText(text).width <= maxWidth) return text;
+    let result = text;
+    while (result.length > 1 &&
+           ctx.measureText(result + "…").width > maxWidth) {
+        result = result.slice(0, -1);
     }
+    return result + "…";
+}
 
-    /**
-     * Fill background
-     */
-    drawBackground(color = this.options.background) {
-        this.ctx.save();
+function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arcTo(x + w, y, x + w, y + r, r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+    ctx.lineTo(x + r, y + h);
+    ctx.arcTo(x, y + h, x, y + h - r, r);
+    ctx.lineTo(x, y + r);
+    ctx.arcTo(x, y, x + r, y, r);
+    ctx.closePath();
+}
 
-        this.ctx.fillStyle = color;
+/* ---------- 頁首 ---------- */
 
-        this.ctx.fillRect(
-            0,
-            0,
-            this.canvas.width,
-            this.canvas.height
-        );
+function drawHeader(ctx, palette) {
 
-        this.ctx.restore();
-    }
+    const W = PAGE.width;
+    const routeNo = APP.routeNo || getRouteNumber() || "—";
+    const destTC = getDestinationTC().trim();
+    const destEN = getDestinationEN().trim();
+    const fare = getFare().trim();
+    const template = document.getElementById("templateSelect").value;
 
-    /**
-     * Draw polyline
-     */
-    drawPolyline(points, color = this.options.routeColor) {
-        if (!points || points.length < 2) return;
+    ctx.fillStyle = palette.headerBg;
+    ctx.fillRect(0, 0, W, 132);
 
-        const ctx = this.ctx;
-
-        ctx.save();
-
-        ctx.beginPath();
-
-        ctx.moveTo(points[0].x, points[0].y);
-
-        for (let i = 1; i < points.length; i++) {
-            ctx.lineTo(points[i].x, points[i].y);
-        }
-
-        ctx.lineJoin = "round";
-        ctx.lineCap = "round";
-        ctx.lineWidth = this.options.routeWidth;
-        ctx.strokeStyle = color;
-
-        ctx.stroke();
-
-        ctx.restore();
-    }
-
-    /**
-     * Alias
-     */
-    drawRoute(points, color) {
-        this.drawPolyline(points, color);
-    }
-
-    /**
-     * Draw grid (Debug)
-     */
-    drawGrid(step = 50, color = "#EEEEEE") {
-        const ctx = this.ctx;
-
-        ctx.save();
-
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1;
-
-        for (let x = 0; x <= this.canvas.width; x += step) {
-            ctx.beginPath();
-            ctx.moveTo(x, 0);
-            ctx.lineTo(x, this.canvas.height);
-            ctx.stroke();
-        }
-
-        for (let y = 0; y <= this.canvas.height; y += step) {
-            ctx.beginPath();
-            ctx.moveTo(0, y);
-            ctx.lineTo(this.canvas.width, y);
-            ctx.stroke();
-        }
-
-        ctx.restore();
-    }
-
-    /**
-     * Draw point (Debug)
-     */
-    drawPoint(x, y, color = "#FF0000", radius = 3) {
-        const ctx = this.ctx;
-
-        ctx.save();
-
-        ctx.beginPath();
-        ctx.arc(x, y, radius, 0, Math.PI * 2);
-
-        ctx.fillStyle = color;
+    if (template === "new" || template === "edisplay") {
+        /* 路線號碼紅色牌 */
+        ctx.fillStyle = palette.routeColor;
+        roundRect(ctx, 36, 28, 170, 76, 12);
         ctx.fill();
-
-        ctx.restore();
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = `bold ${routeNo.length > 4 ? 40 : 52}px Arial,${FONT_TC}`;
+        ctx.fillText(routeNo, 36 + 85, 68);
+        ctx.textAlign = "left";
+    } else {
+        ctx.fillStyle = palette.headerText;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.font = `bold ${routeNo.length > 4 ? 56 : 72}px Arial,${FONT_TC}`;
+        ctx.fillText(routeNo, 36, 66);
     }
 
-    /**
-     * Draw multiple debug points
-     */
-    drawPoints(points) {
-        if (!points) return;
+    const textX = template === "old" ? 36 + Math.max(150, routeNo.length * 46) : 230;
 
-        points.forEach((p) => {
-            this.drawPoint(p.x, p.y);
-        });
+    ctx.fillStyle = palette.headerText;
+    ctx.textBaseline = "alphabetic";
+    ctx.font = `bold 34px ${FONT_TC}`;
+    ctx.fillText(
+        fitText(ctx, destTC ? `往 ${destTC}` : "請搜尋路線", W - textX - 170),
+        textX, 62
+    );
+
+    ctx.fillStyle = palette.headerSub;
+    ctx.font = "19px Arial,sans-serif";
+    ctx.fillText(
+        fitText(ctx, destEN ? `To ${destEN}` : "KMB Route Map Generator", W - textX - 170),
+        textX, 96
+    );
+
+    /* 收費 */
+    if (fare) {
+        const label = fare.startsWith("$") ? fare : `$${fare}`;
+        ctx.font = "bold 26px Arial,sans-serif";
+        const w = Math.max(104, ctx.measureText(label).width + 36);
+        ctx.fillStyle = palette.fareBg;
+        roundRect(ctx, W - 36 - w, 34, w, 64, 10);
+        ctx.fill();
+        ctx.fillStyle = palette.fareText;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "15px Arial," + FONT_TC;
+        ctx.fillText("全程收費", W - 36 - w / 2, 52);
+        ctx.font = "bold 26px Arial,sans-serif";
+        ctx.fillText(label, W - 36 - w / 2, 80);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+    }
+
+    if (template !== "old") {
+        ctx.fillStyle = palette.routeColor;
+        ctx.fillRect(0, 132, W, 5);
     }
 }
 
-    /**
-     * Draw station
-     */
-    drawStation(station) {
-        const ctx = this.ctx;
+function drawFooter(ctx, palette) {
+    ctx.fillStyle = palette.footer;
+    ctx.font = `14px ${FONT_TC}`;
+    ctx.textAlign = "center";
+    ctx.fillText(
+        "非官方工具 Unofficial Tool｜資料來源：data.etabus.gov.hk｜只供參考",
+        PAGE.width / 2,
+        PAGE.height - 22
+    );
+    ctx.textAlign = "left";
+}
 
-        const radius = station.radius || this.options.stationRadius;
-        const fill = station.fill || this.options.stationFill;
-        const stroke = station.stroke || this.options.stationStroke;
-        const strokeWidth =
-            station.strokeWidth || this.options.stationStrokeWidth;
+/* ---------- 站點欄（單向／雙向共用） ---------- */
 
-        ctx.save();
+function drawStopColumn(ctx, stops, area, palette, maxColumns = 2) {
 
-        ctx.beginPath();
-        ctx.arc(
-            station.x,
-            station.y,
-            radius,
-            0,
-            Math.PI * 2
-        );
-
-        ctx.fillStyle = fill;
-        ctx.fill();
-
-        ctx.lineWidth = strokeWidth;
-        ctx.strokeStyle = stroke;
-        ctx.stroke();
-
-        ctx.restore();
+    if (!stops.length) {
+        ctx.fillStyle = palette.subText;
+        ctx.font = `20px ${FONT_TC}`;
+        ctx.textAlign = "center";
+        ctx.fillText("未有站點資料", area.x + area.width / 2, area.y + 60);
+        ctx.textAlign = "left";
+        return;
     }
 
-    /**
-     * Draw terminal station
-     */
-    drawTerminal(station) {
-        const ctx = this.ctx;
+    const layout = columnLayout(stops.length, area, maxColumns);
+    const { points, spacing } = layout;
+    const bilingual = spacing >= 40;
+    const tcSize = bilingual
+        ? (spacing >= 48 ? 21 : 19)
+        : Math.max(11, Math.min(17, Math.floor(spacing * 0.68)));
+    const enSize = 13;
 
-        const radius =
-            (station.radius || this.options.stationRadius) + 4;
+    /* 路線（逐欄畫線，欄與欄之間以弧線連接） */
+    ctx.strokeStyle = palette.routeColor;
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
 
-        ctx.save();
-
-        ctx.beginPath();
-
-        ctx.arc(
-            station.x,
-            station.y,
-            radius,
-            0,
-            Math.PI * 2
-        );
-
-        ctx.fillStyle =
-            station.color ||
-            this.options.routeColor;
-
-        ctx.fill();
-
-        ctx.restore();
-    }
-
-    /**
-     * Draw interchange station
-     */
-    drawInterchange(station) {
-
-        const ctx = this.ctx;
-
-        const outer =
-            (station.radius || this.options.stationRadius) + 5;
-
-        const inner =
-            station.radius || this.options.stationRadius;
-
-        ctx.save();
-
-        ctx.beginPath();
-
-        ctx.arc(
-            station.x,
-            station.y,
-            outer,
-            0,
-            Math.PI * 2
-        );
-
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fill();
-
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "#000000";
-        ctx.stroke();
-
-        ctx.beginPath();
-
-        ctx.arc(
-            station.x,
-            station.y,
-            inner,
-            0,
-            Math.PI * 2
-        );
-
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fill();
-
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        ctx.restore();
-    }
-
-    /**
-     * Draw square station
-     */
-    drawSquare(station) {
-
-        const ctx = this.ctx;
-
-        const size =
-            (station.radius || this.options.stationRadius) * 2;
-
-        ctx.save();
-
-        ctx.beginPath();
-
-        ctx.rect(
-            station.x - size / 2,
-            station.y - size / 2,
-            size,
-            size
-        );
-
-        ctx.fillStyle =
-            station.fill ||
-            "#FFFFFF";
-
-        ctx.fill();
-
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = "#000000";
-        ctx.stroke();
-
-        ctx.restore();
-    }
-
-    /**
-     * Draw station border only
-     */
-    drawStationBorder(station) {
-
-        const ctx = this.ctx;
-
-        const radius =
-            station.radius || this.options.stationRadius;
-
-        ctx.save();
-
-        ctx.beginPath();
-
-        ctx.arc(
-            station.x,
-            station.y,
-            radius,
-            0,
-            Math.PI * 2
-        );
-
-        ctx.lineWidth = 4;
-        ctx.strokeStyle =
-            station.stroke ||
-            "#000000";
-
-        ctx.stroke();
-
-        ctx.restore();
-    }
-
-    /**
-     * Draw all stations
-     */
-    drawStations(stations = []) {
-
-        stations.forEach((station) => {
-
-            switch (station.type) {
-
-                case "terminal":
-                    this.drawTerminal(station);
-                    break;
-
-                case "interchange":
-                    this.drawInterchange(station);
-                    break;
-
-                case "square":
-                    this.drawSquare(station);
-                    break;
-
-                default:
-                    this.drawStation(station);
-
+    let columnStart = 0;
+    for (let i = 1; i <= points.length; i++) {
+        if (i === points.length || points[i].column !== points[columnStart].column) {
+            const first = points[columnStart];
+            const last = points[i - 1];
+            ctx.beginPath();
+            ctx.moveTo(first.x, first.y);
+            ctx.lineTo(last.x, last.y);
+            ctx.stroke();
+            /* 連接下一欄 */
+            if (i < points.length) {
+                const next = points[i];
+                ctx.beginPath();
+                ctx.moveTo(last.x, last.y);
+                ctx.bezierCurveTo(
+                    last.x, last.y + 44,
+                    next.x, next.y - 44,
+                    next.x, next.y
+                );
+                ctx.stroke();
             }
-
-        });
-
-    }
-    
-    /**
-     * Draw station label
-     */
-    drawLabel(station) {
-        const ctx = this.ctx;
-
-        const offsetX = station.labelOffsetX ?? 18;
-        const offsetY = station.labelOffsetY ?? 6;
-
-        ctx.save();
-
-        ctx.font = station.font || this.options.font;
-        ctx.fillStyle = station.color || this.options.textColor;
-        ctx.textAlign = station.align || "left";
-        ctx.textBaseline = "middle";
-
-        ctx.fillText(
-            station.name || "",
-            station.x + offsetX,
-            station.y + offsetY
-        );
-
-        ctx.restore();
+            columnStart = i;
+        }
     }
 
-    /**
-     * Draw bilingual label
-     */
-    drawChineseEnglishLabel(station) {
-        const ctx = this.ctx;
+    /* 站點與站名 */
+    stops.forEach((stop, i) => {
+        const p = points[i];
+        const isTerminal = i === 0 || i === stops.length - 1;
+        const labelX = p.x + 24;
+        const labelMax = p.columnWidth - 58;
 
-        const x = station.x + (station.labelOffsetX ?? 20);
-        const y = station.y;
-
-        ctx.save();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, isTerminal ? 11 : 8, 0, Math.PI * 2);
+        ctx.fillStyle = isTerminal ? palette.routeColor : palette.background;
+        ctx.fill();
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = palette.routeColor;
+        ctx.stroke();
 
         ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-
-        if (station.nameZh) {
-            ctx.font = "bold 18px Arial";
-            ctx.fillStyle = this.options.textColor;
-
-            ctx.fillText(
-                station.nameZh,
-                x,
-                y - 10
-            );
+        if (bilingual && stop.en) {
+            ctx.fillStyle = palette.text;
+            ctx.font = `bold ${tcSize}px ${FONT_TC}`;
+            ctx.fillText(fitText(ctx, stop.tc, labelMax), labelX, p.y - 1);
+            ctx.fillStyle = palette.subText;
+            ctx.font = `${enSize}px Arial,sans-serif`;
+            ctx.fillText(fitText(ctx, stop.en, labelMax), labelX, p.y + enSize + 4);
+        } else {
+            ctx.fillStyle = palette.text;
+            ctx.font = `bold ${tcSize}px ${FONT_TC}`;
+            ctx.textBaseline = "middle";
+            ctx.fillText(fitText(ctx, stop.tc, labelMax), labelX, p.y + 1);
+            ctx.textBaseline = "alphabetic";
         }
+    });
+}
 
-        if (station.nameEn) {
-            ctx.font = "14px Arial";
-            ctx.fillStyle = "#555";
+/* ---------- 三種模式 ---------- */
 
-            ctx.fillText(
-                station.nameEn,
-                x,
-                y + 12
-            );
+function drawSingle(ctx, palette) {
+    const stops = getStopsForDraw("outbound");
+    drawStopColumn(
+        ctx, stops,
+        { x: 48, y: 176, width: PAGE.width - 96, height: PAGE.height - 176 - 64 },
+        palette, 2
+    );
+}
+
+function drawDual(ctx, palette) {
+
+    const outbound = getStopsForDraw("outbound");
+    const inbound = getStopsForDraw("inbound");
+    const half = (PAGE.width - 96) / 2;
+
+    const headings = [
+        {
+            title: "去程",
+            dest: APP.outboundVariant ? `往 ${APP.outboundVariant.dest_tc}` : "",
+            x: 48
+        },
+        {
+            title: "回程",
+            dest: APP.inboundVariant ? `往 ${APP.inboundVariant.dest_tc}` : "（未選擇）",
+            x: 48 + half + 12
         }
+    ];
 
-        ctx.restore();
+    headings.forEach(h => {
+        ctx.fillStyle = palette.routeColor;
+        ctx.font = `bold 24px ${FONT_TC}`;
+        ctx.fillText(h.title, h.x, 182);
+        ctx.fillStyle = palette.text;
+        ctx.font = `bold 19px ${FONT_TC}`;
+        ctx.fillText(fitText(ctx, h.dest, half - 90), h.x + 62, 182);
+    });
+
+    ctx.strokeStyle = palette.divider;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(PAGE.width / 2, 200);
+    ctx.lineTo(PAGE.width / 2, PAGE.height - 60);
+    ctx.stroke();
+
+    const area = { y: 224, width: half - 12, height: PAGE.height - 224 - 64 };
+    drawStopColumn(ctx, outbound, { ...area, x: 48 }, palette, 1);
+    drawStopColumn(ctx, inbound, { ...area, x: 48 + half + 12 }, palette, 1);
+}
+
+function drawCircular(ctx, palette) {
+
+    const stops = getStopsForDraw("outbound");
+    const area = {
+        x: 36, y: 168,
+        width: PAGE.width - 72,
+        height: PAGE.height - 168 - 60
+    };
+
+    if (!stops.length) {
+        drawStopColumn(ctx, stops, area, palette, 1);
+        return;
     }
 
-    /**
-     * Draw all labels
-     */
-    drawLabels(stations = []) {
-        stations.forEach((station) => {
+    const loopIndex =
+        APP.loopIndex >= 0 && APP.loopIndex < stops.length
+            ? APP.loopIndex
+            : 0;
+    const layout = circularLayout(stops.length, area, loopIndex);
+    const { points, cx, cy, rx, ry } = layout;
 
-            if (station.nameZh || station.nameEn) {
-                this.drawChineseEnglishLabel(station);
-            } else {
-                this.drawLabel(station);
-            }
+    /* 環線 */
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = palette.routeColor;
+    ctx.lineWidth = 6;
+    ctx.stroke();
 
-        });
-    }
+    /* 行車方向箭頭（右側） */
+    const arrowX = cx + rx;
+    ctx.beginPath();
+    ctx.moveTo(arrowX - 12, cy - 16);
+    ctx.lineTo(arrowX + 12, cy - 16);
+    ctx.lineTo(arrowX, cy + 10);
+    ctx.closePath();
+    ctx.fillStyle = palette.routeColor;
+    ctx.fill();
 
-    /**
-     * Draw direction arrow
-     */
-    drawArrow(start, end, size = 12) {
+    /* 中央資訊 */
+    ctx.textAlign = "center";
+    ctx.fillStyle = palette.text;
+    ctx.font = `bold 30px ${FONT_TC}`;
+    ctx.fillText("循環線", cx, cy - 8);
+    ctx.fillStyle = palette.subText;
+    ctx.font = `18px ${FONT_TC}`;
+    ctx.fillText(
+        fitText(ctx, `循環點：${stops[loopIndex].tc}`, rx * 1.5),
+        cx, cy + 26
+    );
+    ctx.textAlign = "left";
 
-        const ctx = this.ctx;
+    const tcSize = stops.length > 48 ? 12 : stops.length > 36 ? 14 : stops.length > 26 ? 16 : 18;
 
-        const angle = Math.atan2(
-            end.y - start.y,
-            end.x - start.x
-        );
-
-        ctx.save();
-
-        ctx.translate(end.x, end.y);
-        ctx.rotate(angle);
+    stops.forEach((stop, i) => {
+        const p = points[i];
+        const isLoop = i === loopIndex;
 
         ctx.beginPath();
-
-        ctx.moveTo(0, 0);
-        ctx.lineTo(-size, -size / 2);
-        ctx.lineTo(-size, size / 2);
-
-        ctx.closePath();
-
-        ctx.fillStyle = this.options.routeColor;
+        ctx.arc(p.x, p.y, isLoop ? 12 : 8, 0, Math.PI * 2);
+        ctx.fillStyle = isLoop ? palette.routeColor : palette.background;
         ctx.fill();
-
-        ctx.restore();
-    }
-
-    /**
-     * Draw image
-     */
-    drawImage(image, x, y, width, height) {
-
-        if (!image) return;
-
-        this.ctx.drawImage(
-            image,
-            x,
-            y,
-            width,
-            height
-        );
-    }
-
-    /**
-     * Draw SVG/Icon
-     */
-    drawIcon(icon) {
-
-        if (!icon || !icon.image) return;
-
-        this.drawImage(
-            icon.image,
-            icon.x,
-            icon.y,
-            icon.width || 24,
-            icon.height || 24
-        );
-    }
-
-    /**
-     * Draw multiple icons
-     */
-    drawIcons(icons = []) {
-
-        icons.forEach(icon => {
-            this.drawIcon(icon);
-        });
-
-    }
-
-    /**
-     * Draw route direction
-     */
-    drawRouteDirection(points = []) {
-
-        if (points.length < 2) return;
-
-        this.drawArrow(
-            points[points.length - 2],
-            points[points.length - 1]
-        );
-
-    }
-    
-    /**
-     * Draw quadratic bezier curve
-     */
-    drawBezier(points, color = this.options.routeColor) {
-
-        if (!points || points.length < 3) {
-            return this.drawPolyline(points, color);
-        }
-
-        const ctx = this.ctx;
-
-        ctx.save();
-
-        ctx.beginPath();
-        ctx.moveTo(points[0].x, points[0].y);
-
-        for (let i = 1; i < points.length - 1; i++) {
-
-            const xc = (points[i].x + points[i + 1].x) / 2;
-            const yc = (points[i].y + points[i + 1].y) / 2;
-
-            ctx.quadraticCurveTo(
-                points[i].x,
-                points[i].y,
-                xc,
-                yc
-            );
-
-        }
-
-        ctx.lineTo(
-            points[points.length - 1].x,
-            points[points.length - 1].y
-        );
-
-        ctx.strokeStyle = color;
-        ctx.lineWidth = this.options.routeWidth;
-        ctx.lineJoin = "round";
-        ctx.lineCap = "round";
-
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = palette.routeColor;
         ctx.stroke();
 
-        ctx.restore();
-    }
-
-    /**
-     * Resize canvas
-     */
-    resize(width, height) {
-
-        this.canvas.width = width;
-        this.canvas.height = height;
-
-    }
-
-    /**
-     * Update drawing options
-     */
-    setOptions(options = {}) {
-
-        this.options = {
-            ...this.options,
-            ...options
-        };
-
-    }
-
-    /**
-     * Main render function
-     */
-    render(data = {}) {
-
-        this.clear();
-
-        this.drawBackground();
-
-        if (data.grid) {
-            this.drawGrid();
+        /* 站名放在環外側，左右按位置對齊 */
+        const cos = Math.cos(p.angle);
+        const labelX = p.x + cos * 18;
+        ctx.font = `${isLoop ? "bold " : ""}${tcSize}px ${FONT_TC}`;
+        ctx.fillStyle = palette.text;
+        if (cos > 0.25) {
+            ctx.textAlign = "left";
+            ctx.fillText(fitText(ctx, stop.tc, 150), labelX, p.y + 5);
+        } else if (cos < -0.25) {
+            ctx.textAlign = "right";
+            ctx.fillText(fitText(ctx, stop.tc, 150), labelX, p.y + 5);
+        } else {
+            ctx.textAlign = "center";
+            const y = p.y + (Math.sin(p.angle) < 0 ? -20 : 28);
+            ctx.fillText(fitText(ctx, stop.tc, 220), p.x, y);
         }
+        ctx.textAlign = "left";
+    });
+}
 
-        if (data.route) {
+/* ---------- 主繪製 ---------- */
 
-            if (data.route.smooth) {
-                this.drawBezier(
-                    data.route.points,
-                    data.route.color
-                );
-            } else {
-                this.drawRoute(
-                    data.route.points,
-                    data.route.color
-                );
-            }
+function drawRouteMap(ctx) {
 
-            if (data.route.direction) {
-                this.drawRouteDirection(
-                    data.route.points
-                );
-            }
+    const template = document.getElementById("templateSelect").value;
+    const palette = TEMPLATES[template] || TEMPLATES.old;
 
-        }
+    ctx.fillStyle = palette.background;
+    ctx.fillRect(0, 0, PAGE.width, PAGE.height);
 
-        if (data.stations) {
-            this.drawStations(data.stations);
-            this.drawLabels(data.stations);
-        }
+    drawHeader(ctx, palette);
+    drawFooter(ctx, palette);
 
-        if (data.icons) {
-            this.drawIcons(data.icons);
-        }
+    const hasStops =
+        getStopsForDraw("outbound").length > 0 ||
+        getStopsForDraw("inbound").length > 0;
 
+    if (!hasStops) {
+        ctx.fillStyle = palette.subText;
+        ctx.font = `22px ${FONT_TC}`;
+        ctx.textAlign = "center";
+        ctx.fillText(
+            "輸入路線號碼並按「搜尋」，路線圖會在此預覽",
+            PAGE.width / 2,
+            PAGE.height / 2
+        );
+        ctx.textAlign = "left";
+        return;
     }
 
-    /**
-     * Export canvas as PNG
-     */
-    toPNG() {
-
-        return this.canvas.toDataURL("image/png");
-
+    switch (APP.layoutMode) {
+        case "dual":
+            drawDual(ctx, palette);
+            break;
+        case "circular":
+            drawCircular(ctx, palette);
+            break;
+        default:
+            drawSingle(ctx, palette);
     }
-
-    /**
-     * Download PNG
-     */
-    downloadPNG(filename = "RouteMap.png") {
-
-        const link = document.createElement("a");
-
-        link.download = filename;
-        link.href = this.toPNG();
-
-        link.click();
-
-    }
-
-    /**
-     * Return CanvasRenderingContext2D
-     */
-    getContext() {
-
-        return this.ctx;
-
-    }
-
-    /**
-     * Return canvas
-     */
-    getCanvas() {
-
-        return this.canvas;
-
-    }
-}   
+}

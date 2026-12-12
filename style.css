@@ -437,3 +437,58 @@ canvas{
 }
 
 }
+/* ======================================================
+   v2 完成版補充樣式
+====================================================== */
+
+.status-success{
+    color:#1a7f37;
+}
+
+.status-error{
+    color:#d6001c;
+}
+
+.hint{
+    color:#888;
+    font-size:13px;
+    line-height:1.5;
+    margin:8px 0;
+}
+
+#editTarget{
+    margin-bottom:4px;
+}
+
+#destinationTC{
+    margin-bottom:10px;
+}
+
+button:disabled{
+    opacity:.55;
+    cursor:wait;
+}
+
+canvas{
+    max-width:100%;
+    height:auto;
+}
+
+@media (min-width:1201px){
+    .preview-panel{
+        position:sticky;
+        top:20px;
+    }
+}
+
+footer{
+    margin-top:24px;
+    color:#888;
+    font-size:13px;
+    line-height:1.6;
+    text-align:center;
+}
+
+footer a{
+    color:#d6001c;
+}
