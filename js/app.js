@@ -47,6 +47,10 @@ function uiToProject() {
     p.signColor = $("signColor").value;
     p.terminusTop = { tc: $("terminusTopTC").value.trim(), en: $("terminusTopEN").value.trim() };
     p.terminusBottom = { tc: $("terminusBottomTC").value.trim(), en: $("terminusBottomEN").value.trim() };
+    p.terminusTopLeft = { tc: $("terminusTopLeftTC").value.trim(), en: $("terminusTopLeftEN").value.trim() };
+    p.terminusBottomLeft = { tc: $("terminusBottomLeftTC").value.trim(), en: $("terminusBottomLeftEN").value.trim() };
+    p.specialLabelTop = $("specialLabelTop").value;
+    p.specialLabelBottom = $("specialLabelBottom").value;
     p.leftSign = $("leftSign").value;
     p.welcomeTc = $("welcomeTc").value;
     p.welcomeEn = $("welcomeEn").value;
@@ -68,6 +72,12 @@ function projectToUI() {
     $("terminusTopEN").value = p.terminusTop.en || "";
     $("terminusBottomTC").value = p.terminusBottom.tc || "";
     $("terminusBottomEN").value = p.terminusBottom.en || "";
+    $("terminusTopLeftTC").value = (p.terminusTopLeft || {}).tc || "";
+    $("terminusTopLeftEN").value = (p.terminusTopLeft || {}).en || "";
+    $("terminusBottomLeftTC").value = (p.terminusBottomLeft || {}).tc || "";
+    $("terminusBottomLeftEN").value = (p.terminusBottomLeft || {}).en || "";
+    $("specialLabelTop").value = p.specialLabelTop != null ? p.specialLabelTop : "早上特別班（Morning）";
+    $("specialLabelBottom").value = p.specialLabelBottom != null ? p.specialLabelBottom : "下午特別班（Evening）";
     $("leftSign").value = p.leftSign || "";
     $("welcomeTc").value = p.welcomeTc != null ? p.welcomeTc : "歡迎乘搭九龍巴士";
     $("welcomeEn").value = p.welcomeEn != null ? p.welcomeEn : "Welcome aboard";
@@ -198,8 +208,22 @@ function bindEvents() {
         uiToProject();
         enableCircular();
     });
+    $("enableSpecial").addEventListener("click", () => {
+        uiToProject();
+        APP.project.layout = "special";
+        /* 左欄總站預填回程起訖，之後可改 */
+        if (!APP.project.terminusTopLeft.tc)
+            APP.project.terminusTopLeft = { ...APP.project.terminusTop };
+        if (!APP.project.terminusBottomLeft.tc)
+            APP.project.terminusBottomLeft = { ...APP.project.terminusBottom };
+        projectToUI();
+        generatePreview();
+        updateStatus("已開啟早晚特別班模式：右欄去程、左欄回程，請填左欄總站同標籤。");
+    });
     ["signColor", "terminusTopTC", "terminusTopEN", "terminusBottomTC",
-     "terminusBottomEN", "leftSign", "welcomeTc", "welcomeEn", "entryList", "timetableText",
+     "terminusBottomEN", "terminusTopLeftTC", "terminusTopLeftEN",
+     "terminusBottomLeftTC", "terminusBottomLeftEN", "specialLabelTop",
+     "specialLabelBottom", "leftSign", "welcomeTc", "welcomeEn", "entryList", "timetableText",
      "fareMode", "fareText", "interchangeText", "effectiveDate"]
         .forEach(id => $(id).addEventListener("input", schedulePreview));
 

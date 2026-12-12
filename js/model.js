@@ -65,6 +65,11 @@ function defaultProject() {
         specialColor: "#d9d9d9",       /* auto | black | red | green */
         terminusTop: { tc: "", en: "" },
         terminusBottom: { tc: "", en: "" },
+        /* 早晚特別班：左欄自己嘅頂／底總站同標籤 */
+        terminusTopLeft: { tc: "", en: "" },
+        terminusBottomLeft: { tc: "", en: "" },
+        specialLabelTop: "早上特別班（Morning）",
+        specialLabelBottom: "下午特別班（Evening）",
         leftSign: "",
         welcomeTc: "歡迎乘搭九龍巴士",
         welcomeEn: "Welcome aboard",

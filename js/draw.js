@@ -305,8 +305,9 @@ function drawEntryColumn(ctx, entries, opts) {
 }
 
 function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
-    const topBandH = 54;
-    const bottomBandH = project.layout === "circular" ? 74 : 54;
+    const special = project.layout === "special";
+    const topBandH = special ? 84 : 54;
+    const bottomBandH = project.layout === "circular" ? 74 : special ? 84 : 54;
     const mapTop = y + topBandH;
     const mapBottom = bottomY - bottomBandH;
     const mapH = mapBottom - mapTop;
@@ -527,9 +528,30 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         ctx.fillText("Search a route to load its stops", x + w / 2, mapTop + mapH / 2 + 16);
     }
 
-    drawTerminusBand(ctx, x, y, w, topBandH, project.terminusTop, false, "top");
-    drawTerminusBand(ctx, x, mapBottom, w, bottomBandH, project.terminusBottom,
-        project.layout === "circular", "bottom");
+    if (special) {
+        /* 左右欄各自總站：頂左／頂右（連標籤）、底左（連標籤）／底右 */
+        const half = w / 2;
+        drawTerminusBand(ctx, x, y, half, topBandH,
+            project.terminusTopLeft || {}, false, "top");
+        drawTerminusBand(ctx, x + half, y, half, topBandH,
+            project.terminusTop, false, "top");
+        drawTerminusBand(ctx, x, mapBottom, half, bottomBandH,
+            project.terminusBottomLeft || {}, false, "bottom");
+        drawTerminusBand(ctx, x + half, mapBottom, half, bottomBandH,
+            project.terminusBottom, false, "bottom");
+        ctx.fillStyle = "#000";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        setFont(ctx, 16, "", true);
+        if (project.specialLabelTop)
+            ctx.fillText(project.specialLabelTop, x + half + half / 2, y + topBandH - 18);
+        if (project.specialLabelBottom)
+            ctx.fillText(project.specialLabelBottom, x + half / 2, mapBottom + 18);
+    } else {
+        drawTerminusBand(ctx, x, y, w, topBandH, project.terminusTop, false, "top");
+        drawTerminusBand(ctx, x, mapBottom, w, bottomBandH, project.terminusBottom,
+            project.layout === "circular", "bottom");
+    }
 
     if (project.layout === "single") {
         drawArrow(singleLineX, COL.lineDown, "down");
@@ -672,7 +694,7 @@ function drawTimetable(ctx, project, x, y, w, h) {
         ctx.fillText(line, x + 126, y + 11 + i * 13);
     });
 
-    const dual = project.layout === "dual";
+    const dual = project.layout === "dual" || project.layout === "special";
     const colW = dual ? w / 2 : w;
     let cy = y + 46;
 
@@ -708,7 +730,9 @@ function drawTimetable(ctx, project, x, y, w, h) {
         ctx.fillText("Freq (mins)", ox + colW - 10, raised ? cy + 24 : cy + 29);
     };
     drawOrigin(x, project.terminusTop);
-    if (dual) drawOrigin(x + colW, project.terminusBottom);
+    if (dual) drawOrigin(x + colW, project.layout === "special"
+        ? (project.terminusBottomLeft || project.terminusBottom)
+        : project.terminusBottom);
     cy += raised ? 58 : 42;
 
     const sections = parseTimetable(project.timetableText);
