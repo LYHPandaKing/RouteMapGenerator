@@ -95,4 +95,5 @@ header { position: relative; }
 .card.collapsible > h2::after { content:"▸"; float:right; color:var(--muted); }
 .card.collapsible.open > h2 { margin-bottom:10px; }
 .card.collapsible.open > h2::after { content:"▾"; }
-.card.collapsible:not(.open) > *:not(h2) { display:none; }
+.card.collapsible:not(.open) > *:not(h2):not(.keep-visible) { display:none; }
+.keep-visible { margin-top:10px; }

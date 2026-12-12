@@ -201,7 +201,7 @@ function bindEvents() {
     const themeBtn = $("themeToggle");
     const syncThemeBtn = () => {
         themeBtn.textContent =
-            document.documentElement.dataset.theme === "dark" ? "日間" : "夜間";
+            document.documentElement.dataset.theme === "dark" ? "淺色模式" : "深色模式";
     };
     syncThemeBtn();
     themeBtn.addEventListener("click", () => {
@@ -870,6 +870,14 @@ function renderDatabaseList() {
         const prev = h.previousElementSibling;
         if (prev) prev.appendChild(i); else h.parentNode.insertBefore(i, h);
         h.remove();
+    });
+    ["osmBtn", "govDataBtn"].forEach(id => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.classList.add("keep-visible");
+        const card = btn.closest(".card");
+        const h2 = card && card.querySelector("h2");
+        if (h2) h2.after(btn);
     });
     document.querySelectorAll(".control-panel .card").forEach((card, idx) => {
         if (idx === 0) return; /* 巴士路線搜尋保持展開 */
