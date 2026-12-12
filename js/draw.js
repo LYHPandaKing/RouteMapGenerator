@@ -284,9 +284,11 @@ function drawEntryColumn(ctx, entries, opts) {
             drawIcon(ctx, entry.type,
                 opts.lineX + (isRight ? 11 : -11), cy, iconSize);
         } else if (["tunnel", "highway", "bbi", "mtr"].includes(entry.type)) {
+            /* 站名密集壓字時，轉車站／隧道／公路標誌同步按比例調細 */
+            const ratio = Math.max(0.45, Math.min(1, tcSize / 17.5));
             drawIcon(ctx, entry.type, opts.lineX, cy,
-                entry.type === "bbi" ? 21
-                : Math.min(30, Math.max(20, plan.unit * item.weight * 1.05)));
+                (entry.type === "bbi" ? 21
+                : Math.min(30, Math.max(20, plan.unit * item.weight * 1.05))) * ratio);
         }
         const textX = labelX;
         const textMaxW = maxW;
