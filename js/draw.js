@@ -608,10 +608,12 @@ function drawRightHeader(ctx, project, x, y, w) {
     const welcomeEn = project.welcomeEn != null ? project.welcomeEn : "Welcome aboard";
     const wSize = fitFontSize(ctx, welcomeTc, 162, 19, "bold", 8);
     setFont(ctx, wSize, "bold");
-    ctx.fillText(welcomeTc, x + 10, y + 14);
+    ctx.textAlign = "center";
+    ctx.fillText(welcomeTc, x + 91, y + 14);
     const weSize = fitFontSize(ctx, welcomeEn, 162, 15, "", 7);
     setFont(ctx, weSize);
-    ctx.fillText(welcomeEn, x + 10, y + 34);
+    ctx.textAlign = "center";
+    ctx.fillText(welcomeEn, x + 91, y + 34);
     if (project.logoBlank) {
         /* 空白預設：唔畫 Logo */
     } else if (logoImage && logoImage.complete && logoImage.naturalWidth) {

@@ -315,13 +315,13 @@ function bindEvents() {
         kmb: { welcomeTc: "歡迎乘搭九龍巴士", welcomeEn: "Welcome aboard",
             hotlineNumber: "2745 4466", websiteText: "www.kmb.hk",
             logo: "assets/kmb-logo.svg" },
-        lwb: { welcomeTc: "歡迎乘搭龍運", welcomeEn: "Welcome aboard",
+        lwb: { welcomeTc: "歡迎乘搭龍運巴士", welcomeEn: "Welcome aboard",
             hotlineNumber: "2261 2791", websiteText: "www.lwb.hk",
             logo: "assets/lwb-logo.png" },
         ctb: { welcomeTc: "歡迎乘搭城巴", welcomeEn: "Welcome aboard",
             hotlineNumber: "2136 8888", websiteText: "www.citybus.com.hk",
             logo: "assets/citybus-logo.svg" },
-        nlb: { welcomeTc: "歡迎乘搭嶼巴", welcomeEn: "Welcome aboard",
+        nlb: { welcomeTc: "歡迎乘搭新大嶼山巴士", welcomeEn: "Welcome aboard",
             hotlineNumber: "2984 9848", websiteText: "www.nlb.com.hk",
             logo: "assets/nlb-logo.png" }
     };
