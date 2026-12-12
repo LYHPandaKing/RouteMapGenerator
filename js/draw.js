@@ -831,12 +831,12 @@ function drawFareTable(ctx, project, x, y, w, h) {
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    setFont(ctx, 19, "bold");
+    setFont(ctx, 19, "bold", true);
     ctx.fillText("收費表", x + 10, y + 17);
     setFont(ctx, 14, "bold");
     ctx.fillText("FARETABLE", x + 10, y + 38);
     ctx.fillStyle = "#000";
-    setFont(ctx, 11);
+    setFont(ctx, 11, "", true);
     const half = wrapLines(ctx,
         "十二歲以下小童及六十五歲或以上長者，可獲半價乘車優惠。Half fare for persons aged below 12 or aged 65 or above.",
         w - 132);
@@ -854,9 +854,9 @@ function drawFareTable(ctx, project, x, y, w, h) {
         ctx.fillRect(x + 14, cy + 8, w - 28, noticeH - 14);
         ctx.fillStyle = "#1a2a6b";
         ctx.textAlign = "center";
-        setFont(ctx, 21, "bold");
+        setFont(ctx, 21, "bold", true);
         ctx.fillText("本線設有雙向分段收費", x + w / 2, cy + 26);
-        setFont(ctx, 19, "bold");
+        setFont(ctx, 19, "bold", true);
         ctx.fillText("祇適用於現金繳付車資", x + w / 2, cy + 50);
         cy += noticeH;
     }
@@ -881,14 +881,15 @@ function drawFareTable(ctx, project, x, y, w, h) {
         ctx.fillStyle = "#000";
         ctx.textAlign = "left";
         const descW = w - 130;
-        const tcSize = fitFontSize(ctx, fare.tc, descW, 16.5, i === 0 ? "bold" : "", 12);
-        setFont(ctx, tcSize, i === 0 ? "bold" : "");
-        ctx.fillText(fare.tc, x + 12, cy + rowH * 0.34);
+        /* 說明文字明體、跟底色置頂（唔置中）；金額數字維持黑體 */
+        const tcSize = fitFontSize(ctx, fare.tc, descW, 16.5, i === 0 ? "bold" : "", 12, true);
+        setFont(ctx, tcSize, i === 0 ? "bold" : "", true);
+        ctx.fillText(fare.tc, x + 12, cy + 12);
         if (fare.en) {
-            setFont(ctx, 11.5);
+            setFont(ctx, 11.5, "", true);
             const enLines = wrapLines(ctx, titleCaseEn(fare.en), descW).slice(0, 2);
             enLines.forEach((line, li) => {
-                ctx.fillText(line, x + 12, cy + rowH * 0.34 + 16 + li * 13.5);
+                ctx.fillText(line, x + 12, cy + 28 + li * 13.5);
             });
         }
         ctx.textAlign = "right";
@@ -908,7 +909,7 @@ function drawFareTable(ctx, project, x, y, w, h) {
             ctx.fillStyle = "#000";
             ctx.textAlign = "left";
             ctx.textBaseline = "top";
-            setFont(ctx, 13.5);
+            setFont(ctx, 13.5, "", true);
             const lines = wrapLines(ctx, project.interchangeText.trim(), w - 44);
             lines.slice(0, Math.floor((boxH - 16) / 19)).forEach((line, i) => {
                 ctx.fillText(line, x + 22, boxY + 9 + i * 19);
@@ -944,10 +945,14 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
         ctx.fillStyle = "#ffffff";
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        const text = `本路線資料生效日期： ${project.effectiveDate.trim()}`;
-        const size = fitFontSize(ctx, text, w - 24, 21, "", 13);
+        const label = "本路線資料生效日期： ";
+        const dateText = project.effectiveDate.trim();
+        const size = fitFontSize(ctx, label + dateText, w - 24, 21, "", 13, true);
+        setFont(ctx, size, "", true);
+        ctx.fillText(label, x + 12, cy + 18);
+        const labelW = ctx.measureText(label).width;
         setFont(ctx, size);
-        ctx.fillText(text, x + 12, cy + 32);
+        ctx.fillText(dateText, x + 12 + labelW, cy + 18);
         cy += 62 + 6;
     }
 
