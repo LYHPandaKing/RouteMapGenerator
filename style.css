@@ -53,6 +53,16 @@ button:disabled { opacity: .5; cursor: wait; }
 .preview-header span { color: var(--muted); font-size: 13px; }
 .canvas-wrapper { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
 #routeCanvas { display: block; width: 100%; height: auto; }
+@media (min-width: 981px) {
+    /* 電腦版：右方路線圖一頁睇完，唔使上下滾 */
+    .canvas-wrapper { display: flex; justify-content: center; }
+    #routeCanvas {
+        width: auto;
+        max-width: 100%;
+        height: calc(100vh - 190px);
+        max-height: calc(100vh - 190px);
+    }
+}
 footer { color: var(--muted); font-size: 13px; margin-top: 18px; line-height: 1.6; }
 @media (max-width: 980px) {
     .main-layout { flex-direction: column; }
