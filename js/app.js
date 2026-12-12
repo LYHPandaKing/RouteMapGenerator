@@ -405,6 +405,35 @@ function bindEvents() {
         RouteDatabase.exportFile();
         dbStatus(`已 export 資料庫檔案（共 ${RouteDatabase.list().length} 條路線）。`, "success");
     });
+    $("imgImportBtn").addEventListener("click", () => $("imgImportFile").click());
+    $("imgImportFile").addEventListener("change", async e => {
+        const file = e.target.files[0];
+        e.target.value = "";
+        if (!file) return;
+        const status = $("imgImportStatus");
+        status.textContent = "分析截圖中（首次要下載 OCR 語言包）…";
+        try {
+            const r = await ImageImport.analyze(file, pct => {
+                status.textContent = `OCR 識別中… ${pct}%`;
+            });
+            const p = APP.project;
+            if (r.routeNo) p.routeNo = r.routeNo;
+            if (r.terminusTop) p.terminusTop = r.terminusTop;
+            if (r.terminusBottom) p.terminusBottom = r.terminusBottom;
+            if (r.outbound.length) p.outbound = r.outbound;
+            if (r.inbound.length) p.inbound = r.inbound;
+            p.layout = r.inbound.length ? "dual" : "single";
+            if (r.timetableText) p.timetableText = r.timetableText;
+            if (r.fareText) p.fareText = r.fareText;
+            projectToUI();
+            generatePreview();
+            status.textContent =
+                `重構完成：路線 ${r.routeNo || "（未認到）"}、去程 ${r.outbound.length} 項、` +
+                `回程 ${r.inbound.length} 項。請逐項核對修正，再加入資料庫 export JSON。`;
+        } catch (err) {
+            status.textContent = "分析失敗：" + err.message;
+        }
+    });
     $("dbImportBtn").addEventListener("click", () => $("dbImportFile").click());
     $("dbImportFile").addEventListener("change", async e => {
         const file = e.target.files[0];

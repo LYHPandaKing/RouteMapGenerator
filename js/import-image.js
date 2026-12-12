@@ -1,0 +1,161 @@
+/* ======================================================
+   import-image.js — 匯入路線圖截圖，OCR 分析重構 JSON
+   用 Tesseract.js（瀏覽器內執行，圖片唔上傳任何伺服器）
+   按官方舊圖版面分區：左圖站名（紅字＝街道）、右上號碼、
+   上下總站、右欄時間表／收費表。結果係草稿，要人手核對。
+====================================================== */
+
+const ImageImport = (() => {
+
+    let tesseractLoading = null;
+    function loadTesseract() {
+        if (window.Tesseract) return Promise.resolve();
+        if (!tesseractLoading) {
+            tesseractLoading = new Promise((resolve, reject) => {
+                const s = document.createElement("script");
+                s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+                s.onload = resolve;
+                s.onerror = () => reject(new Error("OCR 元件載入失敗，請檢查網絡。"));
+                document.head.appendChild(s);
+            });
+        }
+        return tesseractLoading;
+    }
+
+    const isTc = t => /[\u4e00-\u9fff]/.test(t);
+    function splitTcEn(text) {
+        const tc = (text.match(/[\u4e00-\u9fff（）()·・\-—]+/g) || []).join("");
+        const en = text.replace(/[\u4e00-\u9fff]/g, " ")
+            .replace(/\s+/g, " ").trim();
+        return { tc, en };
+    }
+
+    async function analyze(file, onProgress) {
+        await loadTesseract();
+        const bitmap = await createImageBitmap(file);
+        const W = bitmap.width, H = bitmap.height;
+        /* 顏色取樣用畫布（判斷紅字街道） */
+        const canvas = document.createElement("canvas");
+        canvas.width = W; canvas.height = H;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(bitmap, 0, 0);
+        const pixels = ctx.getImageData(0, 0, W, H).data;
+        const redRatio = bbox => {
+            let red = 0, dark = 0;
+            const step = Math.max(1, Math.floor((bbox.x1 - bbox.x0) / 60));
+            for (let y = bbox.y0; y < bbox.y1; y += 2) {
+                for (let x = bbox.x0; x < bbox.x1; x += step) {
+                    const i = (y * W + x) * 4;
+                    const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+                    if (r > 140 && g < 100 && b < 100) red++;
+                    else if (r < 110 && g < 110 && b < 110) dark++;
+                }
+            }
+            return red + dark ? red / (red + dark) : 0;
+        };
+
+        const worker = await Tesseract.createWorker(["chi_tra", "eng"], 1, {
+            logger: m => {
+                if (onProgress && m.status === "recognizing text")
+                    onProgress(Math.round(m.progress * 100));
+            }
+        });
+        let data;
+        try {
+            ({ data } = await worker.recognize(file));
+        } finally {
+            await worker.terminate();
+        }
+
+        /* 座標正規化到官方 954×1320 版面 */
+        const sx = 954 / W, sy = 1320 / H;
+        const lines = (data.lines || []).map(l => ({
+            text: (l.text || "").trim(),
+            x0: l.bbox.x0 * sx, x1: l.bbox.x1 * sx,
+            y0: l.bbox.y0 * sy, y1: l.bbox.y1 * sy,
+            raw: l.bbox,
+            conf: l.confidence
+        })).filter(l => l.text && l.conf > 35);
+
+        const result = { outbound: [], inbound: [] };
+
+        /* 右上角路線號碼：最大字體嘅英數字 */
+        const signLines = lines.filter(l => l.x0 > 700 && l.y0 < 150)
+            .sort((a, b) => (b.y1 - b.y0) - (a.y1 - a.y0));
+        for (const l of signLines) {
+            const m = l.text.replace(/\s/g, "").match(/[A-Za-z]?\d{1,3}[A-Za-z]?/);
+            if (m) { result.routeNo = m[0].toUpperCase(); break; }
+        }
+
+        /* 上下總站 */
+        const topBand = lines.filter(l => l.x1 < 580 && l.y0 < 62);
+        const botBand = lines.filter(l => l.x1 < 580 && l.y0 > 1245);
+        const bandTerminus = band => {
+            const tc = band.filter(l => isTc(l.text))
+                .map(l => splitTcEn(l.text).tc).join("");
+            const en = band.filter(l => !isTc(l.text) || /[A-Za-z]{3}/.test(l.text))
+                .map(l => splitTcEn(l.text).en).join(" ").trim();
+            return { tc, en };
+        };
+        if (topBand.length) result.terminusTop = bandTerminus(topBand);
+        if (botBand.length) result.terminusBottom = bandTerminus(botBand);
+
+        /* 左圖條目：中線分左右欄，紅字＝街道 */
+        const entryLines = lines.filter(l =>
+            l.x1 < 575 && l.y0 >= 62 && l.y0 <= 1245 &&
+            !/紅字表示|黑字表示|Roads observed|bus stops/i.test(l.text));
+        const toEntries = colLines => {
+            /* 按 y 分組：中英兩行屬同一條目 */
+            const groups = [];
+            colLines.sort((a, b) => a.y0 - b.y0).forEach(l => {
+                const g = groups[groups.length - 1];
+                if (g && l.y0 - g.y1 < 14) {
+                    g.lines.push(l);
+                    g.y1 = Math.max(g.y1, l.y1);
+                } else groups.push({ lines: [l], y0: l.y0, y1: l.y1 });
+            });
+            return groups.map(g => {
+                const text = g.lines.map(l => l.text).join(" ");
+                const { tc, en } = splitTcEn(text);
+                const red = g.lines.some(l => redRatio(l.raw) > 0.45);
+                let type = "stop";
+                if (red) type = /隧道|Tunnel/i.test(text) ? "tunnel"
+                    : /公路|幹線|走廊|Highway|Expressway|Corridor/i.test(text)
+                        ? "highway" : "road";
+                else if (/轉車站|轉乘站|BBI/i.test(text)) type = "bbi";
+                else if (/醫院|Hospital/i.test(text)) type = "hospital";
+                else if (/酒店|Hotel/i.test(text)) type = "hotel";
+                return { type, tc: tc || text, en };
+            }).filter(e => e.tc || e.en);
+        };
+        result.outbound = toEntries(entryLines.filter(l => (l.x0 + l.x1) / 2 >= 278));
+        result.inbound = toEntries(entryLines.filter(l => (l.x0 + l.x1) / 2 < 278))
+            .reverse(); /* 左欄由下至上係行車次序 */
+
+        /* 右欄時間表／收費表原文 */
+        const right = lines.filter(l => l.x0 >= 555)
+            .sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+        const tt = right.filter(l => l.y0 >= 140 && l.y0 < 820 &&
+            /\d{1,2}[:.]\d{2}|星期|Mondays|Saturdays|Sundays/i.test(l.text));
+        if (tt.length) {
+            result.timetableText = tt.map(l => {
+                if (/星期|Mondays|Saturdays|Sundays/i.test(l.text) &&
+                    !/\d{1,2}[:.]\d{2}/.test(l.text))
+                    return `[${l.text}]`;
+                return l.text.replace(/\s{2,}/g, " | ");
+            }).join("\n");
+        }
+        const fares = right.filter(l => l.y0 >= 820 && /\$\s*\d/.test(l.text));
+        if (fares.length) {
+            result.fareText = fares.map(l => {
+                const m = l.text.match(/\$\s*([\d.]+)/);
+                const desc = l.text.replace(/\$\s*[\d.]+/, "").trim();
+                const { tc, en } = splitTcEn(desc);
+                return `${tc} | ${en} | $${m[1]}`;
+            }).join("\n");
+        }
+        return result;
+    }
+
+    return { analyze };
+})();
