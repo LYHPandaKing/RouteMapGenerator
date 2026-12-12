@@ -270,10 +270,10 @@ function parseFares(text) {
 function titleCaseEn(en) {
     const keep = new Set(["BBI", "MTR", "KMB", "HK", "NT", "UK", "PH",
         "HSBC", "ATM", "TVB", "RTHK", "HKU", "CUHK", "HKUST", "LRT"]);
-    return (en || "").toLowerCase().replace(/'s\b/g, "\u0001s")
+    return (en || "").toLowerCase().replace(/'s\b/g, "\u0001")
         .replace(/[a-z]+/g, word => {
         const upper = word.toUpperCase();
         if (keep.has(upper)) return upper;
         return word.charAt(0).toUpperCase() + word.slice(1);
-    }).replace(/\u0001s/g, "'s");
+    }).replace(/\u0001/g, "'s");
 }
