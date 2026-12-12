@@ -351,6 +351,29 @@ function drawEntryColumn(ctx, entries, opts) {
                 }
             }
         });
+        /* 巴士已到站（ETA 顯示 ---，即 <0.5 分鐘）：喺站點黃點
+           對正嘅外側（兩線中間白色空間）顯示綠色箭嘴 */
+        if (opts.centerX != null) {
+            stopPositions.forEach(pos => {
+                const etas = etaOf(pos);
+                if (!etas.length || etas[0] > 0.5) return;
+                const dir = opts.travelUp ? -1 : 1;
+                ctx.fillStyle = "#1a9e3c";
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(opts.centerX, pos.cy + dir * 11);
+                ctx.lineTo(opts.centerX - 8, pos.cy - dir * 7);
+                ctx.lineTo(opts.centerX - 3, pos.cy - dir * 7);
+                ctx.lineTo(opts.centerX - 3, pos.cy - dir * 12);
+                ctx.lineTo(opts.centerX + 3, pos.cy - dir * 12);
+                ctx.lineTo(opts.centerX + 3, pos.cy - dir * 7);
+                ctx.lineTo(opts.centerX + 8, pos.cy - dir * 7);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            });
+        }
         /* 路段巴士推算：行車次序相鄰兩站交叉對比到站時間 */
         const travel = opts.travelUp
             ? stopPositions.slice().reverse() : stopPositions;
