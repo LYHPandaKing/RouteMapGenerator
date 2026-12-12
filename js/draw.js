@@ -368,13 +368,13 @@ function drawCircular(ctx, palette) {
         ctx.fillStyle = palette.text;
         if (cos > 0.25) {
             ctx.textAlign = "left";
-            ctx.fillText(fitText(ctx, stop.tc, 150), labelX, p.y + 5);
+            ctx.fillText(fitText(ctx, stop.tc, 132), labelX, p.y + 5);
         } else if (cos < -0.25) {
             ctx.textAlign = "right";
-            ctx.fillText(fitText(ctx, stop.tc, 150), labelX, p.y + 5);
+            ctx.fillText(fitText(ctx, stop.tc, 132), labelX, p.y + 5);
         } else {
             ctx.textAlign = "center";
-            const y = p.y + (Math.sin(p.angle) < 0 ? -20 : 28);
+            const y = p.y + (Math.sin(p.angle) < 0 ? -24 : 32);
             ctx.fillText(fitText(ctx, stop.tc, 220), p.x, y);
         }
         ctx.textAlign = "left";

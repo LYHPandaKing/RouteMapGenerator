@@ -54,7 +54,7 @@ function circularLayout(count, area, loopIndex = 0) {
 
     const cx = area.x + area.width / 2;
     const cy = area.y + area.height / 2;
-    const rx = area.width / 2 - 130;
+    const rx = area.width / 2 - 175;
     const ry = area.height / 2 - 40;
 
     const points = [];
