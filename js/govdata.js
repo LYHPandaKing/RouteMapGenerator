@@ -72,13 +72,15 @@ const GovData = (() => {
         });
     }
 
+    /* 一個 service 可以覆蓋多個日別組（例如小巴全星期同一班次） */
     function classifyService(cal) {
-        if (!cal) return null;
-        if (cal.sunday === "1") return "sunday";
-        if (cal.saturday === "1" && cal.monday !== "1") return "saturday";
-        if (cal.monday === "1" || cal.tuesday === "1") return "weekday";
-        if (cal.saturday === "1") return "saturday";
-        return null;
+        if (!cal) return [];
+        const groups = [];
+        if (cal.monday === "1" || cal.tuesday === "1" || cal.wednesday === "1" ||
+            cal.thursday === "1" || cal.friday === "1") groups.push("weekday");
+        if (cal.saturday === "1") groups.push("saturday");
+        if (cal.sunday === "1") groups.push("sunday");
+        return groups;
     }
 
     function fmtTime(t) {
@@ -153,16 +155,16 @@ const GovData = (() => {
         parseCsv(tripsText)
             .filter(t => t.route_id in dirByRoute)
             .forEach(t => {
-                const group = classifyService(calendar[t.service_id]);
+                const groups = classifyService(calendar[t.service_id]);
                 const f = freq[t.trip_id];
-                if (!group || !f) return;
+                if (!groups.length || !f) return;
                 const seg = t.trip_id.split("-")[1] === "2" ? 2 : 1;
                 const base = dirByRoute[t.route_id];
                 const direction = base ? (seg === 1 ? base : 3 - base) : seg;
-                bands[group][direction].push({
+                groups.forEach(group => bands[group][direction].push({
                     start: f.start_time, end: f.end_time,
                     headway: Math.round(Number(f.headway_secs) / 60)
-                });
+                }));
             });
 
         const titles = {

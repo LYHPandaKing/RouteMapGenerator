@@ -404,6 +404,7 @@ function syncInboundSelection() {
     $("returnSelect").value = String(idx);
     const isCircular = idx < 0 && (out.dest_tc || "").includes("循環線");
     APP.project.layout = isCircular ? "circular" : idx >= 0 ? "dual" : "single";
+    $("layoutMode").value = APP.project.layout;
     if (APP.project.layout !== "dual") APP.project.inbound = [];
 }
 
