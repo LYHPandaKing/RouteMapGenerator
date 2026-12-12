@@ -328,7 +328,9 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         let idx = 0;
         inboundRev.forEach(e => {
             if (e.type === "section") {
-                if (lastItem) inBoundaries.push(mapTop + lastItem.top);
+                /* 分段站本身屬新段（上方），界線在其條目底邊 */
+                if (lastItem) inBoundaries.push(
+                    mapTop + lastItem.top + inPlan.unit * lastItem.weight);
             } else {
                 lastItem = inPlan.items[idx++];
             }
