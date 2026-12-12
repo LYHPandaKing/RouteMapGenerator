@@ -65,7 +65,7 @@ const ImageImport = (() => {
         const regions = [
             { x0: 0, y0: 0, x1: 285, y1: 1320 },
             { x0: 278, y0: 0, x1: 580, y1: 1320 },
-            { x0: 555, y0: 0, x1: 954, y1: 150 },
+            { x0: 730, y0: 0, x1: 954, y1: 140, sign: true },
             { x0: 555, y0: 140, x1: 954, y1: 1320 }
         ];
         const lines = [];
@@ -86,11 +86,18 @@ const ImageImport = (() => {
                 const px = img.data;
                 for (let i = 0; i < px.length; i += 4) {
                     const r = px[i], g = px[i + 1], b = px[i + 2];
-                    const ink = (r > 130 && g < 115 && b < 115) ||
-                        (r * 0.3 + g * 0.59 + b * 0.11) < 135;
+                    /* 號碼牌白字黑底：反相先認到 */
+                    const ink = rg.sign
+                        ? (r * 0.3 + g * 0.59 + b * 0.11) > 150
+                        : (r > 130 && g < 115 && b < 115) ||
+                          (r * 0.3 + g * 0.59 + b * 0.11) < 135;
                     px[i] = px[i + 1] = px[i + 2] = ink ? 0 : 255;
                 }
                 rctx.putImageData(img, 0, 0);
+                await worker.setParameters(rg.sign
+                    ? { tessedit_pageseg_mode: "8",
+                        tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" }
+                    : { tessedit_pageseg_mode: "6", tessedit_char_whitelist: "" });
                 const { data } = await worker.recognize(rc);
                 /* 用 words 按 y 分行，避免整欄黏埋一齊 */
                 const words = (data.words || []).filter(w =>

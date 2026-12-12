@@ -427,8 +427,33 @@ function bindEvents() {
             if (r.fareText) p.fareText = r.fareText;
             projectToUI();
             generatePreview();
+            /* 認到路線號碼就用開放數據重構，準確過逐字 OCR；
+               搵唔到（已取消路線）先保留 OCR 草稿 */
+            if (r.routeNo) {
+                $("routeInput").value = r.routeNo;
+                status.textContent = `認到路線 ${r.routeNo}，用開放數據重構中…`;
+                await searchRoute();
+                if (APP.project.routeNo === r.routeNo &&
+                    APP.project.outbound.length > r.outbound.length) {
+                    await loadGovData();
+                    status.textContent =
+                        `已按截圖路線 ${r.routeNo} 用開放數據重構站點、時間表同收費表。` +
+                        "街道可再撳 OSM 加入；核對後加入資料庫 export JSON。";
+                    return;
+                }
+                /* 開放數據搵唔到：還原 OCR 草稿 */
+                Object.assign(p, {
+                    routeNo: r.routeNo,
+                    outbound: r.outbound, inbound: r.inbound,
+                    layout: r.inbound.length ? "dual" : "single"
+                });
+                if (r.terminusTop) p.terminusTop = r.terminusTop;
+                if (r.terminusBottom) p.terminusBottom = r.terminusBottom;
+                projectToUI();
+                generatePreview();
+            }
             status.textContent =
-                `重構完成：路線 ${r.routeNo || "（未認到）"}、去程 ${r.outbound.length} 項、` +
+                `OCR 草稿重構：路線 ${r.routeNo || "（未認到）"}、去程 ${r.outbound.length} 項、` +
                 `回程 ${r.inbound.length} 項。請逐項核對修正，再加入資料庫 export JSON。`;
         } catch (err) {
             status.textContent = "分析失敗：" + err.message;
