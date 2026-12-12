@@ -140,6 +140,9 @@ function loadDefaultLogo() {
     const bbiImg = new Image();
     bbiImg.onload = () => { setBbiImage(bbiImg); generatePreview(); };
     bbiImg.src = "assets/bbi-logo.svg";
+    const hwImg = new Image();
+    hwImg.onload = () => { setHighwayImage(hwImg); generatePreview(); };
+    hwImg.src = "assets/highway-sign.png";
 }
 
 function updateStatus(message, type) {

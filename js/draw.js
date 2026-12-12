@@ -64,6 +64,8 @@ function roundRect(ctx, x, y, w, h, r) {
 
 let bbiImage = null;
 function setBbiImage(img) { bbiImage = img; }
+let highwayImage = null;
+function setHighwayImage(img) { highwayImage = img; }
 
 function drawIcon(ctx, type, cx, cy, size) {
     const s = size;
@@ -91,28 +93,20 @@ function drawIcon(ctx, type, cx, cy, size) {
         ctx.lineTo(cx - s * 0.27, cy + s * 0.16);
         ctx.stroke();
     } else if (type === "highway") {
-        /* 官方公路圖案：白底紅色交匯標誌（雙線＋橫槓） */
+        /* 運輸署公路標誌（已移除紅邊，白底紅圖案，assets/highway-sign.png） */
         ctx.fillStyle = "#ffffff";
-        ctx.fillRect(cx - s * 0.52, cy - s * 0.52, s * 1.04, s * 1.04);
-        ctx.fillStyle = "#e60012";
-        /* 上方雙豎 */
-        ctx.fillRect(cx - s * 0.30, cy - s * 0.48, s * 0.20, s * 0.34);
-        ctx.fillRect(cx + s * 0.10, cy - s * 0.48, s * 0.20, s * 0.34);
-        /* 橫槓 */
-        ctx.fillRect(cx - s * 0.52, cy - s * 0.16, s * 1.04, s * 0.20);
-        /* 下方雙豎（向下漸闊） */
-        ctx.beginPath();
-        ctx.moveTo(cx - s * 0.30, cy + s * 0.04);
-        ctx.lineTo(cx - s * 0.10, cy + s * 0.04);
-        ctx.lineTo(cx - s * 0.06, cy + s * 0.50);
-        ctx.lineTo(cx - s * 0.36, cy + s * 0.50);
-        ctx.closePath(); ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(cx + s * 0.10, cy + s * 0.04);
-        ctx.lineTo(cx + s * 0.30, cy + s * 0.04);
-        ctx.lineTo(cx + s * 0.36, cy + s * 0.50);
-        ctx.lineTo(cx + s * 0.06, cy + s * 0.50);
-        ctx.closePath(); ctx.fill();
+        ctx.fillRect(cx - s * 0.56, cy - s * 0.56, s * 1.12, s * 1.12);
+        if (highwayImage && highwayImage.complete && highwayImage.naturalWidth) {
+            ctx.drawImage(highwayImage, cx - s * 0.54, cy - s * 0.53,
+                s * 1.08, s * 1.06);
+        } else {
+            ctx.fillStyle = "#e60012";
+            ctx.fillRect(cx - s * 0.52, cy - s * 0.16, s * 1.04, s * 0.20);
+            ctx.fillRect(cx - s * 0.30, cy - s * 0.48, s * 0.20, s * 0.34);
+            ctx.fillRect(cx + s * 0.10, cy - s * 0.48, s * 0.20, s * 0.34);
+            ctx.fillRect(cx - s * 0.34, cy + s * 0.04, s * 0.26, s * 0.46);
+            ctx.fillRect(cx + s * 0.08, cy + s * 0.04, s * 0.26, s * 0.46);
+        }
     } else if (type === "bbi") {
         /* 巴士轉車站官方 BBI logo（assets/bbi-logo.svg） */
         ctx.fillStyle = "#ffffff";
