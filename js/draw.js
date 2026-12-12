@@ -848,6 +848,24 @@ function drawFareTable(ctx, project, x, y, w, h) {
 
     const fares = parseFares(project.fareText);
     let cy = y + 54;
+    /* 收費表上方白框備註：留空唔顯示，白底只到文字所及 */
+    let fareNoteH = 0;
+    if (project.fareNoteText && project.fareNoteText.trim()) {
+        setFont(ctx, 15, "", true);
+        const noteLines = wrapLines(ctx, project.fareNoteText.trim(), w - 64);
+        const noteW = Math.min(w - 28,
+            Math.max(...noteLines.map(l => ctx.measureText(l).width)) + 28);
+        fareNoteH = noteLines.length * 20 + 22;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(x + (w - noteW) / 2, cy + 8, noteW, fareNoteH - 14);
+        ctx.fillStyle = "#555";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        noteLines.forEach((line, i) => {
+            ctx.fillText(line, x + w / 2, cy + 8 + 14 + i * 20);
+        });
+        cy += fareNoteH;
+    }
     /* 雙向分段收費提示白框 */
     let noticeH = 0;
     if (project.fareMode === "dual") {
@@ -872,7 +890,7 @@ function drawFareTable(ctx, project, x, y, w, h) {
     const interchangeReserve = project.interchangeText &&
         project.interchangeText.trim() ? 90 : 8;
     const rowH = fares.length
-        ? Math.max(36, Math.min(52, (h - 54 - noticeH - interchangeReserve) / fares.length))
+        ? Math.max(36, Math.min(52, (h - 54 - fareNoteH - noticeH - interchangeReserve) / fares.length))
         : 52;
     fares.forEach((fare, i) => {
         if (cy + rowH > y + h - 4) return;
@@ -904,17 +922,29 @@ function drawFareTable(ctx, project, x, y, w, h) {
 
     if (project.interchangeText && project.interchangeText.trim()) {
         const boxY = cy + 10;
-        const boxH = y + h - boxY - 10;
-        if (boxH > 40) {
+        const availH = y + h - boxY - 10;
+        if (availH > 40) {
+            /* 白底只到文字所及；盡量唔壓字，上下空間不足先縮細，
+               文字唔可以溢出白底 */
+            let size = 13.5, lines = [];
+            while (size >= 9) {
+                setFont(ctx, size, "", true);
+                lines = wrapLines(ctx, project.interchangeText.trim(), w - 44);
+                if (lines.length * (size * 1.4) + 18 <= availH) break;
+                size -= 0.5;
+            }
+            const lineH = size * 1.4;
+            const boxH = Math.min(availH, lines.length * lineH + 18);
+            const boxW = Math.min(w - 24,
+                Math.max(...lines.map(l => ctx.measureText(l).width)) + 20);
             ctx.fillStyle = "#ffffff";
-            ctx.fillRect(x + 12, boxY, w - 24, boxH);
+            ctx.fillRect(x + 12, boxY, boxW, boxH);
             ctx.fillStyle = "#000";
             ctx.textAlign = "left";
             ctx.textBaseline = "top";
-            setFont(ctx, 13.5, "", true);
-            const lines = wrapLines(ctx, project.interchangeText.trim(), w - 44);
-            lines.slice(0, Math.floor((boxH - 16) / 19)).forEach((line, i) => {
-                ctx.fillText(line, x + 22, boxY + 9 + i * 19);
+            setFont(ctx, size, "", true);
+            lines.slice(0, Math.floor((boxH - 14) / lineH)).forEach((line, i) => {
+                ctx.fillText(line, x + 22, boxY + 9 + i * lineH);
             });
             ctx.textBaseline = "middle";
         }

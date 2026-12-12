@@ -64,6 +64,7 @@ function uiToProject() {
     p.fareMode = $("fareMode").value;
     p.fareText = $("fareText").value;
     p.interchangeText = $("interchangeText").value;
+    p.fareNoteText = $("fareNoteText").value;
     p.effectiveDate = $("effectiveDate").value;
 }
 
@@ -97,6 +98,7 @@ function projectToUI() {
     $("fareMode").value = p.fareMode || "single";
     $("fareText").value = p.fareText || "";
     $("interchangeText").value = p.interchangeText || "";
+    $("fareNoteText").value = p.fareNoteText || "";
     $("effectiveDate").value = p.effectiveDate || "";
     if (!p.sectionColors || !p.sectionColors.length) {
         p.sectionColors = SECTION_COLORS.slice();
@@ -259,7 +261,7 @@ function bindEvents() {
      "terminusBottomLeftTC", "terminusBottomLeftEN", "specialLabelTop",
      "specialLabelBottom", "leftSign", "welcomeTc", "welcomeEn",
      "hotlineTc", "hotlineEn", "hotlineNumber", "websiteText", "entryList", "timetableText",
-     "fareMode", "fareText", "interchangeText", "effectiveDate"]
+     "fareMode", "fareText", "interchangeText", "fareNoteText", "effectiveDate"]
         .forEach(id => $(id).addEventListener("input", schedulePreview));
 
     $("editTarget").addEventListener("change", e => {

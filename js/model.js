@@ -86,6 +86,7 @@ function defaultProject() {
         fareMode: "single",      /* single 單向分段 | dual 雙向分段 */
         fareText: "",
         interchangeText: "",
+        fareNoteText: "",
         effectiveDate: ""
     };
 }

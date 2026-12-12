@@ -9,7 +9,7 @@
     <meta name="description" content="融合九巴開放數據，復刻舊款車廂路線圖（954×1320）：自動載入站點、編輯街道／分段／時間表／收費表，下載同尺寸 PNG 及 A4 PDF，支援多路線資料庫 export／import。非官方工具。">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚌</text></svg>">
 
-    <link rel="stylesheet" href="style.css?v=50">
+    <link rel="stylesheet" href="style.css?v=51">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -232,6 +232,8 @@
                 <p class="hint">每行一項：<code>說明中文 | English | $金額</code>，行底色會跟分段色序自動配色。雙向模式會在收費表頂部加「本線設有雙向分段收費」白框，自動載入車費時亦會生成 &lt;-&gt; 格式。</p>
                 <textarea id="fareText" rows="5" placeholder="全程 | Full Fare | $11.7"></textarea>
 
+                <label class="field-label" for="fareNoteText">收費表上方備註（白框文字，可留空）</label>
+                <textarea id="fareNoteText" rows="2" placeholder="＊有關更多八達通轉乘優惠詳情，請致電…查詢。"></textarea>
                 <label class="field-label" for="interchangeText">轉乘優惠／備註（白框文字，可留空）</label>
                 <textarea id="interchangeText" rows="4" placeholder="八達通轉乘優惠：…"></textarea>
 
@@ -286,14 +288,14 @@
 
 </div>
 
-<script src="js/api.js?v=50"></script>
-<script src="js/model.js?v=50"></script>
-<script src="js/draw.js?v=50"></script>
-<script src="js/osm.js?v=50"></script>
-<script src="js/govdata.js?v=50"></script>
-<script src="js/database.js?v=50"></script>
-<script src="js/download.js?v=50"></script>
-<script src="js/app.js?v=50"></script>
+<script src="js/api.js?v=51"></script>
+<script src="js/model.js?v=51"></script>
+<script src="js/draw.js?v=51"></script>
+<script src="js/osm.js?v=51"></script>
+<script src="js/govdata.js?v=51"></script>
+<script src="js/database.js?v=51"></script>
+<script src="js/download.js?v=51"></script>
+<script src="js/app.js?v=51"></script>
 
 </body>
 
