@@ -42,9 +42,26 @@ const OsmStreets = (() => {
             throw new Error("站點缺少座標，請先由搜尋載入路線再試。");
         }
         const coords = stops.map(s => `${s.long},${s.lat}`).join(";");
-        const url = "https://router.project-osrm.org/route/v1/driving/" +
-            coords + "?steps=true&overview=false";
-        const response = await fetch(url);
+        /* bearings：按去下一站方向限制行車方向，減少吸去對面行車線／
+           掉頭繞路；continue_straight 禁止站點 U-turn */
+        const bearing = (a, b) => {
+            const dLon = (b.long - a.long) * Math.PI / 180;
+            const y = Math.sin(dLon) * Math.cos(b.lat * Math.PI / 180);
+            const x = Math.cos(a.lat * Math.PI / 180) * Math.sin(b.lat * Math.PI / 180) -
+                Math.sin(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.cos(dLon);
+            return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+        };
+        const bearings = stops.map((s, i) => {
+            const from = i === 0 ? s : stops[i - 1];
+            const to = i === stops.length - 1 ? s : stops[i + 1];
+            return `${Math.round(bearing(from, to))},60`;
+        }).join(";");
+        const base = "https://router.project-osrm.org/route/v1/driving/" + coords;
+        let response = await fetch(base +
+            `?steps=true&overview=false&continue_straight=true&bearings=${bearings}`);
+        if (!response.ok) { /* 方向限制搵唔到路就退回普通路由 */
+            response = await fetch(base + "?steps=true&overview=false");
+        }
         if (!response.ok) throw new Error(`OSM 路由服務回應錯誤 (${response.status})`);
         const data = await response.json();
         if (!data.routes || !data.routes[0]) {
@@ -53,19 +70,34 @@ const OsmStreets = (() => {
         const legs = data.routes[0].legs || [];
 
         /* 每段（站 i 至站 i+1）途經街道名次序 */
-        const legStreets = legs.map(leg => {
-            const names = [];
+        const straight = (a, b) => {
+            const R = 6371000, p = Math.PI / 180;
+            const dLat = (b.lat - a.lat) * p, dLon = (b.long - a.long) * p;
+            const h = Math.sin(dLat / 2) ** 2 +
+                Math.cos(a.lat * p) * Math.cos(b.lat * p) * Math.sin(dLon / 2) ** 2;
+            return 2 * R * Math.asin(Math.sqrt(h));
+        };
+        const legStreets = legs.map((leg, legIdx) => {
+            /* 路由距離遠超直線距離＝繞路，呢段街道唔可信，寧缺勿錯 */
+            const direct = stops[legIdx] && stops[legIdx + 1]
+                ? straight(stops[legIdx], stops[legIdx + 1]) : 0;
+            if (direct > 200 && leg.distance > direct * 2.5 + 300) return [];
+            /* 同一街道分段先合併距離再過濾，唔好斬走真街道 */
+            const order = [], totals = {};
             (leg.steps || []).forEach(step => {
                 const name = (step.name || "").trim();
-                if (!name || names[names.length - 1] === name) return;
-                /* 略過太短嘅路段同交匯處碎名，避免街道行過密；
-                   隧道／公路條目保留 */
-                const type = classifyStreet(name);
-                if (type === "road" && step.distance != null && step.distance < 140) return;
-                if (type === "road" && name.includes("交匯處")) return;
-                names.push(name);
+                if (!name) return;
+                if (!(name in totals)) { totals[name] = 0; order.push(name); }
+                totals[name] += step.distance || 0;
             });
-            return names;
+            const longest = order.reduce((a, n) =>
+                totals[n] > (totals[a] || 0) ? n : a, "");
+            return order.filter(name => {
+                const type = classifyStreet(name);
+                if (type !== "road") return true;
+                if (name.includes("交匯處")) return false;
+                return totals[name] >= 140 || name === longest;
+            });
         });
 
         /* 重組條目：保留原有非街道條目，在站與站之間插入街道 */
