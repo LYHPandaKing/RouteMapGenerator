@@ -166,17 +166,14 @@ function bindEvents() {
         uiToProject();
         if (APP.project.layout === "circular" &&
             !APP.project.inbound.length && APP.project.outbound.length > 2) {
-            const stops = APP.project.outbound
-                .filter(e => e.type !== "section")
-                .map(e => ({ id: e.stopId, tc: e.tc, en: e.en, lat: e.lat, long: e.long }));
-            APP.circularStops = stops;
-            const split = splitCircular(stops, APP.project.terminusBottom.tc);
-            APP.project.outbound = split.outbound;
-            APP.project.inbound = split.inbound;
-            populateLoopPoints(split.loopIndex);
-            projectToUI();
+            enableCircular();
+            return;
         }
         generatePreview();
+    });
+    $("enableCircular").addEventListener("click", () => {
+        uiToProject();
+        enableCircular();
     });
     ["signColor", "terminusTopTC", "terminusTopEN", "terminusBottomTC",
      "terminusBottomEN", "leftSign", "entryList", "timetableText",
@@ -425,6 +422,28 @@ async function loadInbound() {
         $("entryList").value = serializeEntries(APP.project.inbound);
     }
     schedulePreview();
+}
+
+/* 手動開啟循環線：起終點相同，站序分兩欄 */
+function enableCircular() {
+    const entries = APP.project.outbound.filter(e => e.type !== "section");
+    if (entries.length < 3) {
+        updateStatus("請先搜尋並載入路線，先可以開啟循環線。", "error");
+        return;
+    }
+    APP.project.layout = "circular";
+    APP.project.terminusBottom = { ...APP.project.terminusTop };
+    const stops = entries.map(e => ({
+        id: e.stopId, tc: e.tc, en: e.en, lat: e.lat, long: e.long
+    }));
+    APP.circularStops = stops;
+    const split = splitCircular(stops, "");
+    APP.project.outbound = split.outbound;
+    APP.project.inbound = split.inbound;
+    populateLoopPoints(split.loopIndex);
+    projectToUI();
+    generatePreview();
+    updateStatus("已手動開啟循環線：底部總站跟頂部相同，請喺「循環點」揀啱分欄位置。", "success");
 }
 
 function populateLoopPoints(selectedIndex) {
