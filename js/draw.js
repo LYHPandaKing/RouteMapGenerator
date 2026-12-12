@@ -677,24 +677,38 @@ function drawTimetable(ctx, project, x, y, w, h) {
     let cy = y + 46;
 
     ctx.fillStyle = "#000";
+    /* 站名太長會撞「班次」：跟官方做法將「班次」移上，騰出全欄闊畀站名；
+       仍然超出先壓縮字體 */
+    const originLong = terminus => {
+        setFont(ctx, 15, "bold");
+        const tcW = ctx.measureText(`${terminus.tc || ""}開`).width;
+        setFont(ctx, 11.5);
+        const enW = ctx.measureText(
+            `From ${(terminus.en || "").toUpperCase()}`).width;
+        return Math.max(tcW, enW) > colW - 86;
+    };
+    const raised = originLong(project.terminusTop) ||
+        (dual && originLong(project.terminusBottom));
     const drawOrigin = (ox, terminus) => {
-        const nameW = colW - 76;
+        const nameW = raised ? colW - 20 : colW - 86;
+        const tcY = raised ? cy + 30 : cy + 13;
+        const enY = raised ? cy + 47 : cy + 31;
         ctx.textAlign = "left";
         const tcText = `${terminus.tc || ""}開`;
-        setFont(ctx, fitFontSize(ctx, tcText, nameW, 15, "bold", 11), "bold");
-        ctx.fillText(tcText, ox + 10, cy + 13);
+        setFont(ctx, fitFontSize(ctx, tcText, nameW, 15, "bold", 10), "bold");
+        ctx.fillText(tcText, ox + 10, tcY);
         const enText = `From ${(terminus.en || "").toUpperCase()}`;
-        setFont(ctx, fitFontSize(ctx, enText, nameW, 11.5, "", 8));
-        ctx.fillText(enText, ox + 10, cy + 31);
+        setFont(ctx, fitFontSize(ctx, enText, nameW, 11.5, "", 7.5));
+        ctx.fillText(enText, ox + 10, enY);
         ctx.textAlign = "right";
         setFont(ctx, 11.5);
-        ctx.fillText("班次（分）", ox + colW - 10, cy + 13);
+        ctx.fillText("班次（分）", ox + colW - 10, raised ? cy + 10 : cy + 13);
         setFont(ctx, 10.5);
-        ctx.fillText("Freq (mins)", ox + colW - 10, cy + 29);
+        ctx.fillText("Freq (mins)", ox + colW - 10, raised ? cy + 24 : cy + 29);
     };
     drawOrigin(x, project.terminusTop);
     if (dual) drawOrigin(x + colW, project.terminusBottom);
-    cy += 42;
+    cy += raised ? 58 : 42;
 
     const sections = parseTimetable(project.timetableText);
     if (!sections.length) {
