@@ -109,7 +109,27 @@ const BusApi = (() => {
         }
         return caches.nlb;
     }
+    const GMB_REGIONS = { HKI: "港島", KLN: "九龍", NT: "新界" };
+    async function gmbVariants(routeNo) {
+        const results = await Promise.all(Object.keys(GMB_REGIONS).map(async region => {
+            try {
+                const data = (await fetchRaw(
+                    `https://data.etagmb.gov.hk/route/${region}/${encodeURIComponent(routeNo)}`)).data;
+                return (data || []).flatMap(r => (r.directions || []).map(d => ({
+                    bound: d.route_seq === 2 ? "I" : "O",
+                    service_type: `${r.route_id}-${d.route_seq}`,
+                    orig_tc: d.orig_tc, orig_en: d.orig_en,
+                    dest_tc: d.dest_tc, dest_en: d.dest_en,
+                    regionLabel: GMB_REGIONS[region] +
+                        (r.description_tc && r.description_tc !== "正常班次"
+                            ? `・${r.description_tc}` : "")
+                })));
+            } catch (e) { return []; }
+        }));
+        return results.flat();
+    }
     async function getRouteVariants(company, routeNo) {
+        if (company === "GMB") return gmbVariants(routeNo);
         if (company === "CTB") {
             const list = await ctbRoutes();
             return list.filter(r => String(r.route).toUpperCase() === routeNo)
@@ -138,6 +158,19 @@ const BusApi = (() => {
         return KmbApi.getRouteVariants(routeNo);
     }
     async function getSimilarRoutes(company, routeNo) {
+        if (company === "GMB") {
+            try {
+                const all = (await fetchRaw("https://data.etagmb.gov.hk/route")).data.routes;
+                const seen = new Set(), out = [];
+                Object.values(all).flat().forEach(no => {
+                    const n = String(no).toUpperCase();
+                    if (n.startsWith(routeNo) && !seen.has(n)) {
+                        seen.add(n); out.push(n);
+                    }
+                });
+                return out.slice(0, 8);
+            } catch (e) { return []; }
+        }
         if (company === "CTB" || company === "NLB") {
             const list = company === "CTB" ? await ctbRoutes() : await nlbRoutes();
             const seen = new Set(), out = [];
@@ -166,7 +199,30 @@ const BusApi = (() => {
             return { id, tc: id, en: "" };
         }
     }
+    const gmbStopCache = new Map();
     async function getRouteStops(company, routeNo, bound, serviceType) {
+        if (company === "GMB") {
+            const [routeId, seq] = String(serviceType).split("-");
+            const data = (await fetchRaw(
+                `https://data.etagmb.gov.hk/route-stop/${routeId}/${seq}`)).data;
+            const stops = (data.route_stops || []).slice()
+                .sort((a, b) => a.stop_seq - b.stop_seq);
+            return Promise.all(stops.map(async s => {
+                let lat, long;
+                if (gmbStopCache.has(s.stop_id)) {
+                    ({ lat, long } = gmbStopCache.get(s.stop_id));
+                } else {
+                    try {
+                        const d = (await fetchRaw(
+                            `https://data.etagmb.gov.hk/stop/${s.stop_id}`)).data;
+                        lat = d.coordinates.wgs84.latitude;
+                        long = d.coordinates.wgs84.longitude;
+                    } catch (e) { /* 座標失敗不阻擋 */ }
+                    gmbStopCache.set(s.stop_id, { lat, long });
+                }
+                return { id: String(s.stop_id), tc: s.name_tc, en: s.name_en, lat, long };
+            }));
+        }
         if (company === "CTB") {
             const dir = bound === "O" ? "outbound" : "inbound";
             const data = (await fetchRaw(

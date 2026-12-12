@@ -13,6 +13,7 @@ const GovData = (() => {
         const company = (project && project.company) || "KMB";
         if (company === "CTB") return ["CTB", "KMB+CTB", "LWB+CTB"];
         if (company === "NLB") return ["NLB"];
+        if (company === "GMB") return ["GMB"];
         return ["KMB", "LWB", "KMB+CTB", "LWB+CTB"];
     }
     const CACHE_NAME = "govdata-v1";

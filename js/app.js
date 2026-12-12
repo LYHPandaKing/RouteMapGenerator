@@ -323,7 +323,8 @@ function insertMarker(prefix) {
 function variantLabel(v) {
     const special = APP.project.company === "KMB" && Number(v.service_type) > 1
         ? `（特別班次 ${v.service_type}）` : "";
-    return `${v.orig_tc} → ${v.dest_tc}${special}`;
+    const region = v.regionLabel ? `（${v.regionLabel}）` : "";
+    return `${v.orig_tc} → ${v.dest_tc}${special}${region}`;
 }
 
 async function searchRoute() {
