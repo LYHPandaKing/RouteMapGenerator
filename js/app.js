@@ -186,6 +186,19 @@ function updateStatus(message, type) {
 /* ---------- 事件 ---------- */
 
 function bindEvents() {
+    const themeBtn = $("themeToggle");
+    const syncThemeBtn = () => {
+        themeBtn.textContent =
+            document.documentElement.dataset.theme === "dark" ? "☀️ 日間" : "🌙 夜間";
+    };
+    syncThemeBtn();
+    themeBtn.addEventListener("click", () => {
+        const next = document.documentElement.dataset.theme === "dark"
+            ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        try { localStorage.setItem("rmg-theme", next); } catch (e) {}
+        syncThemeBtn();
+    });
     $("searchBtn").addEventListener("click", searchRoute);
     $("routeInput").addEventListener("keydown", e => {
         if (e.key === "Enter") searchRoute();
