@@ -250,6 +250,10 @@ function bindEvents() {
             return false;
         }
     };
+    $("etaRefreshBtn").addEventListener("click", async () => {
+        if (!etaOn) { $("etaOverlayBtn").click(); return; }
+        await refreshEta();
+    });
     $("etaOverlayBtn").addEventListener("click", async () => {
         etaOn = !etaOn;
         $("etaOverlayBtn").textContent = etaOn
