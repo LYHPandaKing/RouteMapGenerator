@@ -24,7 +24,9 @@ const EtaApi = (() => {
             const arr = d.dir === "O" ? result.outbound : result.inbound;
             const idx = Number(d.seq) - 1;
             const m = mins(d.eta);
-            if (arr[idx] && m != null) arr[idx].push(m);
+            if (m == null || idx < 0) return;
+            while (arr.length <= idx) arr.push([]); /* 循環線全程站序 */
+            arr[idx].push(m);
         });
         return result;
     }
