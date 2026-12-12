@@ -96,9 +96,10 @@ const GovData = (() => {
         const merged = [];
         sorted.forEach(band => {
             const last = merged[merged.length - 1];
+            /* 相鄰時段班次接近就合併成範圍，避免逐段五行密麻麻 */
             if (last && last.end === band.start &&
-                Math.abs(band.headway - last.min) <= 2 &&
-                Math.abs(band.headway - last.max) <= 2) {
+                Math.max(last.max, band.headway) -
+                    Math.min(last.min, band.headway) <= 6) {
                 last.end = band.end;
                 last.min = Math.min(last.min, band.headway);
                 last.max = Math.max(last.max, band.headway);
