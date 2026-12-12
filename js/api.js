@@ -55,15 +55,16 @@ const KmbApi = (() => {
             const data = await fetchJson(`${BASE}/stop/${stopId}`);
             const stop = {
                 id: stopId,
-                tc: data.name_tc || stopId,
-                en: data.name_en || "",
+                /* 個別新站可能未入站名表（API 回空資料），唔好顯示站 ID */
+                tc: data.name_tc || "（站名待更新）",
+                en: data.name_en || "Name pending",
                 lat: data.lat,
                 long: data.long
             };
             stopCache.set(stopId, stop);
             return stop;
         } catch (err) {
-            return { id: stopId, tc: stopId, en: "" };
+            return { id: stopId, tc: "（站名待更新）", en: "Name pending" };
         }
     }
 
