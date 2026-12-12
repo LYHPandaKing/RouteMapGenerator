@@ -699,7 +699,8 @@ function drawTimetable(ctx, project, x, y, w, h) {
     });
 
     const dual = project.layout === "dual" || project.layout === "special";
-    const colW = dual ? w / 2 : w;
+    /* 單向／循環都只用左半欄，唔溢出右邊（跟官方） */
+    const colW = w / 2;
     let cy = y + 46;
 
     ctx.fillStyle = "#000";
