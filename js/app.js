@@ -309,19 +309,35 @@ function bindEvents() {
         buildSectionColorUI();
         generatePreview();
     });
+    const COMPANY_PRESETS = {
+        kmb: { welcomeTc: "歡迎乘搭九龍巴士", welcomeEn: "Welcome aboard",
+            hotlineNumber: "2745 4466", websiteText: "www.kmb.hk",
+            logo: "assets/kmb-logo.svg" },
+        ctb: { welcomeTc: "歡迎乘搭城巴", welcomeEn: "Welcome aboard",
+            hotlineNumber: "2136 8888", websiteText: "www.citybus.com.hk",
+            logo: "assets/citybus-logo.svg" },
+        nlb: { welcomeTc: "歡迎乘搭嶼巴", welcomeEn: "Welcome aboard",
+            hotlineNumber: "2984 9848", websiteText: "www.nlb.com.hk",
+            logo: "assets/nlb-logo.png" }
+    };
     $("companyPreset").addEventListener("change", e => {
         const p = APP.project;
-        if (e.target.value === "blank") {
+        const preset = COMPANY_PRESETS[e.target.value];
+        if (!preset) {
             p.welcomeTc = ""; p.welcomeEn = "";
             p.hotlineTc = ""; p.hotlineEn = "";
             p.hotlineNumber = ""; p.websiteText = "";
             p.logoBlank = true;
         } else {
-            p.welcomeTc = "歡迎乘搭九龍巴士"; p.welcomeEn = "Welcome aboard";
+            p.welcomeTc = preset.welcomeTc; p.welcomeEn = preset.welcomeEn;
             p.hotlineTc = "乘客諮詢熱線";
             p.hotlineEn = "Passenger Enquiry Hotline";
-            p.hotlineNumber = "2745 4466"; p.websiteText = "www.kmb.hk";
+            p.hotlineNumber = preset.hotlineNumber;
+            p.websiteText = preset.websiteText;
             p.logoBlank = false;
+            const img = new Image();
+            img.onload = () => { setLogoImage(img); generatePreview(); };
+            img.src = preset.logo;
         }
         p.companyPreset = e.target.value;
         projectToUI();
