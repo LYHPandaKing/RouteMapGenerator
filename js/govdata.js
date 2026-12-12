@@ -93,6 +93,22 @@ const GovData = (() => {
     /* 合併連續時段：班次相差 ≤2 分鐘視為同一時段，顯示範圍 */
     function mergeBands(bands) {
         const sorted = bands.slice().sort((a, b) => a.start.localeCompare(b.start));
+        /* 逐班次時間表（每班一段）：分組整理成時段＋班次範圍，
+           像九巴時間表，唔好逐班塞入去 */
+        if (sorted.length > 24) {
+            const groups = [];
+            const perGroup = Math.ceil(sorted.length / 10);
+            for (let i = 0; i < sorted.length; i += perGroup) {
+                const chunk = sorted.slice(i, i + perGroup);
+                groups.push({
+                    start: chunk[0].start,
+                    end: chunk[chunk.length - 1].end,
+                    min: Math.min(...chunk.map(b => b.headway)),
+                    max: Math.max(...chunk.map(b => b.headway))
+                });
+            }
+            return groups;
+        }
         const merged = [];
         sorted.forEach(band => {
             const last = merged[merged.length - 1];
