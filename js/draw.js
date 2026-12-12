@@ -536,7 +536,7 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawTerminusBand(ctx, x + half, y, half, topBandH,
             project.terminusTop, false, "top");
         drawTerminusBand(ctx, x, mapBottom, half, bottomBandH,
-            project.terminusBottomLeft || {}, false, "bottom");
+            project.terminusBottomLeft || {}, false, "top");
         drawTerminusBand(ctx, x + half, mapBottom, half, bottomBandH,
             project.terminusBottom, false, "bottom");
         ctx.fillStyle = "#000";
@@ -546,7 +546,7 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         if (project.specialLabelTop)
             ctx.fillText(project.specialLabelTop, x + half + half / 2, y + topBandH - 18);
         if (project.specialLabelBottom)
-            ctx.fillText(project.specialLabelBottom, x + half / 2, mapBottom + 18);
+            ctx.fillText(project.specialLabelBottom, x + half / 2, mapBottom + bottomBandH - 18);
     } else {
         drawTerminusBand(ctx, x, y, w, topBandH, project.terminusTop, false, "top");
         drawTerminusBand(ctx, x, mapBottom, w, bottomBandH, project.terminusBottom,
