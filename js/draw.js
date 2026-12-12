@@ -4,30 +4,31 @@
    右：歡迎牌＋路線牌、時間表、收費表、生效日期、熱線
 ====================================================== */
 
-/* 全圖中英文用明體 */
-const FONT = '"Noto Serif TC","PMingLiU","MingLiU","Songti TC",serif';
+/* 左方站名用明體；其他地方（收費、說明、時間表英文數字等）用回原本黑體 */
+const FONT = '"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif';
+const FONT_MING = '"Noto Serif TC","PMingLiU","MingLiU","Songti TC",serif';
 const ROUTE_FONT = '"FZZJ-XZJB","Noto Serif TC",serif';
 const COL = {
     brown: "#8a4b2a",
     lineDown: "#8f3a1d",
     lineUp: "#5c7028",
     roadRed: "#c8102e",
-    olive: "#8a9455",
+    olive: "#a5b682",
     signBlack: "#000000",
     signRed: "#e60012",
     signGreen: "#009a44"
 };
 
-function setFont(ctx, size, weight) {
-    ctx.font = `${weight || ""} ${size}px ${FONT}`.trim();
+function setFont(ctx, size, weight, ming) {
+    ctx.font = `${weight || ""} ${size}px ${ming ? FONT_MING : FONT}`.trim();
 }
 
-function fitFontSize(ctx, text, maxWidth, baseSize, weight, minSize) {
+function fitFontSize(ctx, text, maxWidth, baseSize, weight, minSize, ming) {
     let size = baseSize;
-    setFont(ctx, size, weight);
+    setFont(ctx, size, weight, ming);
     while (size > (minSize || 9) && ctx.measureText(text).width > maxWidth) {
         size -= 1;
-        setFont(ctx, size, weight);
+        setFont(ctx, size, weight, ming);
     }
     return size;
 }
@@ -173,23 +174,23 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel, position) {
     /* 官方：頂部總站文字靠上貼邊、底部靠下貼邊，唔畀箭頭覆蓋 */
     let textY = position === "bottom" ? y + h - 18 : y + 18;
     if (circularLabel) {
-        setFont(ctx, 17, "bold");
+        setFont(ctx, 17, "bold", true);
         ctx.fillText("（循環線） CIRCULAR", x + w / 2, y + h - 46);
         textY = y + h - 20;
     }
     const oneLine = [tc, en].filter(Boolean).join("  ");
     if (!oneLine) return;
-    const size = fitFontSize(ctx, oneLine, w - 70, 30, "", 14);
+    const size = fitFontSize(ctx, oneLine, w - 70, 30, "", 14, true);
     if (size >= 19 || !en || !tc) {
-        setFont(ctx, size);
+        setFont(ctx, size, "", true);
         ctx.fillText(oneLine, x + w / 2, textY);
     } else {
-        const s1 = fitFontSize(ctx, tc, w - 70, 24, "", 13);
-        setFont(ctx, s1);
+        const s1 = fitFontSize(ctx, tc, w - 70, 24, "", 13, true);
+        setFont(ctx, s1, "", true);
         const dir = position === "bottom" ? -1 : 1;
         ctx.fillText(tc, x + w / 2, textY + (dir > 0 ? -2 : -22));
-        const s2 = fitFontSize(ctx, en, w - 70, 18, "", 11);
-        setFont(ctx, s2);
+        const s2 = fitFontSize(ctx, en, w - 70, 18, "", 11, true);
+        setFont(ctx, s2, "", true);
         ctx.fillText(en, x + w / 2, textY + (dir > 0 ? 20 : 0));
     }
 }
@@ -271,7 +272,8 @@ function drawEntryColumn(ctx, entries, opts) {
                 opts.lineX + (isRight ? 11 : -11), cy, iconSize);
         } else if (["tunnel", "highway", "bbi", "mtr"].includes(entry.type)) {
             drawIcon(ctx, entry.type, opts.lineX, cy,
-                Math.min(30, Math.max(20, plan.unit * item.weight * 1.05)));
+                entry.type === "bbi" ? 21
+                : Math.min(30, Math.max(20, plan.unit * item.weight * 1.05)));
         }
         const textX = labelX;
         const textMaxW = maxW;
@@ -285,17 +287,17 @@ function drawEntryColumn(ctx, entries, opts) {
             const oneLine = isRight
                 ? [tc, en].filter(Boolean).join(" ")
                 : [en, tc].filter(Boolean).join(" ");
-            const size = fitFontSize(ctx, oneLine, textMaxW, tcSize, "", 10);
-            setFont(ctx, size);
+            const size = fitFontSize(ctx, oneLine, textMaxW, tcSize, "", 10, true);
+            setFont(ctx, size, "", true);
             ctx.fillText(oneLine, textX, cy);
         } else {
             /* 官方中英行距相對窄 */
             const lineGap = Math.min(plan.unit * item.weight * 0.52, tcSize * 0.92);
-            const s1 = fitFontSize(ctx, tc, textMaxW, tcSize, "", 10);
-            setFont(ctx, s1);
+            const s1 = fitFontSize(ctx, tc, textMaxW, tcSize, "", 10, true);
+            setFont(ctx, s1, "", true);
             ctx.fillText(tc, textX, cy - lineGap / 2);
-            const s2 = fitFontSize(ctx, en, textMaxW, enSize, "", 9);
-            setFont(ctx, s2);
+            const s2 = fitFontSize(ctx, en, textMaxW, enSize, "", 9, true);
+            setFont(ctx, s2, "", true);
             ctx.fillText(en, textX, cy + lineGap / 2 + 1);
         }
     });
@@ -480,7 +482,7 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             lines.forEach((line, i) => {
-                const s = fitFontSize(ctx, line, bw - 20, size, "", 16);
+                const s = fitFontSize(ctx, line, bw - 20, size, "", 16, true);
                 setFont(ctx, s);
                 ctx.fillText(line, bx + bw / 2,
                     mapTop + 10 + 24 + size / 2 + i * size * 1.18);
@@ -576,7 +578,7 @@ function setLogoImage(img) { logoImage = img; }
 function drawRightHeader(ctx, project, x, y, w) {
     const h = 126;
     ctx.fillStyle = COL.brown;
-    ctx.fillRect(x, y, 182, 58);
+    ctx.fillRect(x, y, 182, 46);
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
@@ -584,19 +586,19 @@ function drawRightHeader(ctx, project, x, y, w) {
     const welcomeEn = project.welcomeEn != null ? project.welcomeEn : "Welcome aboard";
     const wSize = fitFontSize(ctx, welcomeTc, 162, 19, "bold", 8);
     setFont(ctx, wSize, "bold");
-    ctx.fillText(welcomeTc, x + 10, y + 17);
+    ctx.fillText(welcomeTc, x + 10, y + 14);
     const weSize = fitFontSize(ctx, welcomeEn, 162, 15, "", 7);
     setFont(ctx, weSize);
-    ctx.fillText(welcomeEn, x + 10, y + 41);
+    ctx.fillText(welcomeEn, x + 10, y + 34);
     if (logoImage && logoImage.complete && logoImage.naturalWidth) {
         /* 整個 SVG 連原裝口號（特殊字體），唔再另外畫口號 */
-        const boxW = 184, boxH = 66;
+        const boxW = 184, boxH = 78;
         const scale = Math.min(boxW / logoImage.naturalWidth,
             boxH / logoImage.naturalHeight);
         const dw = logoImage.naturalWidth * scale;
         const dh = logoImage.naturalHeight * scale;
         ctx.drawImage(logoImage, x + (boxW - dw) / 2,
-            y + 59 + (boxH - dh) / 2, dw, dh);
+            y + 47 + (boxH - dh) / 2, dw, dh);
     } else {
         ctx.fillStyle = COL.signRed;
         setFont(ctx, 42, "bold italic");
@@ -614,7 +616,7 @@ function drawRightHeader(ctx, project, x, y, w) {
     ctx.textAlign = "center";
     const routeNo = project.routeNo || "—";
     /* 路線號碼：方正字迹-学贞简帛繁体（子集 webfont） */
-    let size = 96;
+    let size = 114;
     ctx.font = `${size}px ${ROUTE_FONT}`;
     while (size > 30 && ctx.measureText(routeNo).width > signW - 18) {
         size -= 2;
