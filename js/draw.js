@@ -897,7 +897,9 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
     let cy = y + headerH + 8;
 
     const hasDate = !!(project.effectiveDate && project.effectiveDate.trim());
-    const bottomFixed = (hasDate ? 62 + 6 : 0) + 34 + 6 + 36;
+    /* 黃點說明格底與左方白底總站齊底（bottomY）；
+       熱線／網址底與左方綠色說明齊底（bottomY+40） */
+    const bottomFixed = (hasDate ? 62 + 6 : 0) + 6 + 34;
     const avail = bottomY - cy - bottomFixed;
     const fareRows = parseFares(project.fareText).length;
     const fareNeeded = 54 + (project.fareMode === "dual" ? 66 : 0) + fareRows * 44 +
@@ -923,6 +925,7 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
         cy += 62 + 6;
     }
 
+    cy = bottomY - 34;
     ctx.fillStyle = COL.olive;
     ctx.fillRect(x, cy, w, 34);
     ctx.fillStyle = "#ffe600";
@@ -935,11 +938,11 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
     ctx.fillText("表示此街道或地點附近有中途站", x + 34, cy + 11);
     setFont(ctx, 10.5);
     ctx.fillText("Indicates there is an en-route stop on this road or close to this landmark.", x + 34, cy + 25);
-    cy += 34 + 6;
+    cy = bottomY + 6;
 
     ctx.strokeStyle = "#222";
     ctx.lineWidth = 1.4;
-    ctx.strokeRect(x, cy, w - 132, 36);
+    ctx.strokeRect(x, cy, w - 132, 34);
     ctx.fillStyle = "#000";
     setFont(ctx, 12);
     ctx.fillText("乘客諮詢熱線", x + 8, cy + 11);
@@ -947,13 +950,13 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
     ctx.fillText("Passenger Enquiry Hotline", x + 8, cy + 26);
     ctx.textAlign = "right";
     setFont(ctx, 19, "bold");
-    ctx.fillText("2745 4466", x + w - 142, cy + 19);
+    ctx.fillText("2745 4466", x + w - 142, cy + 18);
     ctx.fillStyle = COL.brown;
-    ctx.fillRect(x + w - 126, cy, 126, 36);
+    ctx.fillRect(x + w - 126, cy, 126, 34);
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
     setFont(ctx, 17, "bold");
-    ctx.fillText("www.kmb.hk", x + w - 63, cy + 19);
+    ctx.fillText("www.kmb.hk", x + w - 63, cy + 18);
 }
 
 /* ---------------- 主繪圖 ---------------- */
