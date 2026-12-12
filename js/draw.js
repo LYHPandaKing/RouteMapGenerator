@@ -253,6 +253,11 @@ function planColumn(ctx, entries, maxW, height, isRight, forcedFont) {
     return { items, font, unit };
 }
 
+let etaOverlay = null; /* {outbound:[[...]], inbound:[[...]]} 分鐘 */
+let etaBlinkPhase = 0;
+function setEtaOverlay(data) { etaOverlay = data; }
+function setEtaBlinkPhase(p) { etaBlinkPhase = p; }
+
 function drawEntryColumn(ctx, entries, opts) {
     const isRight = opts.side === "right";
     const labelX = isRight ? opts.lineX + 17 : opts.lineX - 17;
@@ -263,9 +268,15 @@ function drawEntryColumn(ctx, entries, opts) {
     const tcSize = plan.font;
     const enSize = Math.max(9.5, tcSize * 0.86);
 
+    const stopPositions = [];
+    let stopIdx = -1;
     plan.items.forEach(item => {
         const entry = item.entry;
         const cy = opts.top + item.cy;
+        if (["stop", "hospital", "hotel", "mtr", "bbi"].includes(entry.type)) {
+            stopIdx++;
+            stopPositions.push({ cy, idx: stopIdx });
+        }
         const isRoadLike = ["road", "tunnel", "highway"].includes(entry.type);
         const color = isRoadLike ? COL.roadRed : "#000000";
 
@@ -315,6 +326,68 @@ function drawEntryColumn(ctx, entries, opts) {
             ctx.fillText(en, textX, cy + lineGap / 2 + 1);
         }
     });
+
+    /* 實時到站 overlay */
+    if (etaOverlay && opts.eta) {
+        const blinkColors = ["#e60012", "#2456c8", "#ffe600"];
+        const etaOf = pos => (opts.eta[pos.idx] || [])
+            .slice().sort((a, b) => a - b);
+        /* 下班車 ≤1 分鐘：黃點紅藍黃交替閃 */
+        stopPositions.forEach(pos => {
+            const etas = etaOf(pos);
+            if (etas.length && etas[0] <= 1) {
+                ctx.fillStyle = blinkColors[etaBlinkPhase % 3];
+                ctx.beginPath();
+                ctx.arc(opts.lineX, pos.cy, 8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = "#000";
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+            }
+        });
+        /* 路段巴士推算：行車次序相鄰兩站交叉對比到站時間 */
+        const travel = opts.travelUp
+            ? stopPositions.slice().reverse() : stopPositions;
+        for (let i = 0; i < travel.length - 1; i++) {
+            const a = travel[i], b = travel[i + 1];
+            const etaA = etaOf(a), etaB = etaOf(b);
+            if (!etaA.length || !etaB.length) continue;
+            /* 已過 a、未到 b 嘅巴士：b 嘅到站時間細過 a 下一班 */
+            const buses = etaB.filter(m => m < etaA[0]).length;
+            if (!buses) continue;
+            const midY = (a.cy + b.cy) / 2;
+            if (buses === 1) {
+                /* 按距離推算位置：越接近 b，etaB 越細 */
+                const frac = Math.max(0.12, Math.min(0.88,
+                    1 - etaB[0] / Math.max(etaA[0], 1)));
+                const busY = a.cy + (b.cy - a.cy) * frac;
+                ctx.fillStyle = "#e60012";
+                ctx.beginPath();
+                ctx.arc(opts.lineX, busY, 7, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = "#ffe600";
+                ctx.beginPath();
+                ctx.arc(opts.lineX, busY, 3.4, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (opts.centerX != null) {
+                /* 多架巴士：白色中間空間顯示 Nx點 */
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(opts.centerX - 17, midY - 10, 34, 20);
+                ctx.fillStyle = "#e60012";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                setFont(ctx, 12, "bold");
+                ctx.fillText(`${buses}x`, opts.centerX - 5, midY);
+                ctx.fillStyle = "#ffe600";
+                ctx.beginPath();
+                ctx.arc(opts.centerX + 9, midY, 5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = "#e60012";
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+            }
+        }
+    }
     return plan;
 }
 
@@ -505,7 +578,9 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         }
         drawEntryColumn(ctx, outbound, {
             lineX: singleLineX, side: "right", top: mapTop, height: mapH,
-            mapX: x, mapW: w, plan: outPlan
+            mapX: x, mapW: w, plan: outPlan,
+            eta: etaOverlay && etaOverlay.outbound,
+            centerX: x + w / 2
         });
     } else if (project.layout === "circular") {
         /* 循環線：兩線直落踩入白色總站橫額，橫條喺白底入面連接 */
@@ -513,22 +588,30 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawLine(rightLineX, COL.lineDown, mapBottom + 13);
         drawEntryColumn(ctx, outbound, {
             lineX: rightLineX, side: "right", top: mapTop, height: mapH,
-            mapX: x, mapW: w, plan: outPlan
+            mapX: x, mapW: w, plan: outPlan,
+            eta: etaOverlay && etaOverlay.outbound,
+            centerX: x + w / 2
         });
         drawEntryColumn(ctx, inboundRev, {
             lineX: leftLineX, side: "left", top: mapTop, height: mapH,
-            mapX: x, mapW: w, plan: inPlan
+            mapX: x, mapW: w, plan: inPlan,
+            eta: etaOverlay && etaOverlay.inbound.slice().reverse(),
+            travelUp: true, centerX: x + w / 2
         });
     } else {
         drawLine(leftLineX, COL.lineUp);
         drawLine(rightLineX, COL.lineDown);
         drawEntryColumn(ctx, outbound, {
             lineX: rightLineX, side: "right", top: mapTop, height: mapH,
-            mapX: x, mapW: w, plan: outPlan
+            mapX: x, mapW: w, plan: outPlan,
+            eta: etaOverlay && etaOverlay.outbound,
+            centerX: x + w / 2
         });
         drawEntryColumn(ctx, inboundRev, {
             lineX: leftLineX, side: "left", top: mapTop, height: mapH,
-            mapX: x, mapW: w, plan: inPlan
+            mapX: x, mapW: w, plan: inPlan,
+            eta: etaOverlay && etaOverlay.inbound.slice().reverse(),
+            travelUp: true, centerX: x + w / 2
         });
     }
 

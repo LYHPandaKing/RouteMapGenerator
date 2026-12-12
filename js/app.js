@@ -212,6 +212,50 @@ function bindEvents() {
         syncThemeBtn();
     });
     $("searchBtn").addEventListener("click", searchRoute);
+    let etaTimer = null, etaBlinkTimer = null, etaOn = false;
+    const refreshEta = async () => {
+        uiToProject();
+        if (!APP.project.routeNo || !APP.project.outbound.length) {
+            updateStatus("請先搜尋路線，先可以顯示實時到站。", "error");
+            return false;
+        }
+        try {
+            const data = await EtaApi.fetchEtas(APP.project,
+                selectedVariant("O"), selectedVariant("I"));
+            setEtaOverlay(data);
+            const now = new Date();
+            $("etaUpdatedAt").textContent =
+                `最近更新 ${String(now.getHours()).padStart(2, "0")}:` +
+                `${String(now.getMinutes()).padStart(2, "0")}:` +
+                `${String(now.getSeconds()).padStart(2, "0")}`;
+            generatePreview();
+            return true;
+        } catch (err) {
+            updateStatus("實時到站載入失敗：" + err.message, "error");
+            return false;
+        }
+    };
+    $("etaOverlayBtn").addEventListener("click", async () => {
+        etaOn = !etaOn;
+        $("etaOverlayBtn").textContent = etaOn
+            ? "🚌 關閉實時到站 Overlay" : "🚌 實時到站 Overlay";
+        if (etaOn) {
+            if (!(await refreshEta())) { etaOn = false;
+                $("etaOverlayBtn").textContent = "🚌 實時到站 Overlay"; return; }
+            etaTimer = setInterval(refreshEta, 60000); /* 每分鐘更新 */
+            let phase = 0;
+            etaBlinkTimer = setInterval(() => {
+                setEtaBlinkPhase(++phase);
+                generatePreview();
+            }, 550);
+        } else {
+            clearInterval(etaTimer);
+            clearInterval(etaBlinkTimer);
+            setEtaOverlay(null);
+            $("etaUpdatedAt").textContent = "";
+            generatePreview();
+        }
+    });
     $("refreshDataBtn").addEventListener("click", async () => {
         const btn = $("refreshDataBtn");
         btn.disabled = true;
