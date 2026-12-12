@@ -329,20 +329,26 @@ function drawEntryColumn(ctx, entries, opts) {
 
     /* 實時到站 overlay */
     if (etaOverlay && opts.eta) {
-        const blinkColors = ["#e60012", "#2456c8", "#ffe600"];
+
         const etaOf = pos => (opts.eta[pos.idx] || [])
             .slice().sort((a, b) => a - b);
         /* 下班車 ≤1 分鐘：黃點紅藍黃交替閃 */
         stopPositions.forEach(pos => {
             const etas = etaOf(pos);
             if (etas.length && etas[0] <= 1) {
-                ctx.fillStyle = blinkColors[etaBlinkPhase % 3];
-                ctx.beginPath();
-                ctx.arc(opts.lineX, pos.cy, 8, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.strokeStyle = "#000";
-                ctx.lineWidth = 1.2;
-                ctx.stroke();
+                if (etaBlinkPhase % 2 === 0) {
+                    ctx.fillStyle = "#ffe600";
+                    ctx.beginPath();
+                    ctx.arc(opts.lineX, pos.cy, 8.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = "#000";
+                    ctx.lineWidth = 1.2;
+                    ctx.stroke();
+                } else {
+                    /* 消失：還原線色 */
+                    ctx.fillStyle = opts.travelUp ? COL.lineUp : COL.lineDown;
+                    ctx.fillRect(opts.lineX - 6.5, pos.cy - 8.5, 13, 17);
+                }
             }
         });
         /* 路段巴士推算：行車次序相鄰兩站交叉對比到站時間 */
