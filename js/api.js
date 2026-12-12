@@ -80,6 +80,10 @@ const KmbApi = (() => {
         return Promise.all(sorted.map(item => getStop(item.stop)));
     }
 
+    async function routeCount() {
+        if (!routeListCache) routeListCache = await fetchJson(`${BASE}/route/`);
+        return routeListCache.length;
+    }
     function clearCache() {
         routeListCache = null;
         stopCache.clear();
@@ -88,7 +92,8 @@ const KmbApi = (() => {
         getRouteVariants,
         getSimilarRoutes,
         getRouteStops,
-        clearCache
+        clearCache,
+        routeCount
     };
 
 })();
@@ -330,7 +335,7 @@ const BusApi = (() => {
         /* 即時重新攞各公司路線表驗證更新 */
         const counts = {};
         const jobs = [
-            ["九巴／龍運", () => KmbApi.getRouteVariants("__refresh__")],
+            ["九巴／龍運", () => KmbApi.routeCount()],
             ["城巴", () => ctbRoutes()],
             ["嶼巴", () => nlbRoutes()],
             ["港鐵巴士", () => mtrData()]
