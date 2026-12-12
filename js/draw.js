@@ -643,14 +643,27 @@ function drawRightHeader(ctx, project, x, y, w) {
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
     const routeNo = project.routeNo || "—";
-    /* 路線號碼：方正字迹-学贞简帛繁体（子集 webfont） */
+    /* 路線號碼：方正字迹-学贞简帛繁体（子集 webfont）；
+       數字後英文字母細 2 號，數字前字母同數字一樣大 */
+    const m = routeNo.match(/^([A-Za-z]*)(.*?)([A-Za-z]+)$/);
+    const parts = m && /\d/.test(m[2])
+        ? [{ t: m[1] + m[2], d: 0 }, { t: m[3], d: -2 }]
+        : [{ t: routeNo, d: 0 }];
+    const totalW = size => parts.reduce((sum, p) => {
+        ctx.font = `${size + p.d}px ${ROUTE_FONT}`;
+        return sum + ctx.measureText(p.t).width;
+    }, 0);
     let size = 114;
-    ctx.font = `${size}px ${ROUTE_FONT}`;
-    while (size > 30 && ctx.measureText(routeNo).width > signW - 18) {
-        size -= 2;
-        ctx.font = `${size}px ${ROUTE_FONT}`;
-    }
-    ctx.fillText(routeNo, signX + signW / 2, y + h / 2 + 4);
+    while (size > 30 && totalW(size) > signW - 18) size -= 2;
+    let px = signX + (signW - totalW(size)) / 2;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    parts.forEach(p => {
+        ctx.font = `${size + p.d}px ${ROUTE_FONT}`;
+        ctx.fillText(p.t, px, y + h / 2 + size * 0.36);
+        px += ctx.measureText(p.t).width;
+    });
+    ctx.textBaseline = "middle";
     return h;
 }
 
