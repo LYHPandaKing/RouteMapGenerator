@@ -685,12 +685,13 @@ function drawTimetable(ctx, project, x, y, w, h) {
         setFont(ctx, 11.5);
         const enW = ctx.measureText(
             `From ${(terminus.en || "").toUpperCase()}`).width;
-        return Math.max(tcW, enW) > colW - 86;
+        /* 撞到先移：中文放唔落、或英文縮到最細都放唔落先移上 */
+        return tcW > colW - 86 || enW > (colW - 76) * 11.5 / 7;
     };
     const raised = originLong(project.terminusTop) ||
         (dual && originLong(project.terminusBottom));
     const drawOrigin = (ox, terminus) => {
-        const nameW = raised ? colW - 20 : colW - 86;
+        const nameW = raised ? colW - 20 : colW - 76;
         const tcY = raised ? cy + 30 : cy + 13;
         const enY = raised ? cy + 47 : cy + 31;
         ctx.textAlign = "left";
@@ -698,7 +699,7 @@ function drawTimetable(ctx, project, x, y, w, h) {
         setFont(ctx, fitFontSize(ctx, tcText, nameW, 15, "bold", 10), "bold");
         ctx.fillText(tcText, ox + 10, tcY);
         const enText = `From ${(terminus.en || "").toUpperCase()}`;
-        setFont(ctx, fitFontSize(ctx, enText, nameW, 11.5, "", 7.5));
+        setFont(ctx, fitFontSize(ctx, enText, nameW, 11.5, "", 7));
         ctx.fillText(enText, ox + 10, enY);
         ctx.textAlign = "right";
         setFont(ctx, 11.5);
