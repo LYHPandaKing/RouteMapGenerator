@@ -300,5 +300,8 @@ const GovData = (() => {
         return { route, timetableText, fares, effectiveDate };
     }
 
-    return { loadRouteData, mergeBands, classifyService, parseCsv };
+    async function clearCache() {
+        try { await caches.delete(CACHE_NAME); } catch (e) { /* 忽略 */ }
+    }
+    return { loadRouteData, mergeBands, classifyService, parseCsv, clearCache };
 })();

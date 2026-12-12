@@ -80,10 +80,15 @@ const KmbApi = (() => {
         return Promise.all(sorted.map(item => getStop(item.stop)));
     }
 
+    function clearCache() {
+        routeListCache = null;
+        stopCache.clear();
+    }
     return {
         getRouteVariants,
         getSimilarRoutes,
-        getRouteStops
+        getRouteStops,
+        clearCache
     };
 
 })();
@@ -145,9 +150,20 @@ const BusApi = (() => {
                     return row;
                 });
             };
+            const loadCsv = async name => {
+                try { /* 先試官方直連（新路線即時） */
+                    const r = await fetch(
+                        `https://opendata.mtr.com.hk/data/${name}`,
+                        { cache: "no-store" });
+                    if (r.ok) return await r.text();
+                    throw new Error(r.status);
+                } catch (e) { /* 跨網站限制：用附帶快照 */
+                    return fetch(`assets/${name}`).then(r => r.text());
+                }
+            };
             const [routes, stops] = await Promise.all([
-                fetch("assets/mtr-bus-routes.csv").then(r => r.text()),
-                fetch("assets/mtr-bus-stops.csv").then(r => r.text())
+                loadCsv("mtr-bus-routes.csv"),
+                loadCsv("mtr-bus-stops.csv")
             ]);
             caches.mtr = { routes: parse(routes), stops: parse(stops) };
         }
@@ -306,5 +322,27 @@ const BusApi = (() => {
         }
         return KmbApi.getRouteStops(routeNo, bound, serviceType);
     }
-    return { getRouteVariants, getSimilarRoutes, getRouteStops };
+    async function refreshAll() {
+        KmbApi.clearCache();
+        Object.keys(caches).forEach(k => delete caches[k]);
+        ctbStopCache.clear();
+        gmbStopCache.clear();
+        /* 即時重新攞各公司路線表驗證更新 */
+        const counts = {};
+        const jobs = [
+            ["九巴／龍運", () => KmbApi.getRouteVariants("__refresh__")],
+            ["城巴", () => ctbRoutes()],
+            ["嶼巴", () => nlbRoutes()],
+            ["港鐵巴士", () => mtrData()]
+        ];
+        for (const [name, job] of jobs) {
+            try {
+                const data = await job();
+                counts[name] = Array.isArray(data) ? data.length
+                    : data.routes ? data.routes.length : "已更新";
+            } catch (e) { counts[name] = "失敗"; }
+        }
+        return counts;
+    }
+    return { getRouteVariants, getSimilarRoutes, getRouteStops, refreshAll };
 })();

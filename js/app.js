@@ -212,6 +212,21 @@ function bindEvents() {
         syncThemeBtn();
     });
     $("searchBtn").addEventListener("click", searchRoute);
+    $("refreshDataBtn").addEventListener("click", async () => {
+        const btn = $("refreshDataBtn");
+        btn.disabled = true;
+        updateStatus("更新資料中…");
+        try {
+            const counts = await BusApi.refreshAll();
+            await GovData.clearCache();
+            updateStatus("資料已更新：" + Object.entries(counts)
+                .map(([k, v]) => `${k} ${v}`).join("、") +
+                "；運輸署時間表／車費快取已清除，下次載入攞最新。", "success");
+            if ($("routeInput").value.trim()) await searchRoute();
+        } catch (err) {
+            updateStatus("更新失敗：" + err.message, "error");
+        } finally { btn.disabled = false; }
+    });
     $("routeInput").addEventListener("keydown", e => {
         if (e.key === "Enter") searchRoute();
     });
