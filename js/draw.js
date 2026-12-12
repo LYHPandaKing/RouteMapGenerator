@@ -965,5 +965,5 @@ function drawRouteMap(ctx, project) {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, PAGE.width, PAGE.height);
     drawRouteDiagram(ctx, project, 8, 8, 540, 1262);
-    drawRightColumn(ctx, project, 556, 8, 390, 1302);
+    drawRightColumn(ctx, project, 556, 8, 390, 1262);
 }
