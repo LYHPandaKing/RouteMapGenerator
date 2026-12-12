@@ -201,7 +201,7 @@ function bindEvents() {
     const themeBtn = $("themeToggle");
     const syncThemeBtn = () => {
         themeBtn.textContent =
-            document.documentElement.dataset.theme === "dark" ? "☀️ 日間" : "🌙 夜間";
+            document.documentElement.dataset.theme === "dark" ? "日間" : "夜間";
     };
     syncThemeBtn();
     themeBtn.addEventListener("click", () => {
@@ -257,10 +257,10 @@ function bindEvents() {
     $("etaOverlayBtn").addEventListener("click", async () => {
         etaOn = !etaOn;
         $("etaOverlayBtn").textContent = etaOn
-            ? "🚌 關閉到站" : "🚌 實時到站";
+            ? "關閉到站" : "實時到站";
         if (etaOn) {
             if (!(await refreshEta())) { etaOn = false;
-                $("etaOverlayBtn").textContent = "🚌 實時到站"; return; }
+                $("etaOverlayBtn").textContent = "實時到站"; return; }
             etaTimer = setInterval(refreshEta, 15000); /* 每分鐘更新 */
             let phase = 0;
             etaBlinkTimer = setInterval(() => {

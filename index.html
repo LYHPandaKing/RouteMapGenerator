@@ -7,7 +7,7 @@
 
     <title>九巴舊版路線圖生成器 KMB Old-Style Route Map Generator（非官方）</title>
     <meta name="description" content="融合九巴開放數據，復刻舊款車廂路線圖（954×1320）：自動載入站點、編輯街道／分段／時間表／收費表，下載同尺寸 PNG 及 A4 PDF，支援多路線資料庫 export／import。非官方工具。">
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚌</text></svg>">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22></text></svg>">
 
     <link rel="stylesheet" href="style.css?v=81">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -37,8 +37,8 @@
 <div class="container">
 
     <header>
-        <h1>🚌 九巴舊版路線圖生成器</h1>
-            <button id="themeToggle" type="button">🌙 夜間</button>
+        <h1>九巴舊版路線圖生成器</h1>
+            <button id="themeToggle" type="button">夜間</button>
         <p class="subtitle">KMB Old-Style Route Map Generator（非官方）｜資料來源：data.etabus.gov.hk、OpenStreetMap｜輸出尺寸：954 × 1320</p>
     </header>
 
@@ -59,10 +59,10 @@
                 <p class="hint">其他公司路線同樣轉成舊款九巴款式；街道（OSM）同時間表／車費（運輸署）自動載入照用。</p>
                 <div class="row">
                     <input id="routeInput" type="text" placeholder="輸入路線編號">
-                    <button id="searchBtn">🔍 搜尋</button>
+                    <button id="searchBtn">搜尋</button>
                 </div>
                 <div class="row">
-                    <button id="refreshDataBtn">🔄 一鍵更新全部公司資料</button>
+                    <button id="refreshDataBtn">一鍵更新全部公司資料</button>
                 </div>
                 <p class="hint">清除快取並即時重新向各公司同運輸署攞最新路線、站點、時間表同車費資料；港鐵巴士官方檔案唔畀跨網站讀取，會嘗試直連，失敗就用網站附帶快照。</p>
                 <div id="searchStatus" class="status">請輸入路線號碼</div>
@@ -87,9 +87,9 @@
                     <option value="special">早晚特別班（雙欄不同起訖）</option>
                 </select>
 
-                <button id="enableCircular" type="button">🔄 手動開啟循環線（起點終點相同）</button>
+                <button id="enableCircular" type="button">手動開啟循環線（起點終點相同）</button>
                 <p class="hint">API 冇標明循環線、但起點終點相同嘅路線用呢個掣：底部總站自動跟頂部，站序分兩欄，再喺上面揀循環點。</p>
-                <button id="enableSpecial" type="button">🕐 手動開啟早晚特別班（來回程不同起訖）</button>
+                <button id="enableSpecial" type="button">手動開啟早晚特別班（來回程不同起訖）</button>
                 <p class="hint">左右兩欄唔係去回程，而係兩班不同起點終點嘅特別班：右欄用去程站序、左欄用回程站序，各自有頂／底總站同標籤，開咗之後喺下面填。</p>
                 <label class="field-label" for="signColor">右上角路線牌底色</label>
                 <select id="signColor">
@@ -173,7 +173,7 @@
                 <input id="welcomeTc" type="text" value="歡迎乘搭九龍巴士">
                 <input id="welcomeEn" type="text" value="Welcome aboard">
                 <label class="field-label" for="logoUpload">右上角九巴 Logo</label>
-                <p class="hint">預設使用已下載到本網站的 KMB.svg（177×71）。自行上載建議尺寸 <strong>177×71</strong>（闊高比約 2.5:1，圖上顯示約 184×66，連原裝口號），SVG 或透明底 PNG 最佳。⚠️ 自行上載的 Logo 只存在今次瀏覽，<strong>不會隨 JSON export／資料庫保存</strong>，匯入 JSON 後需重新上載。</p>
+                <p class="hint">預設使用已下載到本網站的 KMB.svg（177×71）。自行上載建議尺寸 <strong>177×71</strong>（闊高比約 2.5:1，圖上顯示約 184×66，連原裝口號），SVG 或透明底 PNG 最佳。自行上載的 Logo 只存在今次瀏覽，<strong>不會隨 JSON export／資料庫保存</strong>，匯入 JSON 後需重新上載。</p>
                 <input id="logoUpload" type="file" accept="image/*,.svg">
                 <button id="resetLogo" type="button">還原預設 Logo</button>
                 <label class="field-label">右下角乘客諮詢熱線文字</label>
@@ -211,13 +211,13 @@
                 </div>
                 <textarea id="entryList" rows="20" placeholder="搜尋路線後站點會自動載入到這裡，可自由增刪街道、隧道、分段界線"></textarea>
 
-                <button id="osmBtn">🗺️ 用 OpenStreetMap 自動加入途經街道</button>
+                <button id="osmBtn">用 OpenStreetMap 自動加入途經街道</button>
                 <div id="osmStatus" class="status">按站與站之間的實際行車路徑，加入可能途經的街道（紅字），之後可自行增刪修訂。</div>
             </section>
 
             <section class="card">
                 <h2>5. 時間表</h2>
-                <button id="govDataBtn">🏛️ 自動載入時間表＋車費（運輸署開放數據）</button>
+                <button id="govDataBtn">自動載入時間表＋車費（運輸署開放數據）</button>
                 <div id="govDataStatus" class="status">由 data.gov.hk 運輸署「公共交通服務班次資料（GTFS）」自動填入時間表、分段收費、分段界線及生效日期，之後可再手動修訂。</div>
                 <p class="hint">
                     <code>[星期一至星期五 Mondays to Fridays]</code> 為日別標題（星期六自動深藍、星期日及假期自動紅底）；<br>
@@ -249,8 +249,8 @@
             <section class="card">
                 <h2>7. 下載</h2>
                 <div class="row">
-                    <button id="downloadPngBtn" class="primary">💾 PNG（954×1320）</button>
-                    <button id="downloadPdfBtn" class="primary">🖨️ A4 PDF</button>
+                    <button id="downloadPngBtn" class="primary">PNG（954×1320）</button>
+                    <button id="downloadPdfBtn" class="primary">A4 PDF</button>
                 </div>
                 <p class="hint">PNG 與官方舊圖同尺寸 954×1320；PDF 為 A4 直向，圖像滿版闊度置中，可直接列印。</p>
             </section>
@@ -262,9 +262,9 @@
                 </p>
                 <div id="dbList" class="db-list">資料庫暫時是空的。</div>
                 <div class="row wrap">
-                    <button id="dbAddBtn">➕ 加入／更新目前路線</button>
-                    <button id="dbExportBtn">⬇️ Export 資料庫檔案</button>
-                    <button id="dbImportBtn">⬆️ Import 資料庫檔案</button>
+                    <button id="dbAddBtn">加入／更新目前路線</button>
+                    <button id="dbExportBtn">Export 資料庫檔案</button>
+                    <button id="dbImportBtn">Import 資料庫檔案</button>
                     <input id="dbImportFile" type="file" accept=".json,application/json" hidden>
                 </div>
                 <div id="dbStatus" class="status"></div>
@@ -282,8 +282,8 @@
                 <canvas id="routeCanvas" width="954" height="1320"></canvas>
             </div>
             <div class="button-row">
-                <button id="etaOverlayBtn">🚌 實時到站</button>
-                <button id="etaRefreshBtn">🔄 手動更新</button>
+                <button id="etaOverlayBtn">實時到站</button>
+                <button id="etaRefreshBtn">手動更新</button>
                 <span id="etaUpdatedAt" class="hint"></span>
             </div>
         </main>
