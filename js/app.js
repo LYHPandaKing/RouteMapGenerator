@@ -48,6 +48,8 @@ function uiToProject() {
     p.terminusTop = { tc: $("terminusTopTC").value.trim(), en: $("terminusTopEN").value.trim() };
     p.terminusBottom = { tc: $("terminusBottomTC").value.trim(), en: $("terminusBottomEN").value.trim() };
     p.leftSign = $("leftSign").value;
+    p.welcomeTc = $("welcomeTc").value;
+    p.welcomeEn = $("welcomeEn").value;
     p[APP.editTarget] = parseEntries($("entryList").value, p[APP.editTarget]);
     p.timetableText = $("timetableText").value;
     p.fareMode = $("fareMode").value;
@@ -67,6 +69,8 @@ function projectToUI() {
     $("terminusBottomTC").value = p.terminusBottom.tc || "";
     $("terminusBottomEN").value = p.terminusBottom.en || "";
     $("leftSign").value = p.leftSign || "";
+    $("welcomeTc").value = p.welcomeTc != null ? p.welcomeTc : "歡迎乘搭九龍巴士";
+    $("welcomeEn").value = p.welcomeEn != null ? p.welcomeEn : "Welcome aboard";
     $("entryList").value = serializeEntries(p[APP.editTarget]);
     $("timetableText").value = p.timetableText || "";
     $("fareMode").value = p.fareMode || "single";
@@ -140,6 +144,13 @@ function loadDefaultLogo() {
     const bbiImg = new Image();
     bbiImg.onload = () => { setBbiImage(bbiImg); generatePreview(); };
     bbiImg.src = "assets/bbi-logo.svg";
+    if (document.fonts && document.fonts.load) {
+        Promise.all([
+            document.fonts.load('16px "Noto Serif TC"'),
+            document.fonts.load('bold 16px "Noto Serif TC"'),
+            document.fonts.load('96px "FZZJ-XZJB"')
+        ]).then(() => generatePreview()).catch(() => {});
+    }
     const hwImg = new Image();
     hwImg.onload = () => { setHighwayImage(hwImg); generatePreview(); };
     hwImg.src = "assets/highway-sign.png";
@@ -182,7 +193,7 @@ function bindEvents() {
         enableCircular();
     });
     ["signColor", "terminusTopTC", "terminusTopEN", "terminusBottomTC",
-     "terminusBottomEN", "leftSign", "entryList", "timetableText",
+     "terminusBottomEN", "leftSign", "welcomeTc", "welcomeEn", "entryList", "timetableText",
      "fareMode", "fareText", "interchangeText", "effectiveDate"]
         .forEach(id => $(id).addEventListener("input", schedulePreview));
 

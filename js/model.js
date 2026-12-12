@@ -66,6 +66,8 @@ function defaultProject() {
         terminusTop: { tc: "", en: "" },
         terminusBottom: { tc: "", en: "" },
         leftSign: "",
+        welcomeTc: "歡迎乘搭九龍巴士",
+        welcomeEn: "Welcome aboard",
         outbound: [],            /* 條目陣列（行車次序） */
         inbound: [],
         timetableText: "",

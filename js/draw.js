@@ -4,7 +4,9 @@
    右：歡迎牌＋路線牌、時間表、收費表、生效日期、熱線
 ====================================================== */
 
-const FONT = '"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif';
+/* 全圖中英文用明體 */
+const FONT = '"Noto Serif TC","PMingLiU","MingLiU","Songti TC",serif';
+const ROUTE_FONT = '"FZZJ-XZJB","Noto Serif TC",serif';
 const COL = {
     brown: "#8a4b2a",
     lineDown: "#8f3a1d",
@@ -578,10 +580,14 @@ function drawRightHeader(ctx, project, x, y, w) {
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    setFont(ctx, 19, "bold");
-    ctx.fillText("歡迎乘搭九龍巴士", x + 10, y + 17);
-    setFont(ctx, 15);
-    ctx.fillText("Welcome aboard", x + 10, y + 41);
+    const welcomeTc = project.welcomeTc != null ? project.welcomeTc : "歡迎乘搭九龍巴士";
+    const welcomeEn = project.welcomeEn != null ? project.welcomeEn : "Welcome aboard";
+    const wSize = fitFontSize(ctx, welcomeTc, 166, 19, "bold", 10);
+    setFont(ctx, wSize, "bold");
+    ctx.fillText(welcomeTc, x + 10, y + 17);
+    const weSize = fitFontSize(ctx, welcomeEn, 166, 15, "", 9);
+    setFont(ctx, weSize);
+    ctx.fillText(welcomeEn, x + 10, y + 41);
     if (logoImage && logoImage.complete && logoImage.naturalWidth) {
         /* 整個 SVG 連原裝口號（特殊字體），唔再另外畫口號 */
         const boxW = 184, boxH = 66;
@@ -607,8 +613,13 @@ function drawRightHeader(ctx, project, x, y, w) {
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
     const routeNo = project.routeNo || "—";
-    const size = fitFontSize(ctx, routeNo, signW - 18, 96, "bold", 30);
-    setFont(ctx, size, "bold");
+    /* 路線號碼：方正字迹-学贞简帛繁体（子集 webfont） */
+    let size = 96;
+    ctx.font = `${size}px ${ROUTE_FONT}`;
+    while (size > 30 && ctx.measureText(routeNo).width > signW - 18) {
+        size -= 2;
+        ctx.font = `${size}px ${ROUTE_FONT}`;
+    }
     ctx.fillText(routeNo, signX + signW / 2, y + h / 2 + 4);
     return h;
 }
