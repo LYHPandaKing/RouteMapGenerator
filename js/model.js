@@ -103,7 +103,13 @@ function serializeEntries(entries) {
         }
         if (e.type === "section") { lines.push("---"); return; }
         const prefix = ENTRY_PREFIX[e.type] || "";
-        lines.push(prefix + (e.tc || "") + (e.en ? " | " + e.en : ""));
+        let line = prefix + (e.tc || "") + (e.en ? " | " + e.en : "");
+        /* 經緯度欄：唔會畫上路線圖，畀 OSM 街道查詢用 */
+        if (e.lat != null && e.long != null) {
+            if (!e.en) line += " | ";
+            line += ` | ${Number(e.lat).toFixed(6)},${Number(e.long).toFixed(6)}`;
+        }
+        lines.push(line);
     });
     if (inSpecial) lines.push("]]");
     return lines.join("\n");
@@ -137,6 +143,11 @@ function parseEntries(text, existing) {
         }
         const parts = body.split("|").map(s => s.trim());
         const entry = { type, tc: parts[0] || "", en: parts[1] || "" };
+        /* 第三欄經緯度（lat,long）：只作 OSM 查詢，唔當站名 */
+        if (parts[2]) {
+            const m = parts[2].match(/^(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)$/);
+            if (m) { entry.lat = Number(m[1]); entry.long = Number(m[2]); }
+        }
         if (specialNote !== null) {
             entry.special = true;
             if (!result.some(e => e.special && e.specialNote !== undefined &&
@@ -147,8 +158,7 @@ function parseEntries(text, existing) {
         const idx = pool.findIndex(e => e.tc === entry.tc && e.lat != null);
         if (idx >= 0) {
             const old = pool.splice(idx, 1)[0];
-            entry.lat = old.lat;
-            entry.long = old.long;
+            if (entry.lat == null) { entry.lat = old.lat; entry.long = old.long; }
             if (old.stopId) entry.stopId = old.stopId;
         }
         result.push(entry);
