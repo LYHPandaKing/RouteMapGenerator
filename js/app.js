@@ -482,23 +482,29 @@ async function loadGovData() {
         let fareNote = "";
         if (result.fares) {
             APP.project.fareText = result.fares.fareText;
-            /* 按分段收費位置在去程插入分段界線（取代舊界線） */
-            const seqs = new Set(result.fares.sectionSeqs);
-            const rebuilt = [];
-            let stopSeq = 0;
-            APP.project.outbound.forEach(entry => {
-                if (entry.type === "section") return;
-                if (["stop", "bbi", "hospital", "mtr"].includes(entry.type)) {
-                    stopSeq++;
-                    if (seqs.has(stopSeq)) {
-                        rebuilt.push({ type: "section", tc: "", en: "" });
+            /* 按分段收費位置在去程同回程插入分段界線（取代舊界線） */
+            const byDir = result.fares.sectionSeqsByDir ||
+                { 1: result.fares.sectionSeqs || [], 2: [] };
+            let boundaryCount = 0;
+            [["outbound", 1], ["inbound", 2]].forEach(([dir, num]) => {
+                const seqs = new Set(byDir[num] || []);
+                boundaryCount += seqs.size;
+                const rebuilt = [];
+                let stopSeq = 0;
+                (APP.project[dir] || []).forEach(entry => {
+                    if (entry.type === "section") return;
+                    if (["stop", "bbi", "hospital", "mtr"].includes(entry.type)) {
+                        stopSeq++;
+                        if (seqs.has(stopSeq)) {
+                            rebuilt.push({ type: "section", tc: "", en: "" });
+                        }
                     }
-                }
-                rebuilt.push(entry);
+                    rebuilt.push(entry);
+                });
+                APP.project[dir] = rebuilt;
             });
-            APP.project.outbound = rebuilt;
             fareNote = `、分段收費 ${result.fares.fareText.split("\n").length} 行` +
-                `、分段界線 ${seqs.size} 條`;
+                `、分段界線 ${boundaryCount} 條`;
         }
         if (result.effectiveDate) {
             APP.project.effectiveDate = result.effectiveDate;

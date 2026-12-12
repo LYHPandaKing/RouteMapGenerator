@@ -187,6 +187,7 @@ const GovData = (() => {
             .filter(e => ["stop", "bbi", "hospital", "mtr"].includes(e.type));
         const rows = [];
         const sectionSeqs = [];
+        const sectionSeqsByDir = { 1: [], 2: [] };
 
         [1, 2].forEach(direction => {
             const entries = stopEntries(direction === 1 ? "outbound" : "inbound");
@@ -226,6 +227,7 @@ const GovData = (() => {
                             sort: direction * 100 + seq
                         });
                     }
+                    sectionSeqsByDir[direction].push(seq);
                     if (direction === 1) sectionSeqs.push(seq);
                 }
                 prevPrice = price;
@@ -244,7 +246,8 @@ const GovData = (() => {
         rows.push(...deduped);
         return {
             fareText: rows.map(r => `${r.tc} | ${r.en} | ${r.amount}`).join("\n"),
-            sectionSeqs
+            sectionSeqs,
+            sectionSeqsByDir
         };
     }
 

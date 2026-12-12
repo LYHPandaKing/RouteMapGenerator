@@ -289,32 +289,62 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         }
     }
 
-    /* 分段底色：界線在分段站條目嘅頂邊 */
-    const boundaries = [];
+    /* 分段底色按各自方向：右邊去程、左邊回程，兩線中間全白。
+       顏色同收費表對應：全程第1段色，去程分段依次第2、3…段色，
+       回程第一段同全程色，其後分段用去程之後嘅段色（如粉橙、紫）。 */
+    const palette = project.sectionColors && project.sectionColors.length
+        ? project.sectionColors : SECTION_COLORS;
+    const colorAt = i => palette[i % palette.length];
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x, mapTop, w, mapH);
+
+    /* 去程界線（顯示次序由上至下） */
+    const outBoundaries = [];
     let drawableIdx = 0;
     outbound.forEach(e => {
         if (e.type === "section") {
             const item = outPlan.items[drawableIdx];
-            if (item) boundaries.push(mapTop + item.top);
+            if (item) outBoundaries.push(mapTop + item.top);
         } else drawableIdx++;
     });
-    const bandEdges = [mapTop, ...boundaries, mapBottom];
-    const palette = project.sectionColors && project.sectionColors.length
-        ? project.sectionColors : SECTION_COLORS;
-    /* 官方：分段底色分左右，兩線中間全白；單向左方白色 */
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(x, mapTop, w, mapH);
-    for (let i = 0; i < bandEdges.length - 1; i++) {
-        ctx.fillStyle = boundaries.length
-            ? palette[i % palette.length]
-            : palette[0]; /* 無分段界線都用第1段色，同收費表一致 */
-        const bh = bandEdges[i + 1] - bandEdges[i];
+    const outSegCount = outBoundaries.length + 1;
+    const outEdges = [mapTop, ...outBoundaries, mapBottom];
+    for (let i = 0; i < outEdges.length - 1; i++) {
+        ctx.fillStyle = colorAt(i);
+        const bh = outEdges[i + 1] - outEdges[i];
         if (project.layout === "single") {
-            ctx.fillRect(singleLineX - 10, bandEdges[i],
+            ctx.fillRect(singleLineX - 10, outEdges[i],
                 x + w - (singleLineX - 10), bh);
         } else {
-            ctx.fillRect(x, bandEdges[i], leftLineX - x, bh);
-            ctx.fillRect(rightLineX, bandEdges[i], x + w - rightLineX, bh);
+            ctx.fillRect(rightLineX, outEdges[i], x + w - rightLineX, bh);
+        }
+    }
+
+    /* 回程界線：inbound 按行車次序儲存，顯示倒序；
+       界線在分段站條目頂邊，段色由底至上推算 */
+    if (project.layout !== "single" && inPlan) {
+        const inBoundaries = [];
+        let lastItem = null;
+        let idx = 0;
+        inboundRev.forEach(e => {
+            if (e.type === "section") {
+                if (lastItem) inBoundaries.push(mapTop + lastItem.top);
+            } else {
+                lastItem = inPlan.items[idx++];
+            }
+        });
+        inBoundaries.sort((a, b) => a - b);
+        const inSegCount = inBoundaries.length + 1;
+        const inEdges = [mapTop, ...inBoundaries, mapBottom];
+        for (let i = 0; i < inEdges.length - 1; i++) {
+            /* i 由上至下；回程段序由底至上：底段=全程色 */
+            const segFromBottom = inSegCount - 1 - i;
+            const colorIdx = segFromBottom === 0
+                ? 0
+                : outSegCount + segFromBottom - 1;
+            ctx.fillStyle = colorAt(colorIdx);
+            ctx.fillRect(x, inEdges[i], leftLineX - x,
+                inEdges[i + 1] - inEdges[i]);
         }
     }
     ctx.strokeStyle = "#222";
