@@ -268,10 +268,12 @@ function parseFares(text) {
 
 /* 英文站名正常大小寫（API 回全大階）；總站橫額維持全大階 */
 function titleCaseEn(en) {
-    const keep = new Set(["BBI", "MTR", "KMB", "HK", "NT", "UK", "PH"]);
-    return (en || "").toLowerCase().replace(/[a-z]+/g, word => {
+    const keep = new Set(["BBI", "MTR", "KMB", "HK", "NT", "UK", "PH",
+        "HSBC", "ATM", "TVB", "RTHK", "HKU", "CUHK", "HKUST", "LRT"]);
+    return (en || "").toLowerCase().replace(/'s\b/g, "\u0001s")
+        .replace(/[a-z]+/g, word => {
         const upper = word.toUpperCase();
         if (keep.has(upper)) return upper;
         return word.charAt(0).toUpperCase() + word.slice(1);
-    });
+    }).replace(/\u0001s/g, "'s");
 }

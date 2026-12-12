@@ -236,8 +236,9 @@ function planColumn(ctx, entries, maxW, height, isRight, forcedFont) {
     unit = height / totalWeight;
     /* 首項文字頂緊貼上方總站白框、尾項文字底緊貼下方白框，
        不論行數多少都唔留空隙；中間按權重平均分配 */
+    /* 以實際文字頂／底計：兩行中英窄行距，頂底都唔被白框食 */
     const halfText = item =>
-        (item.twoLines ? font * 1.08 : font) / 2;
+        item.twoLines ? font * 0.96 : font / 2;
     let cum = 0;
     items.forEach(item => {
         item.centerW = cum + item.weight / 2;
@@ -305,7 +306,8 @@ function drawEntryColumn(ctx, entries, opts) {
             setFont(ctx, size);
             ctx.fillText(oneLine, textX, cy);
         } else {
-            const lineGap = Math.min(plan.unit * item.weight * 0.52, tcSize * 1.08);
+            /* 官方中英行距相對窄 */
+            const lineGap = Math.min(plan.unit * item.weight * 0.52, tcSize * 0.92);
             const s1 = fitFontSize(ctx, tc, textMaxW, tcSize, "", 10);
             setFont(ctx, s1);
             ctx.fillText(tc, textX, cy - lineGap / 2);
@@ -467,14 +469,15 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     const drawArrow = (lx, color, dir) => {
         ctx.fillStyle = color;
         ctx.beginPath();
+        /* 官方：整個三角喺白色總站框內，底邊貼住框邊，唔突入彩色區 */
         if (dir === "down") {
-            ctx.moveTo(lx - 16, mapBottom - 4);
-            ctx.lineTo(lx + 16, mapBottom - 4);
-            ctx.lineTo(lx, mapBottom + 17);
+            ctx.moveTo(lx - 16, mapBottom);
+            ctx.lineTo(lx + 16, mapBottom);
+            ctx.lineTo(lx, mapBottom + 21);
         } else {
-            ctx.moveTo(lx - 16, mapTop + 4);
-            ctx.lineTo(lx + 16, mapTop + 4);
-            ctx.lineTo(lx, mapTop - 17);
+            ctx.moveTo(lx - 16, mapTop);
+            ctx.lineTo(lx + 16, mapTop);
+            ctx.lineTo(lx, mapTop - 21);
         }
         ctx.closePath();
         ctx.fill();
