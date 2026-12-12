@@ -295,9 +295,11 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     });
     const bandEdges = [mapTop, ...boundaries, mapBottom];
     for (let i = 0; i < bandEdges.length - 1; i++) {
+        const palette = project.sectionColors && project.sectionColors.length
+            ? project.sectionColors : SECTION_COLORS;
         ctx.fillStyle = boundaries.length
-            ? SECTION_COLORS[i % SECTION_COLORS.length]
-            : "#c9dff2";
+            ? palette[i % palette.length]
+            : palette[2] || "#c3d9f2";
         ctx.fillRect(x, bandEdges[i], w, bandEdges[i + 1] - bandEdges[i]);
     }
     ctx.strokeStyle = "#222";
@@ -420,6 +422,9 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
 
 /* ---------------- 右邊資料欄 ---------------- */
 
+let logoImage = null;
+function setLogoImage(img) { logoImage = img; }
+
 function drawRightHeader(ctx, project, x, y, w) {
     const h = 126;
     ctx.fillStyle = COL.brown;
@@ -431,9 +436,18 @@ function drawRightHeader(ctx, project, x, y, w) {
     ctx.fillText("歡迎乘搭九龍巴士", x + 10, y + 17);
     setFont(ctx, 15);
     ctx.fillText("Welcome aboard", x + 10, y + 41);
-    ctx.fillStyle = COL.signRed;
-    setFont(ctx, 42, "bold italic");
-    ctx.fillText("九巴KMB", x + 2, y + 88);
+    if (logoImage && logoImage.complete && logoImage.naturalWidth) {
+        const boxW = 182, boxH = 48;
+        const scale = Math.min(boxW / logoImage.naturalWidth,
+            boxH / logoImage.naturalHeight);
+        const dw = logoImage.naturalWidth * scale;
+        const dh = logoImage.naturalHeight * scale;
+        ctx.drawImage(logoImage, x + (boxW - dw) / 2, y + 60 + (boxH - dh) / 2, dw, dh);
+    } else {
+        ctx.fillStyle = COL.signRed;
+        setFont(ctx, 42, "bold italic");
+        ctx.fillText("九巴KMB", x + 2, y + 88);
+    }
     ctx.fillStyle = "#000";
     setFont(ctx, 16, "bold");
     ctx.fillText("九巴服務  日日進步", x + 4, y + 116);
@@ -658,7 +672,9 @@ function drawFareTable(ctx, project, x, y, w, h) {
         : 52;
     fares.forEach((fare, i) => {
         if (cy + rowH > y + h - 4) return;
-        ctx.fillStyle = SECTION_COLORS[i % SECTION_COLORS.length];
+        const palette = project.sectionColors && project.sectionColors.length
+            ? project.sectionColors : SECTION_COLORS;
+        ctx.fillStyle = palette[i % palette.length];
         ctx.fillRect(x + 3, cy, w - 6, rowH);
         ctx.fillStyle = "#000";
         ctx.textAlign = "left";

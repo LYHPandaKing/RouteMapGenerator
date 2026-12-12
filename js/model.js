@@ -19,22 +19,47 @@ const ENTRY_PREFIX = {
 const PREFIX_ENTRY = {};
 Object.keys(ENTRY_PREFIX).forEach(k => { PREFIX_ENTRY[ENTRY_PREFIX[k]] = k; });
 
-/* 分段底色色序（跟官方舊圖：綠→黃→藍→橙粉→紫） */
+/* 分段底色色序（由 41 張官方舊圖提取常用色：綠→黃→藍→橙粉→紫） */
 const SECTION_COLORS = [
-    "#d7e8bd", /* 淺綠 */
+    "#c6e2a4", /* 淺綠 */
     "#f6ec9d", /* 黃 */
-    "#c9dff2", /* 淺藍 */
+    "#c3d9f2", /* 淺藍 */
     "#f5d3ba", /* 淺橙粉 */
-    "#dcd2ee", /* 紫 */
-    "#cde8d4", /* 青綠 */
-    "#f2d7e0"  /* 粉紅 */
+    "#d5c6e3", /* 紫 */
+    "#d3e3a1", /* 黃綠 */
+    "#eec2b2"  /* 粉紅 */
 ];
+const SECTION_COLOR_NAMES = ["淺綠", "黃", "淺藍", "淺橙粉", "紫", "黃綠", "粉紅"];
+
+function hexToCmyk(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+    if (!m) return { c: 0, m: 0, y: 0, k: 0 };
+    const n = parseInt(m[1], 16);
+    const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    const k = 1 - Math.max(r, g, b);
+    if (k >= 1) return { c: 0, m: 0, y: 0, k: 100 };
+    return {
+        c: Math.round((1 - r - k) / (1 - k) * 100),
+        m: Math.round((1 - g - k) / (1 - k) * 100),
+        y: Math.round((1 - b - k) / (1 - k) * 100),
+        k: Math.round(k * 100)
+    };
+}
+
+function cmykToHex(c, m, y, k) {
+    const f = v => Math.max(0, Math.min(100, Number(v) || 0)) / 100;
+    const r = Math.round(255 * (1 - f(c)) * (1 - f(k)));
+    const g = Math.round(255 * (1 - f(m)) * (1 - f(k)));
+    const b = Math.round(255 * (1 - f(y)) * (1 - f(k)));
+    return "#" + [r, g, b].map(v => v.toString(16).padStart(2, "0")).join("");
+}
 
 function defaultProject() {
     return {
         routeNo: "",
         layout: "dual",          /* dual | single | circular */
-        signColor: "auto",       /* auto | black | red | green */
+        signColor: "auto",
+        sectionColors: SECTION_COLORS.slice(),       /* auto | black | red | green */
         terminusTop: { tc: "", en: "" },
         terminusBottom: { tc: "", en: "" },
         leftSign: "",

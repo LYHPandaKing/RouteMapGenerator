@@ -19,6 +19,8 @@ window.addEventListener("DOMContentLoaded", () => {
     APP.canvas.height = PAGE.height;
     APP.ctx = APP.canvas.getContext("2d");
     bindEvents();
+    buildSectionColorUI();
+    loadDefaultLogo();
     renderDatabaseList();
     generatePreview();
 });
@@ -69,6 +71,58 @@ function projectToUI() {
     $("fareText").value = p.fareText || "";
     $("interchangeText").value = p.interchangeText || "";
     $("effectiveDate").value = p.effectiveDate || "";
+    if (!p.sectionColors || !p.sectionColors.length) {
+        p.sectionColors = SECTION_COLORS.slice();
+    }
+    buildSectionColorUI();
+}
+
+/* ---------- 分段顏色（官方常用色＋自訂 CMYK） ---------- */
+
+function buildSectionColorUI() {
+    const box = $("sectionColors");
+    if (!box) return;
+    const colors = APP.project.sectionColors && APP.project.sectionColors.length
+        ? APP.project.sectionColors : SECTION_COLORS;
+    box.innerHTML = "";
+    colors.forEach((hex, i) => {
+        const cmyk = hexToCmyk(hex);
+        const row = document.createElement("div");
+        row.className = "color-row";
+        row.innerHTML =
+            `<span class="color-name">第${i + 1}段 ${SECTION_COLOR_NAMES[i] || ""}</span>` +
+            `<input type="color" value="${hex}" aria-label="第${i + 1}段顏色">` +
+            ["c", "m", "y", "k"].map(ch =>
+                `<span class="cmyk-label">${ch.toUpperCase()}</span>` +
+                `<input class="cmyk" type="number" min="0" max="100" value="${cmyk[ch]}" data-ch="${ch}">`
+            ).join("");
+        const colorInput = row.querySelector('input[type="color"]');
+        colorInput.addEventListener("input", () => {
+            APP.project.sectionColors[i] = colorInput.value;
+            const c2 = hexToCmyk(colorInput.value);
+            row.querySelectorAll(".cmyk").forEach(inp => { inp.value = c2[inp.dataset.ch]; });
+            schedulePreview();
+        });
+        row.querySelectorAll(".cmyk").forEach(inp => {
+            inp.addEventListener("input", () => {
+                const vals = {};
+                row.querySelectorAll(".cmyk").forEach(x => { vals[x.dataset.ch] = x.value; });
+                const newHex = cmykToHex(vals.c, vals.m, vals.y, vals.k);
+                APP.project.sectionColors[i] = newHex;
+                colorInput.value = newHex;
+                schedulePreview();
+            });
+        });
+        box.appendChild(row);
+    });
+}
+
+/* ---------- Logo（預設 repo 內 KMB.svg；上載只限今次瀏覽） ---------- */
+
+function loadDefaultLogo() {
+    const img = new Image();
+    img.onload = () => { setLogoImage(img); generatePreview(); };
+    img.src = "assets/kmb-logo.svg";
 }
 
 function updateStatus(message, type) {
@@ -123,6 +177,28 @@ function bindEvents() {
 
     document.querySelectorAll(".insert-btn").forEach(btn => {
         btn.addEventListener("click", () => insertMarker(btn.dataset.prefix));
+    });
+
+    $("resetSectionColors").addEventListener("click", () => {
+        APP.project.sectionColors = SECTION_COLORS.slice();
+        buildSectionColorUI();
+        generatePreview();
+    });
+    $("logoUpload").addEventListener("change", e => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const img = new Image();
+        img.onload = () => {
+            setLogoImage(img);
+            generatePreview();
+            updateStatus("已更換 Logo（只限今次瀏覽，不會隨 JSON export 保存，匯入後需重新上載）。", "success");
+        };
+        img.onerror = () => updateStatus("Logo 圖片讀取失敗，請用 SVG 或 PNG。", "error");
+        img.src = URL.createObjectURL(file);
+    });
+    $("resetLogo").addEventListener("click", () => {
+        $("logoUpload").value = "";
+        loadDefaultLogo();
     });
 
     $("osmBtn").addEventListener("click", addOsmStreets);
