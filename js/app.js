@@ -257,10 +257,10 @@ function bindEvents() {
     $("etaOverlayBtn").addEventListener("click", async () => {
         etaOn = !etaOn;
         $("etaOverlayBtn").textContent = etaOn
-            ? "🚌 關閉實時到站 Overlay" : "🚌 實時到站 Overlay";
+            ? "🚌 關閉到站" : "🚌 實時到站";
         if (etaOn) {
             if (!(await refreshEta())) { etaOn = false;
-                $("etaOverlayBtn").textContent = "🚌 實時到站 Overlay"; return; }
+                $("etaOverlayBtn").textContent = "🚌 實時到站"; return; }
             etaTimer = setInterval(refreshEta, 15000); /* 每分鐘更新 */
             let phase = 0;
             etaBlinkTimer = setInterval(() => {
