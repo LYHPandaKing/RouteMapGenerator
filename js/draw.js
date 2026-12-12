@@ -227,16 +227,10 @@ function planColumn(ctx, entries, maxW, height, isRight, forcedFont) {
     });
     let items = decide(15);
     let unit = height / items.reduce((s, i) => s + i.weight, 0);
-    const font = forcedFont || (unit >= 30 ? 17.5
-        : unit >= 24 ? 16.5
-        : unit >= 20 ? 15.5
-        : unit >= 17 ? 14.5
-        : unit >= 14.5 ? 13.5
-        : unit >= 12 ? 12.5
-        : unit >= 10.5 ? 11
-        : unit >= 9.5 ? 10
-        : unit >= 8.5 ? 9
-        : Math.max(7.5, unit * 0.92));
+    /* 字體盡量保持官方大小；只有極端密集、一行壓一行先稍稍縮細，
+       有返空間即回復正常大小，唔會無故縮 */
+    const font = forcedFont ||
+        Math.max(7.5, Math.min(17.5, unit * 0.92));
     items = decide(font);
     const totalWeight = items.reduce((s, i) => s + i.weight, 0);
     unit = height / totalWeight;
