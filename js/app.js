@@ -137,6 +137,9 @@ function loadDefaultLogo() {
     const img = new Image();
     img.onload = () => { setLogoImage(img); generatePreview(); };
     img.src = "assets/kmb-logo.svg";
+    const bbiImg = new Image();
+    bbiImg.onload = () => { setBbiImage(bbiImg); generatePreview(); };
+    bbiImg.src = "assets/bbi-logo.svg";
 }
 
 function updateStatus(message, type) {

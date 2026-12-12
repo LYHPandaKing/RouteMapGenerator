@@ -171,7 +171,7 @@ function resolveSignColor(project) {
 
 function stopToEntry(stop) {
     let type = "stop";
-    if ((stop.tc || "").includes("轉車站")) type = "bbi";
+    if (/轉車站|轉乘站/.test(stop.tc || "")) type = "bbi";
     else if ((stop.tc || "").includes("醫院")) type = "hospital";
     else if ((stop.tc || "").includes("酒店")) type = "hotel";
     return {

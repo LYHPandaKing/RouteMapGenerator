@@ -111,33 +111,17 @@ function drawIcon(ctx, type, cx, cy, size) {
         ctx.lineTo(cx + s * 0.06, cy + s * 0.50);
         ctx.closePath(); ctx.fill();
     } else if (type === "bbi") {
-        /* 官方轉車站圖案：白底綠橙交匯箭頭 */
+        /* 巴士轉車站官方 BBI logo（assets/bbi-logo.svg） */
         ctx.fillStyle = "#ffffff";
-        ctx.fillRect(cx - s * 0.52, cy - s * 0.52, s * 1.04, s * 1.04);
-        ctx.strokeStyle = "#1a8a3c";
-        ctx.lineWidth = s * 0.16;
-        ctx.beginPath();
-        ctx.moveTo(cx + s * 0.34, cy - s * 0.34);
-        ctx.lineTo(cx + s * 0.34, cy + s * 0.34);
-        ctx.lineTo(cx - s * 0.34, cy + s * 0.34);
-        ctx.lineTo(cx - s * 0.34, cy - s * 0.10);
-        ctx.stroke();
-        /* 綠箭頭（左上斜入） */
-        ctx.fillStyle = "#37a83c";
-        ctx.beginPath();
-        ctx.moveTo(cx - s * 0.52, cy - s * 0.42);
-        ctx.lineTo(cx - s * 0.08, cy - s * 0.30);
-        ctx.lineTo(cx - s * 0.30, cy - s * 0.02);
-        ctx.lineTo(cx - s * 0.44, cy - s * 0.18);
-        ctx.closePath(); ctx.fill();
-        /* 橙箭頭（右側） */
-        ctx.fillStyle = "#f28c1e";
-        ctx.beginPath();
-        ctx.moveTo(cx + s * 0.52, cy - s * 0.06);
-        ctx.lineTo(cx + s * 0.16, cy + s * 0.10);
-        ctx.lineTo(cx + s * 0.34, cy + s * 0.26);
-        ctx.lineTo(cx + s * 0.44, cy + s * 0.10);
-        ctx.closePath(); ctx.fill();
+        ctx.fillRect(cx - s * 0.72, cy - s * 0.52, s * 1.44, s * 1.04);
+        if (bbiImage && bbiImage.complete && bbiImage.naturalWidth) {
+            const dw = s * 1.36, dh = dw * 242.92 / 405.34;
+            ctx.drawImage(bbiImage, cx - dw / 2, cy - dh / 2, dw, dh);
+        } else {
+            ctx.strokeStyle = "#1a8a3c";
+            ctx.lineWidth = s * 0.16;
+            ctx.strokeRect(cx - s * 0.34, cy - s * 0.34, s * 0.68, s * 0.68);
+        }
     } else if (type === "hospital") {
         ctx.fillStyle = "#ffffff";
         ctx.strokeStyle = COL.roadRed;
