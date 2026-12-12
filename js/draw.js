@@ -232,17 +232,31 @@ function planColumn(ctx, entries, maxW, height, isRight, forcedFont) {
         : unit >= 20 ? 15.5
         : unit >= 17 ? 14.5
         : unit >= 14.5 ? 13.5
-        : unit >= 12 ? 12.5 : 11.5);
+        : unit >= 12 ? 12.5
+        : unit >= 10.5 ? 11
+        : unit >= 9.5 ? 10
+        : unit >= 8.5 ? 9
+        : Math.max(7.5, unit * 0.92));
     items = decide(font);
     const totalWeight = items.reduce((s, i) => s + i.weight, 0);
-    /* 首尾條目近乎貼住總站白格，中間平均分配 */
-    const pad = Math.min(14, height * 0.02);
-    unit = (height - pad * 2) / totalWeight;
-    let y = pad;
+    unit = height / totalWeight;
+    /* 首項文字頂緊貼上方總站白框、尾項文字底緊貼下方白框，
+       不論行數多少都唔留空隙；中間按權重平均分配 */
+    const halfText = item =>
+        (item.twoLines ? font * 1.08 : font) / 2;
+    let cum = 0;
     items.forEach(item => {
-        item.top = y;
-        item.cy = y + unit * item.weight / 2;
-        y += unit * item.weight;
+        item.centerW = cum + item.weight / 2;
+        cum += item.weight;
+    });
+    const first = items[0], last = items[items.length - 1];
+    const topCy = halfText(first) + 1;
+    const bottomCy = height - halfText(last) - 1;
+    const spanW = Math.max(0.001, last.centerW - first.centerW);
+    items.forEach(item => {
+        item.cy = items.length === 1 ? height / 2
+            : topCy + (item.centerW - first.centerW) / spanW * (bottomCy - topCy);
+        item.top = item.cy - unit * item.weight / 2;
     });
     return { items, font, unit };
 }
@@ -272,15 +286,17 @@ function drawEntryColumn(ctx, entries, opts) {
         }
         const sideIcon = ["hospital", "hotel"].includes(entry.type);
         if (sideIcon) {
-            /* 官方：醫院十字／酒店 H 在黃點與站名之間小空間 */
+            /* 官方：極細標誌（約中文字 2/3 高）喺黃點同站名中間，
+               站名位置同黃點位置維持不變 */
+            const iconSize = tcSize * 0.66;
             drawIcon(ctx, entry.type,
-                opts.lineX + (isRight ? 23 : -23), cy, 15);
+                opts.lineX + (isRight ? 11 : -11), cy, iconSize);
         } else if (["tunnel", "highway", "bbi", "mtr"].includes(entry.type)) {
             drawIcon(ctx, entry.type, opts.lineX, cy,
                 Math.min(30, Math.max(20, plan.unit * item.weight * 1.05)));
         }
-        const textX = sideIcon ? labelX + (isRight ? 17 : -17) : labelX;
-        const textMaxW = sideIcon ? maxW - 17 : maxW;
+        const textX = labelX;
+        const textMaxW = maxW;
 
         ctx.fillStyle = color;
         ctx.textBaseline = "middle";
