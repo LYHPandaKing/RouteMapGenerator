@@ -62,6 +62,9 @@ function roundRect(ctx, x, y, w, h, r) {
 
 /* ---------------- 圖標 ---------------- */
 
+let bbiImage = null;
+function setBbiImage(img) { bbiImage = img; }
+
 function drawIcon(ctx, type, cx, cy, size) {
     const s = size;
     ctx.save();
