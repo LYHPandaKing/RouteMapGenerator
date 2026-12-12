@@ -234,3 +234,13 @@ function parseFares(text) {
             return { tc: p[0] || "", en: p[1] || "", amount: p[2] || "" };
         });
 }
+
+/* 英文站名正常大小寫（API 回全大階）；總站橫額維持全大階 */
+function titleCaseEn(en) {
+    const keep = new Set(["BBI", "MTR", "KMB", "HK", "NT", "UK", "PH"]);
+    return (en || "").toLowerCase().replace(/[a-z]+/g, word => {
+        const upper = word.toUpperCase();
+        if (keep.has(upper)) return upper;
+        return word.charAt(0).toUpperCase() + word.slice(1);
+    });
+}

@@ -144,7 +144,7 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel, position) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const tc = terminus.tc || "";
-    const en = terminus.en || "";
+    const en = (terminus.en || "").toUpperCase();
     /* 官方：頂部總站文字靠上貼邊、底部靠下貼邊，唔畀箭頭覆蓋 */
     let textY = position === "bottom" ? y + h - 18 : y + 18;
     if (circularLabel) {
@@ -235,11 +235,14 @@ function drawEntryColumn(ctx, entries, opts) {
         ctx.textBaseline = "middle";
         ctx.textAlign = isRight ? "left" : "right";
         const tc = entry.tc || "";
-        const en = entry.en || "";
+        const en = titleCaseEn(entry.en || "");
         if (!item.twoLines) {
-            const size = fitFontSize(ctx, item.oneLine, maxW, tcSize, "", 10);
+            const oneLine = isRight
+                ? [tc, en].filter(Boolean).join(" ")
+                : [en, tc].filter(Boolean).join(" ");
+            const size = fitFontSize(ctx, oneLine, maxW, tcSize, "", 10);
             setFont(ctx, size);
-            ctx.fillText(item.oneLine, labelX, cy);
+            ctx.fillText(oneLine, labelX, cy);
         } else {
             const lineGap = Math.min(plan.unit * item.weight * 0.52, tcSize * 1.08);
             const s1 = fitFontSize(ctx, tc, maxW, tcSize, "", 10);
@@ -298,20 +301,20 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     const bandEdges = [mapTop, ...boundaries, mapBottom];
     const palette = project.sectionColors && project.sectionColors.length
         ? project.sectionColors : SECTION_COLORS;
-    if (project.layout === "single") {
-        /* 官方單向：左方白色，分段底色只在線右方 */
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(x, mapTop, w, mapH);
-    }
+    /* 官方：分段底色分左右，兩線中間全白；單向左方白色 */
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x, mapTop, w, mapH);
     for (let i = 0; i < bandEdges.length - 1; i++) {
         ctx.fillStyle = boundaries.length
             ? palette[i % palette.length]
             : palette[2] || "#c3d9f2";
+        const bh = bandEdges[i + 1] - bandEdges[i];
         if (project.layout === "single") {
             ctx.fillRect(singleLineX - 10, bandEdges[i],
-                x + w - (singleLineX - 10), bandEdges[i + 1] - bandEdges[i]);
+                x + w - (singleLineX - 10), bh);
         } else {
-            ctx.fillRect(x, bandEdges[i], w, bandEdges[i + 1] - bandEdges[i]);
+            ctx.fillRect(x, bandEdges[i], leftLineX - x, bh);
+            ctx.fillRect(rightLineX, bandEdges[i], x + w - rightLineX, bh);
         }
     }
     ctx.strokeStyle = "#222";
@@ -451,21 +454,22 @@ function drawRightHeader(ctx, project, x, y, w) {
     setFont(ctx, 15);
     ctx.fillText("Welcome aboard", x + 10, y + 41);
     if (logoImage && logoImage.complete && logoImage.naturalWidth) {
-        const boxW = 182, boxH = 48;
-        const srcH = logoImage.naturalHeight * 0.78;
-        const scale = Math.min(boxW / logoImage.naturalWidth, boxH / srcH);
+        /* 整個 SVG 連原裝口號（特殊字體），唔再另外畫口號 */
+        const boxW = 184, boxH = 66;
+        const scale = Math.min(boxW / logoImage.naturalWidth,
+            boxH / logoImage.naturalHeight);
         const dw = logoImage.naturalWidth * scale;
-        const dh = srcH * scale;
-        ctx.drawImage(logoImage, 0, 0, logoImage.naturalWidth, srcH,
-            x + (boxW - dw) / 2, y + 60 + (boxH - dh) / 2, dw, dh);
+        const dh = logoImage.naturalHeight * scale;
+        ctx.drawImage(logoImage, x + (boxW - dw) / 2,
+            y + 59 + (boxH - dh) / 2, dw, dh);
     } else {
         ctx.fillStyle = COL.signRed;
         setFont(ctx, 42, "bold italic");
         ctx.fillText("九巴KMB", x + 2, y + 88);
+        ctx.fillStyle = "#000";
+        setFont(ctx, 16, "bold");
+        ctx.fillText("九巴服務  日日進步", x + 4, y + 116);
     }
-    ctx.fillStyle = "#000";
-    setFont(ctx, 16, "bold");
-    ctx.fillText("九巴服務  日日進步", x + 4, y + 116);
     const signX = x + 190, signW = w - 190;
     const colorName = resolveSignColor(project);
     ctx.fillStyle = colorName === "red" ? COL.signRed
@@ -699,7 +703,7 @@ function drawFareTable(ctx, project, x, y, w, h) {
         ctx.fillText(fare.tc, x + 12, cy + rowH * 0.34);
         if (fare.en) {
             setFont(ctx, 11.5);
-            const enLines = wrapLines(ctx, fare.en, descW).slice(0, 2);
+            const enLines = wrapLines(ctx, titleCaseEn(fare.en), descW).slice(0, 2);
             enLines.forEach((line, li) => {
                 ctx.fillText(line, x + 12, cy + rowH * 0.34 + 16 + li * 13.5);
             });
