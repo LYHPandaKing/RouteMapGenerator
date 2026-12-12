@@ -167,36 +167,66 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel) {
     }
 }
 
-function drawEntryColumn(ctx, entries, opts) {
+/* 條目排版計劃：官方做法係密集時縮小行距、盡量保持文字大小。
+   每項按一行／兩行佔不同高度權重，總高度平均分配。 */
+function planColumn(ctx, entries, maxW, height, isRight, forcedFont) {
     const drawable = entries.filter(e => e.type !== "section");
-    const n = drawable.length;
-    if (!n) return;
-    const slot = opts.height / n;
-    const tcSize = opts.fontSize || Math.max(9, Math.min(19, slot * 0.42));
-    const enSize = Math.max(8, tcSize * 0.84);
+    if (!drawable.length) return { items: [], font: 16, unit: height };
+    const decide = font => drawable.map(entry => {
+        const tc = entry.tc || "", en = entry.en || "";
+        const oneLine = isRight
+            ? [tc, en].filter(Boolean).join(" ")
+            : [en, tc].filter(Boolean).join(" ");
+        setFont(ctx, font);
+        const fits = !en || !tc || ctx.measureText(oneLine).width <= maxW;
+        return { entry, oneLine, twoLines: !fits, weight: fits ? 1 : 1.55 };
+    });
+    let items = decide(15);
+    let unit = height / items.reduce((s, i) => s + i.weight, 0);
+    const font = forcedFont || (unit >= 30 ? 17.5
+        : unit >= 24 ? 16.5
+        : unit >= 20 ? 15.5
+        : unit >= 17 ? 14.5
+        : unit >= 14.5 ? 13.5
+        : unit >= 12 ? 12.5 : 11.5);
+    items = decide(font);
+    unit = height / items.reduce((s, i) => s + i.weight, 0);
+    let y = 0;
+    items.forEach(item => {
+        item.top = y;
+        item.cy = y + unit * item.weight / 2;
+        y += unit * item.weight;
+    });
+    return { items, font, unit };
+}
+
+function drawEntryColumn(ctx, entries, opts) {
     const isRight = opts.side === "right";
     const labelX = isRight ? opts.lineX + 17 : opts.lineX - 17;
     const maxW = isRight
         ? (opts.mapX + opts.mapW - 6) - labelX
         : labelX - (opts.mapX + 6);
+    const plan = opts.plan || planColumn(ctx, entries, maxW, opts.height, isRight);
+    const tcSize = plan.font;
+    const enSize = Math.max(9.5, tcSize * 0.86);
 
-    drawable.forEach((entry, i) => {
-        /* 首尾留邊，避免標籤壓住總站橫額 */
-        const inset = Math.min(26, slot * 0.9);
-        const cy = n === 1
-            ? opts.top + opts.height / 2
-            : opts.top + inset + i * (opts.height - inset * 2) / (n - 1);
+    plan.items.forEach(item => {
+        const entry = item.entry;
+        const cy = opts.top + item.cy;
         const isRoadLike = ["road", "tunnel", "highway"].includes(entry.type);
         const color = isRoadLike ? COL.roadRed : "#000000";
 
+        /* 黃點中心固定喺箭頭線外側邊（線闊 13，邊位 ±6.5） */
         if (["stop", "hospital", "mtr", "bbi"].includes(entry.type)) {
             ctx.fillStyle = "#ffe600";
             ctx.beginPath();
-            ctx.arc(opts.lineX + (isRight ? 8 : -8), cy, Math.min(7.5, slot * 0.32), 0, Math.PI * 2);
+            ctx.arc(opts.lineX + (isRight ? 6.5 : -6.5), cy,
+                plan.unit < 15 ? 6 : 7.2, 0, Math.PI * 2);
             ctx.fill();
         }
         if (["tunnel", "highway", "bbi", "hospital", "mtr"].includes(entry.type)) {
-            drawIcon(ctx, entry.type, opts.lineX, cy, Math.min(24, Math.max(15, slot * 0.8)));
+            drawIcon(ctx, entry.type, opts.lineX, cy,
+                Math.min(24, Math.max(15, plan.unit * item.weight * 0.85)));
         }
 
         ctx.fillStyle = color;
@@ -204,24 +234,21 @@ function drawEntryColumn(ctx, entries, opts) {
         ctx.textAlign = isRight ? "left" : "right";
         const tc = entry.tc || "";
         const en = entry.en || "";
-        const oneLine = isRight
-            ? [tc, en].filter(Boolean).join(" ")
-            : [en, tc].filter(Boolean).join(" ");
-        setFont(ctx, tcSize);
-        if (!en || !tc || ctx.measureText(oneLine).width <= maxW) {
-            const size = fitFontSize(ctx, oneLine, maxW, tcSize, "", 8.5);
+        if (!item.twoLines) {
+            const size = fitFontSize(ctx, item.oneLine, maxW, tcSize, "", 10);
             setFont(ctx, size);
-            ctx.fillText(oneLine, labelX, cy);
+            ctx.fillText(item.oneLine, labelX, cy);
         } else {
-            const lineGap = Math.min(slot * 0.46, tcSize * 1.12);
-            const s1 = fitFontSize(ctx, tc, maxW, tcSize, "", 8.5);
+            const lineGap = Math.min(plan.unit * item.weight * 0.52, tcSize * 1.08);
+            const s1 = fitFontSize(ctx, tc, maxW, tcSize, "", 10);
             setFont(ctx, s1);
             ctx.fillText(tc, labelX, cy - lineGap / 2);
-            const s2 = fitFontSize(ctx, en, maxW, enSize, "", 8);
+            const s2 = fitFontSize(ctx, en, maxW, enSize, "", 9);
             setFont(ctx, s2);
             ctx.fillText(en, labelX, cy + lineGap / 2 + 1);
         }
     });
+    return plan;
 }
 
 function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
@@ -230,16 +257,41 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     const mapTop = y + topBandH;
     const mapBottom = bottomY - bottomBandH;
     const mapH = mapBottom - mapTop;
-
-    /* 分段底色：按去程分段界線位置橫向分段 */
     const outbound = project.outbound || [];
-    const drawableOut = outbound.filter(e => e.type !== "section").length;
+    const inboundRev = (project.inbound || []).slice().reverse();
+
+    const leftLineX = x + w * 0.465;
+    const rightLineX = x + w * 0.535;
+    const singleLineX = x + w * 0.485;
+    const lineW = 13;
+    const rightMaxW = (x + w - 6) - (rightLineX + 17);
+    const leftMaxW = (leftLineX - 17) - (x + 6);
+    const singleMaxW = (x + w - 6) - (singleLineX + 17);
+
+    /* 先排版兩欄（同一字體大小，按較密一欄），分段底色跟排版位置 */
+    let outPlan, inPlan;
+    if (project.layout === "single") {
+        outPlan = planColumn(ctx, outbound, singleMaxW, mapH, true);
+    } else {
+        outPlan = planColumn(ctx, outbound, rightMaxW, mapH, true);
+        inPlan = planColumn(ctx, inboundRev, leftMaxW, mapH, false);
+        const sharedFont = Math.min(outPlan.font, inPlan.font);
+        if (outPlan.font !== sharedFont) {
+            outPlan = planColumn(ctx, outbound, rightMaxW, mapH, true, sharedFont);
+        }
+        if (inPlan.font !== sharedFont) {
+            inPlan = planColumn(ctx, inboundRev, leftMaxW, mapH, false, sharedFont);
+        }
+    }
+
+    /* 分段底色：界線在分段站條目嘅頂邊 */
     const boundaries = [];
-    let count = 0;
+    let drawableIdx = 0;
     outbound.forEach(e => {
         if (e.type === "section") {
-            if (drawableOut > 0) boundaries.push(mapTop + (count / drawableOut) * mapH);
-        } else count++;
+            const item = outPlan.items[drawableIdx];
+            if (item) boundaries.push(mapTop + item.top);
+        } else drawableIdx++;
     });
     const bandEdges = [mapTop, ...boundaries, mapBottom];
     for (let i = 0; i < bandEdges.length - 1; i++) {
@@ -252,14 +304,9 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     ctx.lineWidth = 1.6;
     ctx.strokeRect(x, mapTop, w, mapH);
 
-    const leftLineX = x + w * 0.465;
-    const rightLineX = x + w * 0.535;
-    const singleLineX = x + w * 0.485;
-    const lineW = 13;
-
-    const drawLine = (lx, color) => {
+    const drawLine = (lx, color, toY) => {
         ctx.fillStyle = color;
-        ctx.fillRect(lx - lineW / 2, mapTop, lineW, mapH);
+        ctx.fillRect(lx - lineW / 2, mapTop, lineW, (toY || mapBottom) - mapTop);
     };
     const drawArrow = (lx, color, dir) => {
         ctx.fillStyle = color;
@@ -296,30 +343,51 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
             });
         }
         drawEntryColumn(ctx, outbound, {
-            lineX: singleLineX, side: "right", top: mapTop, height: mapH, mapX: x, mapW: w
+            lineX: singleLineX, side: "right", top: mapTop, height: mapH,
+            mapX: x, mapW: w, plan: outPlan
+        });
+    } else if (project.layout === "circular") {
+        /* 底部 U 形箭頭：右線向下彎入左線向上，冇向下箭頭入底欄 */
+        const bendY = mapBottom - 30;
+        drawLine(leftLineX, COL.lineUp, bendY);
+        drawLine(rightLineX, COL.lineDown, bendY);
+        const cx = (leftLineX + rightLineX) / 2;
+        const radius = (rightLineX - leftLineX) / 2;
+        ctx.lineWidth = lineW;
+        ctx.strokeStyle = COL.lineDown;
+        ctx.beginPath();
+        ctx.arc(cx, bendY, radius, 0, Math.PI / 2);
+        ctx.stroke();
+        ctx.strokeStyle = COL.lineUp;
+        ctx.beginPath();
+        ctx.arc(cx, bendY, radius, Math.PI / 2, Math.PI);
+        ctx.stroke();
+        /* U 彎後向上箭頭（綠，喺左線） */
+        ctx.fillStyle = COL.lineUp;
+        ctx.beginPath();
+        ctx.moveTo(leftLineX - 15, bendY - 18);
+        ctx.lineTo(leftLineX + 15, bendY - 18);
+        ctx.lineTo(leftLineX, bendY - 44);
+        ctx.closePath();
+        ctx.fill();
+        drawEntryColumn(ctx, outbound, {
+            lineX: rightLineX, side: "right", top: mapTop, height: mapH,
+            mapX: x, mapW: w, plan: outPlan
+        });
+        drawEntryColumn(ctx, inboundRev, {
+            lineX: leftLineX, side: "left", top: mapTop, height: mapH,
+            mapX: x, mapW: w, plan: inPlan
         });
     } else {
         drawLine(leftLineX, COL.lineUp);
         drawLine(rightLineX, COL.lineDown);
-        if (project.layout === "circular") {
-            ctx.fillStyle = COL.lineDown;
-            ctx.fillRect(leftLineX, mapBottom - 16, (rightLineX - leftLineX) / 2, 11);
-            ctx.fillStyle = COL.lineUp;
-            ctx.fillRect((leftLineX + rightLineX) / 2, mapBottom - 16, (rightLineX - leftLineX) / 2, 11);
-        }
-        /* 左右欄用同一字體大小（按較密一欄計算），視覺平衡 */
-        const maxCount = Math.max(
-            outbound.filter(e => e.type !== "section").length,
-            (project.inbound || []).filter(e => e.type !== "section").length, 1);
-        const sharedFont = Math.max(9, Math.min(19, (mapH / maxCount) * 0.42));
         drawEntryColumn(ctx, outbound, {
-            lineX: rightLineX, side: "right", top: mapTop, height: mapH, mapX: x, mapW: w,
-            fontSize: sharedFont
+            lineX: rightLineX, side: "right", top: mapTop, height: mapH,
+            mapX: x, mapW: w, plan: outPlan
         });
-        /* 回程按行車次序儲存，顯示時倒序（由底至頂） */
-        drawEntryColumn(ctx, (project.inbound || []).slice().reverse(), {
-            lineX: leftLineX, side: "left", top: mapTop, height: mapH, mapX: x, mapW: w,
-            fontSize: sharedFont
+        drawEntryColumn(ctx, inboundRev, {
+            lineX: leftLineX, side: "left", top: mapTop, height: mapH,
+            mapX: x, mapW: w, plan: inPlan
         });
     }
 
@@ -339,6 +407,8 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
 
     if (project.layout === "single") {
         drawArrow(singleLineX, COL.lineDown, "down");
+    } else if (project.layout === "circular") {
+        drawArrow(leftLineX, COL.lineUp, "up");
     } else {
         drawArrow(rightLineX, COL.lineDown, "down");
         drawArrow(leftLineX, COL.lineUp, "up");
@@ -501,21 +571,21 @@ function drawTimetable(ctx, project, x, y, w, h) {
             if (row.kind === "notice") {
                 ctx.fillStyle = COL.roadRed;
                 ctx.textAlign = "left";
-                const size = fitFontSize(ctx, row.text, w - 24, 20, "bold", 12);
+                const size = fitFontSize(ctx, row.text, w - 24, 20, "bold", 14);
                 setFont(ctx, size, "bold");
                 ctx.fillText(row.text, x + 12, cy + 15 * scale);
                 cy += 34 * scale;
             } else if (row.kind === "remark") {
                 ctx.fillStyle = "#333";
                 ctx.textAlign = "left";
-                setFont(ctx, Math.max(10, 12.5 * scale));
+                setFont(ctx, Math.max(11, 12.5 * scale));
                 ctx.fillText(row.text, x + 12, cy + 10 * scale);
                 cy += 20 * scale;
             } else {
                 ctx.fillStyle = "#000";
                 const drawHalf = (ox, half) => {
                     if (!half) return;
-                    setFont(ctx, Math.max(10.5, 15.5 * scale));
+                    setFont(ctx, Math.max(12.8, 15.5 * scale)); /* 密集時縮行距、保持字體 */
                     ctx.textAlign = "left";
                     ctx.fillText(half.time, ox + 12, cy + rowH / 2);
                     ctx.textAlign = "right";
@@ -574,6 +644,20 @@ function drawFareTable(ctx, project, x, y, w, h) {
 
     const fares = parseFares(project.fareText);
     let cy = y + 54;
+    /* 雙向分段收費提示白框（如 64P） */
+    let noticeH = 0;
+    if (project.fareMode === "dual") {
+        noticeH = 66;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(x + 14, cy + 8, w - 28, noticeH - 14);
+        ctx.fillStyle = "#1a2a6b";
+        ctx.textAlign = "center";
+        setFont(ctx, 21, "bold");
+        ctx.fillText("本線設有雙向分段收費", x + w / 2, cy + 26);
+        setFont(ctx, 19, "bold");
+        ctx.fillText("祇適用於現金繳付車資", x + w / 2, cy + 50);
+        cy += noticeH;
+    }
     if (!fares.length) {
         ctx.fillStyle = "rgba(0,0,0,.4)";
         ctx.textAlign = "center";
@@ -584,7 +668,7 @@ function drawFareTable(ctx, project, x, y, w, h) {
     const interchangeReserve = project.interchangeText &&
         project.interchangeText.trim() ? 90 : 8;
     const rowH = fares.length
-        ? Math.max(36, Math.min(52, (h - 54 - interchangeReserve) / fares.length))
+        ? Math.max(36, Math.min(52, (h - 54 - noticeH - interchangeReserve) / fares.length))
         : 52;
     fares.forEach((fare, i) => {
         if (cy + rowH > y + h - 4) return;
@@ -638,7 +722,7 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
     const bottomFixed = (hasDate ? 62 + 6 : 0) + 34 + 6 + 36;
     const avail = bottomY - cy - bottomFixed;
     const fareRows = parseFares(project.fareText).length;
-    const fareNeeded = 54 + fareRows * 44 +
+    const fareNeeded = 54 + (project.fareMode === "dual" ? 66 : 0) + fareRows * 44 +
         (project.interchangeText && project.interchangeText.trim() ? 90 : 8);
     const timetableH = Math.min(measureTimetable(project),
         Math.max(240, avail - Math.max(220, fareNeeded)));

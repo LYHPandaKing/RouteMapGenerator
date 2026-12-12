@@ -211,12 +211,21 @@ const GovData = (() => {
                     }
                 } else if (price < prevPrice) {
                     const stop = entries[seq - 1];
-                    rows.push({
-                        tc: `由${stop ? stop.tc : ""}往${destTerminus.tc}`,
-                        en: `From ${stop ? stop.en : ""} to ${destTerminus.en}`,
-                        amount: `$${price}`,
-                        sort: direction * 100 + seq
-                    });
+                    if (project.fareMode === "dual") {
+                        rows.push({
+                            tc: `${stop ? stop.tc : ""} <-> ${destTerminus.tc}`,
+                            en: `${stop ? stop.en : ""} <-> ${destTerminus.en}`,
+                            amount: `$${price}`,
+                            sort: direction * 100 + seq
+                        });
+                    } else {
+                        rows.push({
+                            tc: `由${stop ? stop.tc : ""}往${destTerminus.tc}`,
+                            en: `From ${stop ? stop.en : ""} to ${destTerminus.en}`,
+                            amount: `$${price}`,
+                            sort: direction * 100 + seq
+                        });
+                    }
                     if (direction === 1) sectionSeqs.push(seq);
                 }
                 prevPrice = price;
@@ -224,6 +233,15 @@ const GovData = (() => {
         });
 
         rows.sort((a, b) => a.sort - b.sort);
+        const seen = new Set();
+        const deduped = rows.filter(r => {
+            const key = `${r.tc}|${r.amount}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
+        rows.length = 0;
+        rows.push(...deduped);
         return {
             fareText: rows.map(r => `${r.tc} | ${r.en} | ${r.amount}`).join("\n"),
             sectionSeqs

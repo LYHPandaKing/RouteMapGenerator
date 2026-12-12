@@ -9,7 +9,7 @@
     <meta name="description" content="融合九巴開放數據，復刻舊款車廂路線圖（954×1320）：自動載入站點、編輯街道／分段／時間表／收費表，下載同尺寸 PNG 及 A4 PDF，支援多路線資料庫 export／import。非官方工具。">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚌</text></svg>">
 
-    <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="style.css?v=6">
 </head>
 
 <body>
@@ -115,7 +115,12 @@
 
             <section class="card">
                 <h2>5. 收費表</h2>
-                <p class="hint">每行一項：<code>說明中文 | English | $金額</code>，行底色會跟分段色序自動配色。</p>
+                <label class="field-label" for="fareMode">分段收費模式</label>
+                <select id="fareMode">
+                    <option value="single">單向分段（由 X 往 Y）</option>
+                    <option value="dual">雙向分段（X &lt;-&gt; Y，如 64P）</option>
+                </select>
+                <p class="hint">每行一項：<code>說明中文 | English | $金額</code>，行底色會跟分段色序自動配色。雙向模式會在收費表頂部加「本線設有雙向分段收費」白框，自動載入車費時亦會生成 &lt;-&gt; 格式。</p>
                 <textarea id="fareText" rows="5" placeholder="全程 | Full Fare | $11.7"></textarea>
 
                 <label class="field-label" for="interchangeText">轉乘優惠／備註（白框文字，可留空）</label>
@@ -172,14 +177,14 @@
 
 </div>
 
-<script src="js/api.js?v=5"></script>
-<script src="js/model.js?v=5"></script>
-<script src="js/draw.js?v=5"></script>
-<script src="js/osm.js?v=5"></script>
-<script src="js/govdata.js?v=5"></script>
-<script src="js/database.js?v=5"></script>
-<script src="js/download.js?v=5"></script>
-<script src="js/app.js?v=5"></script>
+<script src="js/api.js?v=6"></script>
+<script src="js/model.js?v=6"></script>
+<script src="js/draw.js?v=6"></script>
+<script src="js/osm.js?v=6"></script>
+<script src="js/govdata.js?v=6"></script>
+<script src="js/database.js?v=6"></script>
+<script src="js/download.js?v=6"></script>
+<script src="js/app.js?v=6"></script>
 
 </body>
 

@@ -47,6 +47,7 @@ function uiToProject() {
     p.leftSign = $("leftSign").value;
     p[APP.editTarget] = parseEntries($("entryList").value, p[APP.editTarget]);
     p.timetableText = $("timetableText").value;
+    p.fareMode = $("fareMode").value;
     p.fareText = $("fareText").value;
     p.interchangeText = $("interchangeText").value;
     p.effectiveDate = $("effectiveDate").value;
@@ -64,6 +65,7 @@ function projectToUI() {
     $("leftSign").value = p.leftSign || "";
     $("entryList").value = serializeEntries(p[APP.editTarget]);
     $("timetableText").value = p.timetableText || "";
+    $("fareMode").value = p.fareMode || "single";
     $("fareText").value = p.fareText || "";
     $("interchangeText").value = p.interchangeText || "";
     $("effectiveDate").value = p.effectiveDate || "";
@@ -110,7 +112,7 @@ function bindEvents() {
     });
     ["signColor", "terminusTopTC", "terminusTopEN", "terminusBottomTC",
      "terminusBottomEN", "leftSign", "entryList", "timetableText",
-     "fareText", "interchangeText", "effectiveDate"]
+     "fareMode", "fareText", "interchangeText", "effectiveDate"]
         .forEach(id => $(id).addEventListener("input", schedulePreview));
 
     $("editTarget").addEventListener("change", e => {
