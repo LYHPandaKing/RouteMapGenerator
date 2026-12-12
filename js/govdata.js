@@ -155,8 +155,9 @@ const GovData = (() => {
                 const group = classifyService(calendar[t.service_id]);
                 const f = freq[t.trip_id];
                 if (!group || !f) return;
-                const direction = dirByRoute[t.route_id] ||
-                    (t.trip_id.split("-")[1] === "2" ? 2 : 1);
+                const seg = t.trip_id.split("-")[1] === "2" ? 2 : 1;
+                const base = dirByRoute[t.route_id];
+                const direction = base ? (seg === 1 ? base : 3 - base) : seg;
                 bands[group][direction].push({
                     start: f.start_time, end: f.end_time,
                     headway: Math.round(Number(f.headway_secs) / 60)
@@ -194,7 +195,9 @@ const GovData = (() => {
             const parts = line.split(",");
             const id = parts[0].split("-");
             if (!(id[0] in dirByRoute)) return;
-            const direction = dirByRoute[id[0]] || Number(id[1]);
+            const seg = Number(id[1]);
+            const base = dirByRoute[id[0]];
+            const direction = base ? (seg === 1 ? base : 3 - base) : seg;
             matrix[`${direction}-${id[2]}-${id[3]}`] = parseFloat(parts[1]);
         });
         if (!Object.keys(matrix).length) return null;
