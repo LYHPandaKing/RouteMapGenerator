@@ -356,19 +356,27 @@ function drawEntryColumn(ctx, entries, opts) {
             const buses = etaB.filter(m => m < etaA[0]).length;
             if (!buses) continue;
             const midY = (a.cy + b.cy) / 2;
-            if (buses === 1) {
-                /* 按距離推算位置：越接近 b，etaB 越細 */
+            if (buses === 1 && opts.centerX != null) {
+                /* 巴士位置用箭嘴，善用兩條線中間白色空間，唔放喺線上；
+                   按距離推算：越接近 b，etaB 越細 */
                 const frac = Math.max(0.12, Math.min(0.88,
                     1 - etaB[0] / Math.max(etaA[0], 1)));
                 const busY = a.cy + (b.cy - a.cy) * frac;
+                const dir = opts.travelUp ? -1 : 1; /* 左欄向上、右欄向下 */
                 ctx.fillStyle = "#e60012";
+                ctx.strokeStyle = "#ffe600";
+                ctx.lineWidth = 1.6;
                 ctx.beginPath();
-                ctx.arc(opts.lineX, busY, 7, 0, Math.PI * 2);
+                ctx.moveTo(opts.centerX, busY + dir * 11);
+                ctx.lineTo(opts.centerX - 8, busY - dir * 7);
+                ctx.lineTo(opts.centerX - 3, busY - dir * 7);
+                ctx.lineTo(opts.centerX - 3, busY - dir * 12);
+                ctx.lineTo(opts.centerX + 3, busY - dir * 12);
+                ctx.lineTo(opts.centerX + 3, busY - dir * 7);
+                ctx.lineTo(opts.centerX + 8, busY - dir * 7);
+                ctx.closePath();
                 ctx.fill();
-                ctx.fillStyle = "#ffe600";
-                ctx.beginPath();
-                ctx.arc(opts.lineX, busY, 3.4, 0, Math.PI * 2);
-                ctx.fill();
+                ctx.stroke();
             } else if (opts.centerX != null) {
                 /* 多架巴士：白色中間空間顯示 Nx點 */
                 ctx.fillStyle = "#ffffff";
@@ -378,13 +386,14 @@ function drawEntryColumn(ctx, entries, opts) {
                 ctx.textBaseline = "middle";
                 setFont(ctx, 12, "bold");
                 ctx.fillText(`${buses}x`, opts.centerX - 5, midY);
-                ctx.fillStyle = "#ffe600";
+                const dir2 = opts.travelUp ? -1 : 1;
+                ctx.fillStyle = "#e60012";
                 ctx.beginPath();
-                ctx.arc(opts.centerX + 9, midY, 5, 0, Math.PI * 2);
+                ctx.moveTo(opts.centerX + 10, midY + dir2 * 7);
+                ctx.lineTo(opts.centerX + 4, midY - dir2 * 5);
+                ctx.lineTo(opts.centerX + 16, midY - dir2 * 5);
+                ctx.closePath();
                 ctx.fill();
-                ctx.strokeStyle = "#e60012";
-                ctx.lineWidth = 1.4;
-                ctx.stroke();
             }
         }
     }
