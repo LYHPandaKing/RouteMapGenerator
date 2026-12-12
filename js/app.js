@@ -635,6 +635,9 @@ async function loadOutbound() {
         APP.project.inbound = split.inbound;
         populateLoopPoints(split.loopIndex);
     } else {
+        /* 非循環線：清除之前循環點選項 */
+        APP.circularStops = null;
+        $("loopPoint").innerHTML = "<option>自動選擇</option>";
         APP.project.terminusBottom = { tc: variant.dest_tc, en: variant.dest_en };
         APP.project.outbound = stops.map(stopToEntry);
     }
