@@ -9,7 +9,7 @@
     <meta name="description" content="融合九巴開放數據，復刻舊款車廂路線圖（954×1320）：自動載入站點、編輯街道／分段／時間表／收費表，下載同尺寸 PNG 及 A4 PDF，支援多路線資料庫 export／import。非官方工具。">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚌</text></svg>">
 
-    <link rel="stylesheet" href="style.css?v=16">
+    <link rel="stylesheet" href="style.css?v=17">
 </head>
 
 <body>
@@ -80,6 +80,14 @@
                     <p class="hint">預設色由官方舊圖提取常用收費區段色。可揀色或輸入 CMYK（0–100%）自訂；一改全部同步（左圖左右底色＋右方收費表），即時預覽，並會隨 JSON 資料庫保存。</p>
                     <div id="sectionColors"></div>
                     <button id="resetSectionColors" type="button">還原官方常用色</button>
+                    <div class="color-row">
+                        <span class="color-name">特殊站框底色</span>
+                        <input type="color" id="specialColor" value="#d9d9d9">
+                        <span class="cmyk-label">C</span><input class="cmyk" type="number" min="0" max="100" id="specialC">
+                        <span class="cmyk-label">M</span><input class="cmyk" type="number" min="0" max="100" id="specialM">
+                        <span class="cmyk-label">Y</span><input class="cmyk" type="number" min="0" max="100" id="specialY">
+                        <span class="cmyk-label">K</span><input class="cmyk" type="number" min="0" max="100" id="specialK">
+                    </div>
                 </details>
 
                 <label class="field-label" for="logoUpload">右上角九巴 Logo</label>
@@ -96,7 +104,7 @@
                 </select>
                 <p class="hint">
                     每行一項，格式：<code>中文 | English</code><br>
-                    無前綴＝車站（黑字黃點）；<code>@</code>街道（紅字）；<code>^</code>隧道；<code>#</code>高速公路；<code>&amp;</code>轉車站；<code>+</code>醫院；<code>%</code>酒店；<code>=</code>港鐵站；<code>---</code>收費分段界線（去程右邊、回程左邊各自生效）。
+                    無前綴＝車站（黑字黃點）；<code>@</code>街道（紅字）；<code>^</code>隧道；<code>#</code>高速公路；<code>&amp;</code>轉車站；<code>+</code>醫院；<code>%</code>酒店；<code>=</code>港鐵站；<code>---</code>收費分段界線（去程右邊、回程左邊各自生效）；<code>[[說明</code>至<code>]]</code>之間條目會框起做特殊站（如 28A 特別時間停站），說明直書框邊。
                 </p>
                 <div class="row wrap">
                     <button class="insert-btn" data-prefix="@">＋街道</button>
@@ -107,6 +115,8 @@
                     <button class="insert-btn" data-prefix="%">＋酒店</button>
                     <button class="insert-btn" data-prefix="=">＋港鐵</button>
                     <button class="insert-btn" data-prefix="---">＋分段界線</button>
+                    <button class="insert-btn" data-prefix="[[">＋特殊框開始</button>
+                    <button class="insert-btn" data-prefix="]]">＋特殊框結束</button>
                 </div>
                 <textarea id="entryList" rows="20" placeholder="搜尋路線後站點會自動載入到這裡，可自由增刪街道、隧道、分段界線"></textarea>
 
@@ -190,14 +200,14 @@
 
 </div>
 
-<script src="js/api.js?v=16"></script>
-<script src="js/model.js?v=16"></script>
-<script src="js/draw.js?v=16"></script>
-<script src="js/osm.js?v=16"></script>
-<script src="js/govdata.js?v=16"></script>
-<script src="js/database.js?v=16"></script>
-<script src="js/download.js?v=16"></script>
-<script src="js/app.js?v=16"></script>
+<script src="js/api.js?v=17"></script>
+<script src="js/model.js?v=17"></script>
+<script src="js/draw.js?v=17"></script>
+<script src="js/osm.js?v=17"></script>
+<script src="js/govdata.js?v=17"></script>
+<script src="js/database.js?v=17"></script>
+<script src="js/download.js?v=17"></script>
+<script src="js/app.js?v=17"></script>
 
 </body>
 

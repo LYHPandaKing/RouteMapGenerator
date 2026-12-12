@@ -60,7 +60,8 @@ function defaultProject() {
         routeNo: "",
         layout: "dual",          /* dual | single | circular */
         signColor: "auto",
-        sectionColors: SECTION_COLORS.slice(),       /* auto | black | red | green */
+        sectionColors: SECTION_COLORS.slice(),
+        specialColor: "#d9d9d9",       /* auto | black | red | green */
         terminusTop: { tc: "", en: "" },
         terminusBottom: { tc: "", en: "" },
         leftSign: "",
@@ -81,20 +82,40 @@ function cloneProject(p) {
 /* ---------- 條目 <-> 文字 ---------- */
 
 function serializeEntries(entries) {
-    return (entries || []).map(e => {
-        if (e.type === "section") return "---";
+    const lines = [];
+    let inSpecial = false;
+    (entries || []).forEach(e => {
+        if (e.special && !inSpecial) {
+            lines.push("[[" + (e.specialNote || ""));
+            inSpecial = true;
+        } else if (!e.special && inSpecial) {
+            lines.push("]]");
+            inSpecial = false;
+        }
+        if (e.type === "section") { lines.push("---"); return; }
         const prefix = ENTRY_PREFIX[e.type] || "";
-        return prefix + (e.tc || "") + (e.en ? " | " + e.en : "");
-    }).join("\n");
+        lines.push(prefix + (e.tc || "") + (e.en ? " | " + e.en : ""));
+    });
+    if (inSpecial) lines.push("]]");
+    return lines.join("\n");
 }
 
 /* 解析文字；existing 用來保留座標／站 ID（按中文名配對） */
 function parseEntries(text, existing) {
     const pool = (existing || []).slice();
     const result = [];
+    let specialNote = null;
     String(text || "").split("\n").forEach(raw => {
         const line = raw.trim();
         if (!line) return;
+        if (line.startsWith("[[")) {
+            specialNote = line.slice(2).trim();
+            return;
+        }
+        if (line.startsWith("]]")) {
+            specialNote = null;
+            return;
+        }
         if (/^-{3,}$/.test(line)) {
             result.push({ type: "section", tc: "", en: "" });
             return;
@@ -107,6 +128,13 @@ function parseEntries(text, existing) {
         }
         const parts = body.split("|").map(s => s.trim());
         const entry = { type, tc: parts[0] || "", en: parts[1] || "" };
+        if (specialNote !== null) {
+            entry.special = true;
+            if (!result.some(e => e.special && e.specialNote !== undefined &&
+                result[result.length - 1] && result[result.length - 1].special)) {
+                entry.specialNote = specialNote;
+            }
+        }
         const idx = pool.findIndex(e => e.tc === entry.tc && e.lat != null);
         if (idx >= 0) {
             const old = pool.splice(idx, 1)[0];

@@ -234,8 +234,11 @@ function planColumn(ctx, entries, maxW, height, isRight, forcedFont) {
         : unit >= 14.5 ? 13.5
         : unit >= 12 ? 12.5 : 11.5);
     items = decide(font);
-    unit = height / items.reduce((s, i) => s + i.weight, 0);
-    let y = 0;
+    const totalWeight = items.reduce((s, i) => s + i.weight, 0);
+    /* 首尾條目近乎貼住總站白格，中間平均分配 */
+    const pad = Math.min(14, height * 0.02);
+    unit = (height - pad * 2) / totalWeight;
+    let y = pad;
     items.forEach(item => {
         item.top = y;
         item.cy = y + unit * item.weight / 2;
@@ -260,12 +263,11 @@ function drawEntryColumn(ctx, entries, opts) {
         const isRoadLike = ["road", "tunnel", "highway"].includes(entry.type);
         const color = isRoadLike ? COL.roadRed : "#000000";
 
-        /* 黃點中心固定喺箭頭線外側邊（線闊 13，邊位 ±6.5） */
+        /* 黃點完整喺箭頭線上（中心同線重合） */
         if (["stop", "hospital", "hotel", "mtr", "bbi"].includes(entry.type)) {
             ctx.fillStyle = "#ffe600";
             ctx.beginPath();
-            ctx.arc(opts.lineX + (isRight ? 6.5 : -6.5), cy,
-                plan.unit < 15 ? 6 : 7.2, 0, Math.PI * 2);
+            ctx.arc(opts.lineX, cy, 6.2, 0, Math.PI * 2);
             ctx.fill();
         }
         const sideIcon = ["hospital", "hotel"].includes(entry.type);
@@ -401,6 +403,50 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     ctx.strokeStyle = "#222";
     ctx.lineWidth = 1.6;
     ctx.strokeRect(x, mapTop, w, mapH);
+
+    /* 特殊站框（28A 式）：框住連續特殊條目，底色可改，說明直書外側 */
+    const drawSpecialBoxes = (plan, boxX, boxW, noteSide) => {
+        if (!plan) return;
+        let start = null;
+        const flush = endIdx => {
+            if (start === null) return;
+            const first = plan.items[start];
+            const last = plan.items[endIdx];
+            const top = mapTop + first.top - 4;
+            const bottom = mapTop + last.top + last.weight * plan.unit + 4;
+            ctx.fillStyle = project.specialColor || "#d9d9d9";
+            ctx.fillRect(boxX, top, boxW, bottom - top);
+            const note = first.entry.specialNote || "";
+            if (note) {
+                ctx.fillStyle = "#000";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                setFont(ctx, 13.5);
+                const chars = note.split("");
+                const perCol = Math.max(1, Math.floor((bottom - top - 12) / 15));
+                chars.forEach((ch, i) => {
+                    const col = Math.floor(i / perCol);
+                    const row = i % perCol;
+                    const nx = noteSide === "left"
+                        ? boxX + 13 + col * 16
+                        : boxX + boxW - 13 - col * 16;
+                    ctx.fillText(ch, nx, top + 14 + row * 15);
+                });
+            }
+            start = null;
+        };
+        plan.items.forEach((item, i) => {
+            if (item.entry.special && start === null) start = i;
+            if (!item.entry.special && start !== null) flush(i - 1);
+        });
+        flush(plan.items.length - 1);
+    };
+    if (project.layout === "single") {
+        drawSpecialBoxes(outPlan, singleLineX, x + w - singleLineX, "right");
+    } else {
+        drawSpecialBoxes(outPlan, rightLineX, x + w - rightLineX, "right");
+        drawSpecialBoxes(inPlan, x, leftLineX - x, "left");
+    }
 
     const drawLine = (lx, color, toY) => {
         ctx.fillStyle = color;

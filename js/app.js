@@ -74,7 +74,9 @@ function projectToUI() {
     if (!p.sectionColors || !p.sectionColors.length) {
         p.sectionColors = SECTION_COLORS.slice();
     }
+    if (!p.specialColor) p.specialColor = "#d9d9d9";
     buildSectionColorUI();
+    syncSpecialColorUI();
 }
 
 /* ---------- 分段顏色（官方常用色＋自訂 CMYK） ---------- */
@@ -115,6 +117,16 @@ function buildSectionColorUI() {
         });
         box.appendChild(row);
     });
+}
+
+function syncSpecialColorUI() {
+    const hex = APP.project.specialColor || "#d9d9d9";
+    $("specialColor").value = hex;
+    const cmyk = hexToCmyk(hex);
+    $("specialC").value = cmyk.c;
+    $("specialM").value = cmyk.m;
+    $("specialY").value = cmyk.y;
+    $("specialK").value = cmyk.k;
 }
 
 /* ---------- Logo（預設 repo 內 KMB.svg；上載只限今次瀏覽） ---------- */
@@ -179,6 +191,20 @@ function bindEvents() {
         btn.addEventListener("click", () => insertMarker(btn.dataset.prefix));
     });
 
+    $("specialColor").addEventListener("input", e => {
+        APP.project.specialColor = e.target.value;
+        syncSpecialColorUI();
+        schedulePreview();
+    });
+    ["specialC", "specialM", "specialY", "specialK"].forEach(id => {
+        $(id).addEventListener("input", () => {
+            APP.project.specialColor = cmykToHex(
+                $("specialC").value, $("specialM").value,
+                $("specialY").value, $("specialK").value);
+            $("specialColor").value = APP.project.specialColor;
+            schedulePreview();
+        });
+    });
     $("resetSectionColors").addEventListener("click", () => {
         APP.project.sectionColors = SECTION_COLORS.slice();
         buildSectionColorUI();
