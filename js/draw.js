@@ -769,7 +769,7 @@ function packedTimes(sec) {
     const left = rows.map(r => r.left && r.left.time).filter(Boolean);
     const right = rows.map(r => r.right && r.right.time).filter(Boolean);
     const maxN = Math.max(left.length, right.length);
-    const cols = maxN > 80 ? 6 : maxN > 40 ? 5 : 4;
+    const cols = maxN > 40 ? 5 : 4;
     return { left, right, cols };
 }
 
@@ -902,7 +902,7 @@ function drawTimetable(ctx, project, x, y, w, h) {
             ctx.fillRect(x + 4, cy, w - 8, 23 * scale + 2);
             ctx.fillStyle = "#ffffff";
             ctx.textAlign = "center";
-            const size = Math.min(fitFontSize(ctx, sec.title, w - 30, 16, "bold", 11), Math.max(10, 16 * scale));
+            const size = Math.min(fitFontSize(ctx, sec.title, w - 30, 16, "bold", 11), Math.max(8, 16 * scale));
             setFont(ctx, size, "bold");
             ctx.fillText(sec.title, x + w / 2, cy + (23 * scale + 2) / 2 + 1);
             cy += 25 * scale + 2;
@@ -1070,9 +1070,14 @@ function drawFareTable(ctx, project, x, y, w, h) {
         const descW = w - 130;
         /* 說明文字明體、跟底色置頂（唔置中）；金額數字維持黑體 */
         /* 太密時縮行距同字體，確保說明大部份可見唔食字 */
-        const enProbe = fare.en ? wrapLines(ctx, titleCaseEn(fare.en), descW) : [];
-        const lineCount = 1 + Math.min(2, enProbe.length);
-        const fit = Math.min(1, (rowH - 4) / (lineCount * 15 + 6));
+        setFont(ctx, 11.5, "", true);
+        let enProbe = fare.en ? wrapLines(ctx, titleCaseEn(fare.en), descW) : [];
+        let lineCount = 1 + Math.min(2, enProbe.length);
+        let fit = Math.min(1, (rowH - 4) / (lineCount * 15 + 6));
+        setFont(ctx, 11.5 * fit, "", true);
+        enProbe = fare.en ? wrapLines(ctx, titleCaseEn(fare.en), descW) : [];
+        lineCount = 1 + Math.min(2, enProbe.length);
+        fit = Math.min(1, (rowH - 4) / (lineCount * 15 + 6));
         const tcSize = fitFontSize(ctx, fare.tc, descW, 16.5 * fit,
             i === 0 ? "bold" : "", 10.5, true);
         setFont(ctx, tcSize, i === 0 ? "bold" : "", true);
