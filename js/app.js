@@ -261,7 +261,7 @@ function bindEvents() {
                      segment: S - stopsAway, stopsAway };
         });
         setEtaOverlay({ dir, stationIdx: S, buses });
-        const fmt = m => m < 1 ? "即將到站" : `約 ${Math.round(m)} 分鐘`;
+        const fmt = m => m < 0.5 ? "即將到站" : `約 ${Math.round(m)} 分鐘`;
         $("etaInfo").hidden = false;
         $("etaInfo").textContent = buses.length
             ? buses.map(b =>
