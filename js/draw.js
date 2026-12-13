@@ -562,15 +562,16 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     const drawArrow = (lx, color, dir) => {
         ctx.fillStyle = color;
         ctx.beginPath();
-        /* 官方：整個三角喺白色總站框內，底邊貼住框邊，唔突入彩色區 */
+        /* 箭頭三角喺彩色路線區內，尖端貼住總站白框黑邊，
+           線身同箭頭都唔入白色總站 */
         if (dir === "down") {
-            ctx.moveTo(lx - 16, mapBottom);
-            ctx.lineTo(lx + 16, mapBottom);
-            ctx.lineTo(lx, mapBottom + 21);
+            ctx.moveTo(lx - 16, mapBottom - 21);
+            ctx.lineTo(lx + 16, mapBottom - 21);
+            ctx.lineTo(lx, mapBottom);
         } else {
-            ctx.moveTo(lx - 16, mapTop);
-            ctx.lineTo(lx + 16, mapTop);
-            ctx.lineTo(lx, mapTop - 21);
+            ctx.moveTo(lx - 16, mapTop + 21);
+            ctx.lineTo(lx + 16, mapTop + 21);
+            ctx.lineTo(lx, mapTop);
         }
         ctx.closePath();
         ctx.fill();
