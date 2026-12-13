@@ -760,7 +760,7 @@ function measureTimetable(project) {
         const packed = packedTimes(sec);
         if (packed) {
             h += Math.ceil(Math.max(packed.left.length,
-                packed.right.length) / 3) * 21;
+                packed.right.length) / 4) * 21;
             sec.rows.filter(r => r.kind !== "row").forEach(r => {
                 h += r.kind === "notice" ? 34 : 20;
             });
@@ -862,7 +862,7 @@ function drawTimetable(ctx, project, x, y, w, h) {
         const packed = packedTimes(sec);
         if (packed) {
             needed += Math.ceil(Math.max(packed.left.length,
-                packed.right.length) / 3) * 21;
+                packed.right.length) / 4) * 21;
             sec.rows.filter(r => r.kind !== "row").forEach(r => {
                 needed += r.kind === "notice" ? 34 : 20;
             });
@@ -889,19 +889,19 @@ function drawTimetable(ctx, project, x, y, w, h) {
         const packed = packedTimes(sec);
         if (packed) {
             ctx.fillStyle = "#000";
-            setFont(ctx, Math.max(12.8, 15.5 * scale));
+            setFont(ctx, Math.min(14.5, Math.max(9, rowH * 0.72)));
             ctx.textAlign = "left";
             const drawPacked = (ox, times) => {
                 times.forEach((time, i) => {
-                    const col = i % 3, rowIdx = Math.floor(i / 3);
-                    ctx.fillText(time, ox + 12 + col * ((colW - 20) / 3),
+                    const col = i % 4, rowIdx = Math.floor(i / 4);
+                    ctx.fillText(time, ox + 8 + col * ((colW - 14) / 4),
                         cy + rowIdx * rowH + rowH / 2);
                 });
             };
             drawPacked(x, packed.left);
             if (dual) {
                 const rowsN = Math.ceil(Math.max(packed.left.length,
-                    packed.right.length) / 3);
+                    packed.right.length) / 4);
                 ctx.strokeStyle = "#bbb";
                 ctx.lineWidth = 1;
                 ctx.beginPath();
@@ -911,7 +911,7 @@ function drawTimetable(ctx, project, x, y, w, h) {
                 drawPacked(x + colW, packed.right);
             }
             cy += Math.ceil(Math.max(packed.left.length,
-                packed.right.length) / 3) * rowH;
+                packed.right.length) / 4) * rowH;
         }
         sec.rows.forEach(row => {
             if (packed && row.kind === "row") return;
