@@ -49,6 +49,7 @@ const HkbusImport = (() => {
             .replace(/\{\{bsr\|([^}|]+)[^}]*\}\}/g, "$1")
             .replace(/\{\{btr\|([^}|]+)[^}]*\}\}/g, "$1鐵路站")
             .replace(/\{\{Af\|([^}|]+)\|([^}|]+)[^}]*\}\}/g, "$1（$2）")
+            .replace(/\{\{ptie\|([^}|]+)[^}]*\}\}/g, "$1總站")
             .replace(/\{\{pti\|([^}|]+)(?:\|([^}|]+))?[^}]*\}\}/g, (m, a, b) => b || a)
             .replace(/\{\{ptir\|([^}|]+)[^}]*\}\}/g, "$1鐵路站")
             .replace(/\{\{h\|([^}|]+)[^}]*\}\}/g, "$1")
@@ -73,6 +74,8 @@ const HkbusImport = (() => {
         if (link) return link[1];
         const ptir = cell.match(/\{\{ptir\|([^}|]+)/);
         if (ptir) return ptir[1] + "站";
+        const ptie = cell.match(/\{\{ptie\|([^}|]+)/);
+        if (ptie) return ptie[1] + "總站";
         const pti = cell.match(/\{\{pti\|([^}|]+)(?:\|([^}|]+))?/);
         if (pti) return pti[2] ? pti[2] : pti[1];
         const bs = cell.match(/\{\{bsr?\|([^}|]+)(?:\|([^}|]+))?/);
