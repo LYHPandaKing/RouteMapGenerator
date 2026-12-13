@@ -739,12 +739,32 @@ function drawRightHeader(ctx, project, x, y, w) {
     return h;
 }
 
+
+/* 逐班時間：左至右、上至下排滿欄位，善用空間 */
+function packedTimes(sec) {
+    const rows = sec.rows.filter(r => r.kind === "row");
+    if (rows.length < 7) return null;
+    const ok = half => !half || (/^\d{2}:\d{2}$/.test(half.time) && !half.freq);
+    if (!rows.every(r => ok(r.left) && ok(r.right))) return null;
+    return {
+        left: rows.map(r => r.left && r.left.time).filter(Boolean),
+        right: rows.map(r => r.right && r.right.time).filter(Boolean)
+    };
+}
+
 function measureTimetable(project) {
     const sections = parseTimetable(project.timetableText);
     let h = 46 + 42;
     sections.forEach(sec => {
         if (sec.title) h += 25;
-        sec.rows.forEach(r => {
+        const packed = packedTimes(sec);
+        if (packed) {
+            h += Math.ceil(Math.max(packed.left.length,
+                packed.right.length) / 3) * 21;
+            sec.rows.filter(r => r.kind !== "row").forEach(r => {
+                h += r.kind === "notice" ? 34 : 20;
+            });
+        } else sec.rows.forEach(r => {
             h += r.kind === "notice" ? 34 : r.kind === "remark" ? 20 : 21;
         });
         h += 6;
@@ -839,7 +859,14 @@ function drawTimetable(ctx, project, x, y, w, h) {
     let needed = 0;
     sections.forEach(sec => {
         if (sec.title) needed += 25;
-        sec.rows.forEach(r => {
+        const packed = packedTimes(sec);
+        if (packed) {
+            needed += Math.ceil(Math.max(packed.left.length,
+                packed.right.length) / 3) * 21;
+            sec.rows.filter(r => r.kind !== "row").forEach(r => {
+                needed += r.kind === "notice" ? 34 : 20;
+            });
+        } else sec.rows.forEach(r => {
             needed += r.kind === "notice" ? 34 : r.kind === "remark" ? 20 : 21;
         });
         needed += 6;
@@ -859,7 +886,35 @@ function drawTimetable(ctx, project, x, y, w, h) {
             ctx.fillText(sec.title, x + w / 2, cy + (23 * scale + 2) / 2 + 1);
             cy += 25 * scale + 2;
         }
+        const packed = packedTimes(sec);
+        if (packed) {
+            ctx.fillStyle = "#000";
+            setFont(ctx, Math.max(12.8, 15.5 * scale));
+            ctx.textAlign = "left";
+            const drawPacked = (ox, times) => {
+                times.forEach((time, i) => {
+                    const col = i % 3, rowIdx = Math.floor(i / 3);
+                    ctx.fillText(time, ox + 12 + col * ((colW - 20) / 3),
+                        cy + rowIdx * rowH + rowH / 2);
+                });
+            };
+            drawPacked(x, packed.left);
+            if (dual) {
+                const rowsN = Math.ceil(Math.max(packed.left.length,
+                    packed.right.length) / 3);
+                ctx.strokeStyle = "#bbb";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(x + colW, cy);
+                ctx.lineTo(x + colW, cy + rowsN * rowH);
+                ctx.stroke();
+                drawPacked(x + colW, packed.right);
+            }
+            cy += Math.ceil(Math.max(packed.left.length,
+                packed.right.length) / 3) * rowH;
+        }
         sec.rows.forEach(row => {
+            if (packed && row.kind === "row") return;
             if (row.kind === "notice") {
                 ctx.fillStyle = COL.roadRed;
                 ctx.textAlign = "center";
