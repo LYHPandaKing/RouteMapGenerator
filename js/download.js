@@ -286,3 +286,62 @@ function downloadPDF1200(project, routeNo) {
     downloadBlob(new Blob(parts, { type: "application/pdf" }),
         `kmb-${routeNo || "route"}-A4-600dpi.pdf`);
 }
+
+/* 批次匯出：資料庫全部路線 PNG 打包 ZIP（store 無壓縮） */
+function crc32(bytes) {
+    let table = crc32.table;
+    if (!table) {
+        table = crc32.table = [];
+        for (let n = 0; n < 256; n++) {
+            let c = n;
+            for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+            table[n] = c >>> 0;
+        }
+    }
+    let crc = 0xffffffff;
+    for (const b of bytes) crc = table[(crc ^ b) & 0xff] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+}
+async function downloadBatchPNG(projects) {
+    const files = [];
+    for (const project of projects) {
+        const big = renderScaled(project, 4);
+        const canvas = document.createElement("canvas");
+        canvas.width = PAGE.width; canvas.height = PAGE.height;
+        const ctx = canvas.getContext("2d");
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(big, 0, 0, PAGE.width, PAGE.height);
+        const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
+        files.push({
+            name: `kmb-${project.routeNo || "route"}-954x1320.png`,
+            bytes: new Uint8Array(await blob.arrayBuffer())
+        });
+    }
+    const enc = new TextEncoder();
+    const parts = [], central = [];
+    let offset = 0;
+    const u16 = v => [v & 255, (v >> 8) & 255];
+    const u32 = v => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >> 24) & 255];
+    files.forEach(f => {
+        const name = enc.encode(f.name);
+        const crc = crc32(f.bytes);
+        const local = new Uint8Array([].concat(
+            u32(0x04034b50), u16(20), u16(0x800), u16(0), u16(0), u16(0),
+            u32(crc), u32(f.bytes.length), u32(f.bytes.length),
+            u16(name.length), u16(0)));
+        parts.push(local, name, f.bytes);
+        central.push(new Uint8Array([].concat(
+            u32(0x02014b50), u16(20), u16(20), u16(0x800), u16(0), u16(0),
+            u16(0), u32(crc), u32(f.bytes.length), u32(f.bytes.length),
+            u16(name.length), u16(0), u16(0), u16(0), u16(0), u32(0),
+            u32(offset))), name);
+        offset += local.length + name.length + f.bytes.length;
+    });
+    const centralSize = central.reduce((a, c) => a + c.length, 0);
+    const end = new Uint8Array([].concat(
+        u32(0x06054b50), u16(0), u16(0), u16(files.length),
+        u16(files.length), u32(centralSize), u32(offset), u16(0)));
+    downloadBlob(new Blob([...parts, ...central, end],
+        { type: "application/zip" }), "route-maps-png.zip");
+}

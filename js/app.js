@@ -13,14 +13,44 @@ const APP = {
 
 const $ = id => document.getElementById(id);
 
+const COMPANY_PRESETS = {
+    kmb: { welcomeTc: "歡迎乘搭九龍巴士", welcomeEn: "Welcome aboard",
+        hotlineNumber: "2745 4466", websiteText: "www.kmb.hk",
+        logo: "assets/kmb-logo.svg" },
+    lwb: { welcomeTc: "歡迎乘搭龍運巴士", welcomeEn: "Welcome aboard",
+        hotlineNumber: "2261 2791", websiteText: "www.lwb.hk",
+        logo: "assets/lwb-logo.png" },
+    ctb: { welcomeTc: "歡迎乘搭城巴", welcomeEn: "Welcome aboard",
+        hotlineNumber: "2136 8888", websiteText: "www.citybus.com.hk",
+        logo: "assets/citybus-logo.svg" },
+    nwfb: { welcomeTc: "歡迎乘搭新巴", welcomeEn: "Welcome aboard",
+        hotlineNumber: "2136 8888", websiteText: "www.nwfb.com.hk",
+        logo: "assets/nwfb-logo.svg" },
+    nlb: { welcomeTc: "歡迎乘搭新大嶼山巴士", welcomeEn: "Welcome aboard",
+        hotlineNumber: "2984 9848", websiteText: "www.nlb.com.hk",
+        logo: "assets/nlb-logo.png" },
+    mtr: { welcomeTc: "歡迎乘搭港鐵巴士", welcomeEn: "Welcome aboard",
+        hotlineNumber: "2881 8888", websiteText: "www.mtr.com.hk",
+        logo: "assets/mtr-logo.svg" },
+    kcr: { welcomeTc: "歡迎乘搭九廣鐵路巴士", welcomeEn: "Welcome aboard",
+        hotlineNumber: "2929 3399", websiteText: "www.kcrc.com",
+        logo: "assets/kcr-logo.svg" }
+};
+
+
 window.addEventListener("DOMContentLoaded", () => {
     APP.canvas = $("routeCanvas");
     APP.canvas.width = PAGE.width;
     APP.canvas.height = PAGE.height;
     APP.ctx = APP.canvas.getContext("2d");
     bindEvents();
-    buildSectionColorUI();
-    loadDefaultLogo();
+    restoreDraftOrShare().then(restored => {
+        if (restored) projectToUI();
+        buildSectionColorUI();
+        loadDefaultLogo();
+        loadPresetLogo();
+        generatePreview();
+    });
     renderDatabaseList();
     generatePreview();
 });
@@ -35,6 +65,69 @@ function generatePreview() {
     if (!APP.ctx) return;
     if (!APP.loading) uiToProject();
     drawRouteMap(APP.ctx, APP.project);
+    scheduleDraftSave();
+}
+
+/* ---------- 草稿自動儲存／分享連結 ---------- */
+const DRAFT_KEY = "rmg-draft-v1";
+let draftTimer = null;
+function scheduleDraftSave() {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => {
+        try {
+            localStorage.setItem(DRAFT_KEY, JSON.stringify({
+                savedAt: Date.now(), project: cloneProject(APP.project)
+            }));
+        } catch (e) {}
+    }, 600);
+}
+function loadPresetLogo() {
+    const preset = COMPANY_PRESETS[APP.project.companyPreset];
+    if (!preset) return;
+    const img = new Image();
+    img.onload = () => { setLogoImage(img); generatePreview(); };
+    img.src = preset.logo;
+}
+async function encodeShare(project) {
+    const bytes = new TextEncoder().encode(JSON.stringify(project));
+    if (window.CompressionStream) {
+        const stream = new Blob([bytes]).stream()
+            .pipeThrough(new CompressionStream("gzip"));
+        const buf = new Uint8Array(await new Response(stream).arrayBuffer());
+        return "g." + btoa(String.fromCharCode(...buf))
+            .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+    return "r." + btoa(String.fromCharCode(...bytes))
+        .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+async function decodeShare(text) {
+    const [kind, data] = [text.slice(0, 1), text.slice(2)];
+    const bin = atob(data.replace(/-/g, "+").replace(/_/g, "/"));
+    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    if (kind === "g") {
+        const stream = new Blob([bytes]).stream()
+            .pipeThrough(new DecompressionStream("gzip"));
+        return JSON.parse(await new Response(stream).text());
+    }
+    return JSON.parse(new TextDecoder().decode(bytes));
+}
+async function restoreDraftOrShare() {
+    try {
+        const m = location.hash.match(/#p=([gr]\.[A-Za-z0-9_-]+)/);
+        if (m) {
+            APP.project = Object.assign(defaultProject(), await decodeShare(m[1]));
+            return true;
+        }
+        const raw = localStorage.getItem(DRAFT_KEY);
+        if (raw) {
+            const draft = JSON.parse(raw);
+            if (draft.project && draft.project.routeNo) {
+                APP.project = Object.assign(defaultProject(), draft.project);
+                return true;
+            }
+        }
+    } catch (e) {}
+    return false;
 }
 
 /* ---------- UI <-> project ---------- */
@@ -250,7 +343,10 @@ function bindEvents() {
         };
         p.outbound = toEntries(rv.outbound);
         p.inbound = toEntries(rv.inbound);
-        p.layout = rv.inbound.length ? "dual" : "single";
+        const circ = !rv.inbound.length && rv.outbound.length > 2 &&
+            (rv.outbound[0].tc === rv.outbound[rv.outbound.length - 1].tc ||
+             /循環/.test(rv.label + data.title));
+        p.layout = rv.inbound.length ? "dual" : circ ? "circular" : "single";
         const first = rv.outbound[0];
         const last = rv.outbound[rv.outbound.length - 1];
         p.terminusTop = { tc: first.tc, en: first.en || "" };
@@ -311,6 +407,17 @@ function bindEvents() {
             APP.hkbusData = data;
             const p = defaultProject();
             p.routeNo = data.routeNo;
+            const presetKey = /龍運/.test(data.title) ? "lwb" :
+                /城巴/.test(data.title) ? "ctb" :
+                /新巴/.test(data.title) ? "nwfb" :
+                /嶼巴|新大嶼山/.test(data.title) ? "nlb" :
+                /港鐵/.test(data.title) ? "mtr" :
+                /九廣/.test(data.title) ? "kcr" : "kmb";
+            const preset = COMPANY_PRESETS[presetKey];
+            p.companyPreset = presetKey;
+            p.welcomeTc = preset.welcomeTc; p.welcomeEn = preset.welcomeEn;
+            p.hotlineNumber = preset.hotlineNumber;
+            p.websiteText = preset.websiteText;
             APP.project = p;
             APP.circularStops = null;
             APP.editTarget = "outbound";
@@ -324,6 +431,7 @@ function bindEvents() {
             fill("hkbusTtVersion", data.timetableVersions);
             fill("hkbusFareVersion", data.fareVersions);
             applyHkbusVersions();
+            loadPresetLogo();
             const rv = data.routeVersions[0];
             const noEn = [...rv.outbound, ...rv.inbound]
                 .filter(s => !s.en).length;
@@ -571,29 +679,6 @@ function bindEvents() {
         buildSectionColorUI();
         generatePreview();
     });
-    const COMPANY_PRESETS = {
-        kmb: { welcomeTc: "歡迎乘搭九龍巴士", welcomeEn: "Welcome aboard",
-            hotlineNumber: "2745 4466", websiteText: "www.kmb.hk",
-            logo: "assets/kmb-logo.svg" },
-        lwb: { welcomeTc: "歡迎乘搭龍運巴士", welcomeEn: "Welcome aboard",
-            hotlineNumber: "2261 2791", websiteText: "www.lwb.hk",
-            logo: "assets/lwb-logo.png" },
-        ctb: { welcomeTc: "歡迎乘搭城巴", welcomeEn: "Welcome aboard",
-            hotlineNumber: "2136 8888", websiteText: "www.citybus.com.hk",
-            logo: "assets/citybus-logo.svg" },
-        nwfb: { welcomeTc: "歡迎乘搭新巴", welcomeEn: "Welcome aboard",
-            hotlineNumber: "2136 8888", websiteText: "www.nwfb.com.hk",
-            logo: "assets/nwfb-logo.svg" },
-        nlb: { welcomeTc: "歡迎乘搭新大嶼山巴士", welcomeEn: "Welcome aboard",
-            hotlineNumber: "2984 9848", websiteText: "www.nlb.com.hk",
-            logo: "assets/nlb-logo.png" },
-        mtr: { welcomeTc: "歡迎乘搭港鐵巴士", welcomeEn: "Welcome aboard",
-            hotlineNumber: "2881 8888", websiteText: "www.mtr.com.hk",
-            logo: "assets/mtr-logo.svg" },
-        kcr: { welcomeTc: "歡迎乘搭九廣鐵路巴士", welcomeEn: "Welcome aboard",
-            hotlineNumber: "2929 3399", websiteText: "www.kcrc.com",
-            logo: "assets/kcr-logo.svg" }
-    };
     $("companyPreset").addEventListener("change", e => {
         const p = APP.project;
         const preset = COMPANY_PRESETS[e.target.value];
@@ -655,6 +740,17 @@ function bindEvents() {
             setEtaOverlay(APP.etaData);
         generatePreview();
     });
+    $("shareLinkBtn").addEventListener("click", async () => {
+        uiToProject();
+        const url = location.origin + location.pathname +
+            "#p=" + await encodeShare(cloneProject(APP.project));
+        try {
+            await navigator.clipboard.writeText(url);
+            $("shareStatus").textContent = "分享連結已複製，開啟連結即可還原此路線圖。";
+        } catch (e) {
+            $("shareStatus").textContent = url;
+        }
+    });
     $("downloadPngBtn").addEventListener("click", () => downloadClean(() => downloadPNG(APP.project, APP.project.routeNo)));
     $("downloadPdfBtn").addEventListener("click", () => downloadClean(() => downloadPDF1200(APP.project, APP.project.routeNo)));
 
@@ -669,6 +765,14 @@ function bindEvents() {
         dbStatus(result === "added"
             ? `已加入路線 ${APP.project.routeNo} 到資料庫。`
             : `已更新資料庫內的路線 ${APP.project.routeNo}。`, "success");
+    });
+    $("dbBatchPngBtn").addEventListener("click", async () => {
+        const routes = RouteDatabase.list();
+        if (!routes.length) { dbStatus("資料庫是空的。", "error"); return; }
+        dbStatus(`正在匯出 ${routes.length} 條路線…`);
+        await downloadBatchPNG(routes.map(r =>
+            Object.assign(defaultProject(), r)));
+        dbStatus(`已匯出 ${routes.length} 條路線 PNG。`, "success");
     });
     $("dbExportBtn").addEventListener("click", () => {
         uiToProject();
