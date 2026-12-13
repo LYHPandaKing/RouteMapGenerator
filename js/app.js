@@ -1067,13 +1067,14 @@ function renderDatabaseList() {
         if (prev) prev.appendChild(i); else h.parentNode.insertBefore(i, h);
         h.remove();
     });
-    ["osmBtn", "govDataBtn", "hideSupplement"].forEach(id => {
+    ["hideSupplement", "osmBtn", "govDataBtn"].forEach(id => {
         const btn = document.getElementById(id);
         if (!btn) return;
-        (btn.closest("label") || btn).classList.add("keep-visible");
+        const el = btn.closest("label") || btn;
+        el.classList.add("keep-visible");
         const card = btn.closest(".card");
         const h2 = card && card.querySelector("h2");
-        if (h2) h2.after(btn);
+        if (h2) h2.after(el);
     });
     document.querySelectorAll(".control-panel .card").forEach((card, idx) => {
         if (idx === 0 || idx === 6) return; /* 搜尋同下載保持展開 */
