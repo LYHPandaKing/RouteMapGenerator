@@ -46,7 +46,8 @@ const HkbusImport = (() => {
                 (m, a, b) => b && !b.includes("=") ? `${a}（${b}）` : a)
             .replace(/\{\{bl\|([^}|]+)\|([^}|]+)\|([^}|]+)\}\}/g, "$1（$2）$3")
             .replace(/\{\{bs\|([^}|]+)[^}]*\}\}/g, "$1")
-            .replace(/\{\{pti\|([^}|]+)[^}]*\}\}/g, "$1")
+            .replace(/\{\{pti\|([^}|]+)(?:\|([^}|]+))?[^}]*\}\}/g, (m, a, b) => b || a)
+            .replace(/\{\{ptir\|([^}|]+)[^}]*\}\}/g, "$1鐵路站")
             .replace(/\{\{h\|([^}|]+)[^}]*\}\}/g, "$1")
             .replace(/\{\{MTR\|[^}]*\}\}/g, "")
             .replace(/\[\[([^|\]]+)\|([^\]]+)\]\]/g, "$2")
@@ -65,7 +66,11 @@ const HkbusImport = (() => {
         if (bl) return `${bl[1]}（${bl[2]}）${bl[3]}`;
         const link = cell.match(/\[\[([^|\]]+)/);
         if (link) return link[1];
-        const bs = cell.match(/\{\{(?:bs|pti)\|([^}|]+)/);
+        const ptir = cell.match(/\{\{ptir\|([^}|]+)/);
+        if (ptir) return ptir[1] + "站";
+        const pti = cell.match(/\{\{pti\|([^}|]+)(?:\|([^}|]+))?/);
+        if (pti) return pti[2] ? pti[2] : pti[1];
+        const bs = cell.match(/\{\{bs\|([^}|]+)/);
         if (bs) return bs[1];
         return clean(cell);
     }
@@ -120,10 +125,11 @@ const HkbusImport = (() => {
         });
         return tables;
     }
-    function parseTimetable(section) {
-        const tblStart = section.indexOf("{|");
-        if (tblStart < 0) return "";
-        const tbl = section.slice(tblStart, section.indexOf("|}", tblStart));
+    function dateOf(label) {
+        const m = String(label || "").match(/(\d{4})年(\d{1,2})月(\d{1,2})日/);
+        return m ? `${+m[3]} / ${+m[2]} / ${m[1]}` : "";
+    }
+    function parseTimetableTable(tbl) {
         const lines = [];
         let pendingDay = null, rowspanInbound = false;
         tbl.split(/\n\|-/).forEach(row => {
@@ -132,9 +138,8 @@ const HkbusImport = (() => {
             const texts = cells.map(clean).filter(Boolean);
             if (!texts.length) return;
             const joined = texts.join(" ");
-            if (/不設服務|暫停服務/.test(joined) &&
-                /星期|假期/.test(joined)) {
-                lines.push("!" + joined.replace(/\s+/g, ""));
+            if (/不設服務|暫停服務/.test(joined) && /星期|假期/.test(joined)) {
+                lines.push("!" + joined.replace(/\s+/g, "").replace(/\}$/, ""));
                 return;
             }
             if (/^星期/.test(texts[0]) && texts.length === 1) {
@@ -145,8 +150,7 @@ const HkbusImport = (() => {
             const freq = texts.find(t => /^\d+(-\d+)?$/.test(t));
             if (!times.length || !freq) return;
             if (pendingDay) {
-                const en = /星期一至五/.test(pendingDay)
-                    ? "Mondays to Fridays"
+                const en = /星期一至五/.test(pendingDay) ? "Mondays to Fridays"
                     : /星期六/.test(pendingDay) ? "Saturdays"
                     : /星期日|假期/.test(pendingDay)
                         ? "Sundays and Public Holidays" : "";
@@ -162,27 +166,98 @@ const HkbusImport = (() => {
         });
         return lines.join("\n");
     }
-    async function parseFare(section) {
+    function parseTimetableVersions(section) {
+        const versions = [];
+        /* 表格版：每張表一個版本，標題取表首日期 */
+        const tables = section.match(/\{\|[\s\S]*?\n\|\}/g) || [];
+        tables.forEach(tbl => {
+            const text = parseTimetableTable(tbl);
+            if (!text) return;
+            const labelMatch = clean(tbl.slice(0, 400))
+                .match(/\d{4}年\d{1,2}月\d{1,2}日[^|]*/);
+            versions.push({ label: labelMatch ? labelMatch[0].trim() : "時間表",
+                text });
+        });
+        if (versions.length) return versions;
+        /* 條列版：按日期小節分版本 */
+        const parts = section.split(/\n===(.+?)===/);
+        for (let i = 1; i < parts.length; i += 2) {
+            const label = clean(parts[i]);
+            if (!/\d{4}年/.test(label)) continue;
+            let body = parts[i + 1] || "";
+            for (let j = i + 2; j < parts.length; j += 2) {
+                if (/\d{4}年/.test(clean(parts[j]))) break;
+                body += "\n" + (parts[j + 1] || "");
+            }
+            const lines = [];
+            body.split("\n").forEach(line => {
+                const m = line.match(/^\*\s*(\d{1,2}:\d{2}(?:-\d{1,2}:\d{2})?)\s*(.*)$/);
+                if (m) lines.push(`${m[1]} |`);
+                const note = clean(line);
+                if (/班次不固定/.test(note)) lines.push("*" + note);
+            });
+            if (lines.length) versions.push({ label, text: lines.join("\n") });
+        }
+        return versions;
+    }
+    async function parseFareVersions(section) {
+        const versions = [];
         const rows = section.split(/\n\|-/).slice(1);
         for (const row of rows) {
             const cells = splitCells(row.replace(/^\s*\|/, ""));
-            if (cells.length < 2) continue;
-            if (!/年/.test(cells[0])) continue;
+            if (cells.length < 2 || !/年/.test(cells[0])) continue;
             let full = cells[1];
-            if (/\{\{Rtfare/.test(full)) {
-                full = await expandTemplate(full.trim());
-            }
+            if (/\{\{Rtfare/.test(full)) full = await expandTemplate(full.trim());
             const fullFare = (full.match(/\$([\d.]+)/) || [])[1];
-            const sectionText = clean(cells[2] || "");
-            const sec = sectionText.match(/^(.+?)往(.+?)[：:]\s*\$?([\d.]+)/);
-            return {
+            const sec = clean(cells[2] || "")
+                .match(/^(.+?)往(.+?)[：:]\s*\$?([\d.]+)/);
+            versions.push({
+                label: clean(cells[0]),
                 fullFare: fullFare ? parseFloat(fullFare) : null,
                 section: sec ? { from: sec[1].trim(),
-                    fare: parseFloat(sec[3]) } : null,
-                date: clean(cells[0])
-            };
+                    fare: parseFloat(sec[3]) } : null
+            });
         }
-        return null;
+        if (!versions.length && /免費/.test(section))
+            versions.push({ label: "免費", fullFare: 0, section: null });
+        return versions;
+    }
+    function parseRouteVersions(section) {
+        const versions = [];
+        const chunks = [];
+        const parts = section.split(/\n===(.+?)===/);
+        if (parts.length > 1) {
+            for (let i = 1; i < parts.length; i += 2)
+                chunks.push({ label: clean(parts[i]), body: parts[i + 1] || "" });
+        } else chunks.push({ label: "停辦前走線", body: section });
+        chunks.forEach(chunk => {
+            /* 歷年走線入面再按 HideH 日期分 */
+            const hides = chunk.body.split(/\{\{HideH\|([^}]+)\}\}/);
+            const subs = hides.length > 1
+                ? hides.slice(1).reduce((acc, cur, i, arr) => {
+                    if (i % 2 === 0) acc.push({ label: clean(cur),
+                        body: arr[i + 1] || "" });
+                    return acc;
+                }, [])
+                : [chunk];
+            subs.forEach(sub => {
+                const tables = parseRoutemapTables(sub.body);
+                if (!tables.length) return;
+                if (tables.length >= 2 && versions.length === 0 &&
+                    subs.length === 1 && chunks.length === 1) {
+                    versions.push({ label: sub.label,
+                        outbound: tables[0].stops, inbound: tables[1].stops });
+                } else if (tables.length >= 2) {
+                    /* 同一小節兩張表視為去回程 */
+                    versions.push({ label: sub.label,
+                        outbound: tables[0].stops, inbound: tables[1].stops });
+                } else {
+                    versions.push({ label: sub.label,
+                        outbound: tables[0].stops, inbound: [] });
+                }
+            });
+        });
+        return versions;
     }
     async function importFromUrl(url) {
         const m = url.match(/hkbus\.fandom\.com\/(?:zh\/)?wiki\/([^?#]+)/);
@@ -192,21 +267,19 @@ const HkbusImport = (() => {
         const txt = pages[title];
         if (!txt) throw new Error("找不到該條目，請檢查連結。");
         const dataField = (txt.match(/\|\s*data\s*=\s*([^\n|]+)/) || [])[1] || "";
+        const nameField = (txt.match(/\|\s*name\s*=\s*([^\n|]+)/) || [])[1] || "";
         const routeNo = (dataField.trim().split(/\s+/).pop() ||
+            nameField.trim() ||
             title.replace(/^(九巴|城巴|新巴|龍運|嶼巴|中巴)/, "")
                 .replace(/線.*$/, "")).trim();
         const routeSection = (txt.split(/==行車路線==/)[1] || "")
-            .split(/===歷年行車路線===/)[0];
-        const tables = parseRoutemapTables(routeSection);
-        if (!tables.length)
+            .split(/\n==[^=]/)[0];
+        const routeVersions = parseRouteVersions(routeSection);
+        if (!routeVersions.length)
             throw new Error("此條目沒有行車路線表，無法自動匯入站點。");
-        const outbound = tables[0].stops;
-        const inbound = tables[1] ? tables[1].stops : [];
-        /* 逐站查英文名同座標 */
-        const all = [...outbound, ...inbound];
+        const all = routeVersions.flatMap(v => [...v.outbound, ...v.inbound]);
         const titles = [...new Set(all.map(s => s.title).filter(Boolean))];
-        const variants = titles.map(t =>
-            t.replace(/（([^）]+)）/g, " ($1) "));
+        const variants = titles.map(t => t.replace(/（([^）]+)）/g, " ($1) "));
         const stopPages = await fetchWikitext([...titles, ...variants]);
         titles.forEach((t, i) => {
             if (!stopPages[t] && stopPages[variants[i]])
@@ -218,7 +291,6 @@ const HkbusImport = (() => {
             const eng = (page.match(/\|\s*engname\s*=\s*([^\n|]+)/) || [])[1];
             if (eng) {
                 let en = clean(eng);
-                /* 時空配對：路線站名冇轉車站，剝走後加嘅 BBI 前綴 */
                 if (!/轉車站|轉乘站/.test(s.tc))
                     en = en.replace(/^.*?BBI\s*-\s*/i, "");
                 s.en = en;
@@ -229,11 +301,12 @@ const HkbusImport = (() => {
         });
         const ttSection = (txt.split(/==服務時間及班次==/)[1] || "")
             .split(/\n==[^=]/)[0];
-        const timetableText = parseTimetable(ttSection);
+        const timetableVersions = parseTimetableVersions(ttSection);
         const fareSection = (txt.split(/==收費==/)[1] || "")
             .split(/\n===/)[0];
-        const fare = await parseFare(fareSection);
-        return { title, routeNo, outbound, inbound, timetableText, fare };
+        const fareVersions = await parseFareVersions(fareSection);
+        return { title, routeNo, routeVersions, timetableVersions,
+            fareVersions, dateOf };
     }
     return { importFromUrl };
 })();

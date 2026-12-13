@@ -227,6 +227,55 @@ function bindEvents() {
     });
     $("searchBtn").addEventListener("click", searchRoute);
     /* ---------- 香港巴士大典已取消路線匯入 ---------- */
+    const applyHkbusVersions = () => {
+        const data = APP.hkbusData;
+        if (!data) return;
+        const rv = data.routeVersions[+$("hkbusRouteVersion").value || 0];
+        const tv = data.timetableVersions[+$("hkbusTtVersion").value || 0];
+        const fv = data.fareVersions[+$("hkbusFareVersion").value || 0];
+        const p = APP.project;
+        const toEntries = stops => {
+            const entries = [];
+            stops.forEach(s => {
+                if (s.road && entries.length)
+                    entries.push({ type: "road", tc: s.road, en: "" });
+                if (fv && fv.section && s.tc === fv.section.from &&
+                    /分段/.test(s.remark || ""))
+                    entries.push({ type: "section", tc: "", en: "" });
+                const e = stopToEntry(s);
+                if (s.mtr && e.type === "stop") e.type = "mtr";
+                entries.push(e);
+            });
+            return entries;
+        };
+        p.outbound = toEntries(rv.outbound);
+        p.inbound = toEntries(rv.inbound);
+        p.layout = rv.inbound.length ? "dual" : "single";
+        const first = rv.outbound[0];
+        const last = rv.outbound[rv.outbound.length - 1];
+        p.terminusTop = { tc: first.tc, en: first.en || "" };
+        p.terminusBottom = { tc: last.tc, en: last.en || "" };
+        if (tv) {
+            p.timetableText = tv.text;
+            p.showFreq = /\|\s*\d/.test(tv.text);
+        }
+        if (fv && fv.fullFare != null) {
+            p.fareText = fv.fullFare === 0
+                ? "全程 | Full Fare | 免費"
+                : `全程 | Full Fare | $${fv.fullFare.toFixed(1)}`;
+            if (fv.section) {
+                const fromStop = rv.outbound.find(s => s.tc === fv.section.from);
+                p.fareText += `\n${fv.section.from}往${last.tc} | From ${fromStop && fromStop.en ? fromStop.en : fv.section.from} | $${fv.section.fare.toFixed(1)}`;
+            }
+        }
+        const eff = data.dateOf(rv.label) || (fv && data.dateOf(fv.label)) ||
+            (tv && data.dateOf(tv.label));
+        if (eff) p.effectiveDate = eff;
+        projectToUI();
+        generatePreview();
+    };
+    ["hkbusRouteVersion", "hkbusTtVersion", "hkbusFareVersion"].forEach(id =>
+        $(id).addEventListener("change", applyHkbusVersions));
     $("hkbusImportBtn").addEventListener("click", async () => {
         const url = $("hkbusUrl").value.trim();
         const status = $("hkbusStatus");
@@ -243,48 +292,28 @@ function bindEvents() {
         status.textContent = "讀取中…";
         try {
             const data = await HkbusImport.importFromUrl(url);
+            APP.hkbusData = data;
             const p = defaultProject();
             p.routeNo = data.routeNo;
-            const toEntries = stops => {
-                const entries = [];
-                stops.forEach(s => {
-                    if (s.road && entries.length)
-                        entries.push({ type: "road", tc: s.road, en: "" });
-                    if (data.fare && data.fare.section &&
-                        s.tc === data.fare.section.from &&
-                        /分段/.test(s.remark || ""))
-                        entries.push({ type: "section", tc: "", en: "" });
-                    const e = stopToEntry(s);
-                    if (s.mtr && e.type === "stop") e.type = "mtr";
-                    entries.push(e);
-                });
-                return entries;
-            };
-            p.outbound = toEntries(data.outbound);
-            p.inbound = toEntries(data.inbound);
-            p.layout = data.inbound.length ? "dual" : "single";
-            const first = data.outbound[0], last =
-                data.outbound[data.outbound.length - 1];
-            p.terminusTop = { tc: first.tc, en: first.en || "" };
-            p.terminusBottom = { tc: last.tc, en: last.en || "" };
-            if (data.timetableText) p.timetableText = data.timetableText;
-            if (data.fare && data.fare.fullFare) {
-                p.fareText = `全程 | Full Fare | $${data.fare.fullFare.toFixed(1)}`;
-                if (data.fare.section)
-                    p.fareText += `\n${data.fare.section.from}往${last.tc} | From ${(data.outbound.find(s => s.tc === data.fare.section.from) || {}).en || data.fare.section.from} | $${data.fare.section.fare.toFixed(1)}`;
-            }
             APP.project = p;
             APP.circularStops = null;
             APP.editTarget = "outbound";
             $("editTarget").value = "outbound";
-            projectToUI();
-            generatePreview();
-            const noEn = [...data.outbound, ...data.inbound]
+            const fill = (id, versions) => {
+                $(id).innerHTML = versions.map((v, i) =>
+                    `<option value="${i}">${v.label}</option>`).join("") ||
+                    `<option value="0">（無資料）</option>`;
+            };
+            fill("hkbusRouteVersion", data.routeVersions);
+            fill("hkbusTtVersion", data.timetableVersions);
+            fill("hkbusFareVersion", data.fareVersions);
+            applyHkbusVersions();
+            const rv = data.routeVersions[0];
+            const noEn = [...rv.outbound, ...rv.inbound]
                 .filter(s => !s.en).length;
-            status.textContent = `已匯入「${data.title}」：去程 ${data.outbound.length} 站` +
-                (data.inbound.length ? `、回程 ${data.inbound.length} 站` : "") +
-                (noEn ? `；${noEn} 站未找到英文名，請自行填寫` : "；英文站名齊全") +
-                "。資料請自行核對。";
+            status.textContent = `已匯入「${data.title}」：走線 ${data.routeVersions.length} 個版本、時間表 ${data.timetableVersions.length} 個、收費 ${data.fareVersions.length} 個，可在上方下拉列表自選` +
+                (noEn ? `；目前版本 ${noEn} 站未找到英文名` : "") +
+                "。生效日期已按所選版本同步。資料請自行核對。";
         } catch (err) {
             status.textContent = err.message || "匯入失敗。";
         }
