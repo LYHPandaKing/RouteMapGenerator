@@ -148,7 +148,20 @@ const HkbusImport = (() => {
             }
             const times = texts.filter(t => /\d{1,2}:\d{2}/.test(t) || t === "－" || t === "-");
             const freq = texts.find(t => /^\d+(-\d+)?$/.test(t));
-            if (!times.length || !freq) return;
+            if (!times.length) return;
+            /* 只有數班：逐班時間列出，唔用班次欄 */
+            const fixed = times.length === 1
+                ? times[0].match(/\d{1,2}:\d{2}/g) : null;
+            if (!freq && fixed && fixed.length > 1 &&
+                !/-/.test(times[0])) {
+                if (pendingDay) {
+                    lines.push(`[${pendingDay}]`);
+                    pendingDay = null;
+                }
+                fixed.forEach(t => lines.push(`${t} |`));
+                return;
+            }
+            if (!freq) return;
             if (pendingDay) {
                 const en = /星期一至五/.test(pendingDay) ? "Mondays to Fridays"
                     : /星期六/.test(pendingDay) ? "Saturdays"
