@@ -1067,10 +1067,10 @@ function renderDatabaseList() {
         if (prev) prev.appendChild(i); else h.parentNode.insertBefore(i, h);
         h.remove();
     });
-    ["osmBtn", "govDataBtn"].forEach(id => {
+    ["osmBtn", "govDataBtn", "hideSupplement"].forEach(id => {
         const btn = document.getElementById(id);
         if (!btn) return;
-        btn.classList.add("keep-visible");
+        (btn.closest("label") || btn).classList.add("keep-visible");
         const card = btn.closest(".card");
         const h2 = card && card.querySelector("h2");
         if (h2) h2.after(btn);
