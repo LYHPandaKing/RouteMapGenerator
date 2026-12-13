@@ -881,7 +881,7 @@ function drawTimetable(ctx, project, x, y, w, h) {
             ctx.fillRect(x + 4, cy, w - 8, 23 * scale + 2);
             ctx.fillStyle = "#ffffff";
             ctx.textAlign = "center";
-            const size = fitFontSize(ctx, sec.title, w - 30, 16, "bold", 11);
+            const size = Math.min(fitFontSize(ctx, sec.title, w - 30, 16, "bold", 11), Math.max(10, 16 * scale));
             setFont(ctx, size, "bold");
             ctx.fillText(sec.title, x + w / 2, cy + (23 * scale + 2) / 2 + 1);
             cy += 25 * scale + 2;
