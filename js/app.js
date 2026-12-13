@@ -62,6 +62,7 @@ function uiToProject() {
     p[APP.editTarget] = parseEntries($("entryList").value, p[APP.editTarget]);
     p.timetableText = $("timetableText").value;
     p.fareMode = $("fareMode").value;
+    p.showFreq = $("showFreq").checked;
     p.fareText = $("fareText").value;
     p.interchangeText = $("interchangeText").value;
     p.fareNoteText = $("fareNoteText").value;
@@ -96,6 +97,7 @@ function projectToUI() {
     $("entryList").value = serializeEntries(p[APP.editTarget]);
     $("timetableText").value = p.timetableText || "";
     $("fareMode").value = p.fareMode || "single";
+    $("showFreq").checked = p.showFreq !== false;
     $("fareText").value = p.fareText || "";
     $("interchangeText").value = p.interchangeText || "";
     $("fareNoteText").value = p.fareNoteText || "";
@@ -343,7 +345,7 @@ function bindEvents() {
      "terminusBottomLeftTC", "terminusBottomLeftEN", "specialLabelTop",
      "specialLabelBottom", "leftSign", "welcomeTc", "welcomeEn",
      "hotlineTc", "hotlineEn", "hotlineNumber", "websiteText", "entryList", "timetableText",
-     "fareMode", "fareText", "interchangeText", "fareNoteText", "effectiveDate"]
+     "fareMode", "showFreq", "fareText", "interchangeText", "fareNoteText", "effectiveDate"]
         .forEach(id => $(id).addEventListener("input", schedulePreview));
 
     $("editTarget").addEventListener("change", e => {

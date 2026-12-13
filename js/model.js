@@ -83,7 +83,8 @@ function defaultProject() {
         outbound: [],            /* 條目陣列（行車次序） */
         inbound: [],
         timetableText: "",
-        fareMode: "single",      /* single 單向分段 | dual 雙向分段 */
+        fareMode: "single",
+        showFreq: true,      /* single 單向分段 | dual 雙向分段 */
         fareText: "",
         interchangeText: "",
         fareNoteText: "",

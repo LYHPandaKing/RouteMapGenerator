@@ -865,10 +865,11 @@ function drawTimetable(ctx, project, x, y, w, h) {
         /* 撞到先移：中文放唔落、或英文縮到最細都放唔落先移上 */
         return tcW > colW - 86 || enW > (colW - 76) * 11.5 / 7;
     };
-    const raised = originLong(project.terminusTop) ||
-        (dual && originLong(project.terminusBottom));
+    const showFreq = project.showFreq !== false;
+    const raised = showFreq && (originLong(project.terminusTop) ||
+        (dual && originLong(project.terminusBottom)));
     const drawOrigin = (ox, terminus) => {
-        const nameW = raised ? colW - 20 : colW - 76;
+        const nameW = (raised || !showFreq) ? colW - 20 : colW - 76;
         const tcY = raised ? cy + 30 : cy + 13;
         const enY = raised ? cy + 47 : cy + 31;
         ctx.textAlign = "left";
@@ -878,11 +879,13 @@ function drawTimetable(ctx, project, x, y, w, h) {
         const enText = `From ${(terminus.en || "").toUpperCase()}`;
         setFont(ctx, fitFontSize(ctx, enText, nameW, 11.5, "", 7));
         ctx.fillText(enText, ox + 10, enY);
-        ctx.textAlign = "right";
-        setFont(ctx, 11.5);
-        ctx.fillText("班次（分）", ox + colW - 10, raised ? cy + 10 : cy + 13);
-        setFont(ctx, 10.5);
-        ctx.fillText("Freq (mins)", ox + colW - 10, raised ? cy + 24 : cy + 29);
+        if (showFreq) {
+            ctx.textAlign = "right";
+            setFont(ctx, 11.5);
+            ctx.fillText("班次（分）", ox + colW - 10, raised ? cy + 10 : cy + 13);
+            setFont(ctx, 10.5);
+            ctx.fillText("Freq (mins)", ox + colW - 10, raised ? cy + 24 : cy + 29);
+        }
     };
     drawOrigin(x, project.terminusTop);
     if (dual) drawOrigin(x + colW, project.layout === "special"
@@ -943,8 +946,10 @@ function drawTimetable(ctx, project, x, y, w, h) {
                     setFont(ctx, Math.max(12.8, 15.5 * scale)); /* 密集時縮行距、保持字體 */
                     ctx.textAlign = "left";
                     ctx.fillText(half.time, ox + 12, cy + rowH / 2);
-                    ctx.textAlign = "right";
-                    ctx.fillText(half.freq, ox + colW - 14, cy + rowH / 2);
+                    if (showFreq) {
+                        ctx.textAlign = "right";
+                        ctx.fillText(half.freq, ox + colW - 14, cy + rowH / 2);
+                    }
                 };
                 drawHalf(x, row.left);
                 if (dual) {
