@@ -231,8 +231,15 @@ function bindEvents() {
         const url = $("hkbusUrl").value.trim();
         const status = $("hkbusStatus");
         if (!url) { status.textContent = "請先貼上路線頁面連結。"; return; }
-        if (!confirm("使用此功能將會直接清除現在上述項目填寫的任何資訊，並以匯入的已取消路線資料取代。確定繼續？"))
+        const btn = $("hkbusImportBtn");
+        if (btn.dataset.armed !== url) {
+            btn.dataset.armed = url;
+            btn.textContent = "確認清除並匯入";
+            status.textContent = "提示：使用此功能將會直接清除現在上述項目填寫的任何資訊，並以匯入的已取消路線資料取代。確定請再按「確認清除並匯入」。";
             return;
+        }
+        btn.dataset.armed = "";
+        btn.textContent = "匯入";
         status.textContent = "讀取中…";
         try {
             const data = await HkbusImport.importFromUrl(url);
