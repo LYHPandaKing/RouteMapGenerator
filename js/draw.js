@@ -1067,26 +1067,16 @@ function drawFareTable(ctx, project, x, y, w, h) {
         ctx.fillRect(x + 3, cy, w - 6, rowH);
         ctx.fillStyle = "#000";
         ctx.textAlign = "left";
-        const descW = w - 108;
+        const descW = w - 130;
         /* 說明文字明體、跟底色置頂（唔置中）；金額數字維持黑體 */
-        /* 太密時縮行距同字體，確保說明大部份可見唔食字 */
-        setFont(ctx, 11.5, "", true);
-        let enProbe = fare.en ? wrapLines(ctx, titleCaseEn(fare.en), descW) : [];
-        let lineCount = 1 + Math.min(2, enProbe.length);
-        let fit = Math.min(1, (rowH - 4) / (lineCount * 15 + 6));
-        setFont(ctx, 11.5 * fit, "", true);
-        enProbe = fare.en ? wrapLines(ctx, titleCaseEn(fare.en), descW) : [];
-        lineCount = 1 + Math.min(2, enProbe.length);
-        fit = Math.min(1, (rowH - 4) / (lineCount * 15 + 6));
-        const tcSize = fitFontSize(ctx, fare.tc, descW, 16.5 * fit,
-            i === 0 ? "bold" : "", 10.5, true);
+        const tcSize = fitFontSize(ctx, fare.tc, descW, 16.5, i === 0 ? "bold" : "", 12, true);
         setFont(ctx, tcSize, i === 0 ? "bold" : "", true);
-        ctx.fillText(fare.tc, x + 12, cy + 11 * fit + 2);
+        ctx.fillText(fare.tc, x + 12, cy + 12);
         if (fare.en) {
-            setFont(ctx, 11.5 * fit, "", true);
-            const enLines = enProbe.slice(0, 2);
+            setFont(ctx, 11.5, "", true);
+            const enLines = wrapLines(ctx, titleCaseEn(fare.en), descW).slice(0, 2);
             enLines.forEach((line, li) => {
-                ctx.fillText(line, x + 12, cy + 11 * fit + 2 + (li + 1) * 14.5 * fit);
+                ctx.fillText(line, x + 12, cy + 28 + li * 13.5);
             });
         }
         ctx.textAlign = "right";
