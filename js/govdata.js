@@ -168,21 +168,33 @@ const GovData = (() => {
 
         /* bands[group][direction] */
         const bands = { weekday: { 1: [], 2: [] }, saturday: { 1: [], 2: [] }, sunday: { 1: [], 2: [] } };
+        /* 只有數個特定班次的路線：trips 無 frequencies，
+           trip_id 最後一段是開車時間 HHMM */
+        const fixed = { weekday: { 1: [], 2: [] }, saturday: { 1: [], 2: [] }, sunday: { 1: [], 2: [] } };
         const dirByRoute = {};
         routeDirs.forEach(x => { dirByRoute[x.route.route_id] = x.dir; });
         parseCsv(tripsText)
             .filter(t => t.route_id in dirByRoute)
             .forEach(t => {
                 const groups = classifyService(calendar[t.service_id]);
-                const f = freq[t.trip_id];
-                if (!groups.length || !f) return;
+                if (!groups.length) return;
                 const seg = t.trip_id.split("-")[1] === "2" ? 2 : 1;
                 const base = dirByRoute[t.route_id];
                 const direction = base ? (seg === 1 ? base : 3 - base) : seg;
-                groups.forEach(group => bands[group][direction].push({
-                    start: f.start_time, end: f.end_time,
-                    headway: Math.round(Number(f.headway_secs) / 60)
-                }));
+                const f = freq[t.trip_id];
+                if (f) {
+                    groups.forEach(group => bands[group][direction].push({
+                        start: f.start_time, end: f.end_time,
+                        headway: Math.round(Number(f.headway_secs) / 60)
+                    }));
+                } else {
+                    const hhmm = t.trip_id.split("-").pop();
+                    if (/^\d{4}$/.test(hhmm)) {
+                        const time = hhmm.slice(0, 2) + ":" + hhmm.slice(2);
+                        groups.forEach(group =>
+                            fixed[group][direction].push(time));
+                    }
+                }
             });
 
         const titles = {
@@ -193,15 +205,21 @@ const GovData = (() => {
         const lines = [];
         const present = {};
         ["weekday", "saturday", "sunday"].forEach(group => {
-            const left = bandsToLines(bands[group][1]);
-            const right = layout === "dual" ? bandsToLines(bands[group][2]) : [];
+            const fixedLines = dir => [...new Set(fixed[group][dir])]
+                .sort().map(time => ({ time, freq: "" }));
+            const left = bands[group][1].length
+                ? bandsToLines(bands[group][1]) : fixedLines(1);
+            const right = layout !== "dual" ? []
+                : bands[group][2].length
+                    ? bandsToLines(bands[group][2]) : fixedLines(2);
             if (!left.length && !right.length) return;
             present[group] = true;
             lines.push(titles[group]);
             const n = Math.max(left.length, right.length);
             for (let i = 0; i < n; i++) {
-                const l = left[i] ? `${left[i].time} | ${left[i].freq}` : "";
-                const r = right[i] ? `${right[i].time} | ${right[i].freq}` : "";
+                const fmt = x => x.freq ? `${x.time} | ${x.freq}` : x.time;
+                const l = left[i] ? fmt(left[i]) : "";
+                const r = right[i] ? fmt(right[i]) : "";
                 lines.push(r ? `${l} || ${r}` : l);
             }
         });
@@ -218,7 +236,9 @@ const GovData = (() => {
                 lines.push("!No service on Sundays and Public Holidays");
             }
         }
-        return lines.join("\n");
+        const hasBands = ["weekday", "saturday", "sunday"].some(g =>
+            bands[g][1].length || bands[g][2].length);
+        return { text: lines.join("\n"), fixedOnly: !hasBands && lines.length > 0 };
     }
 
     /* 回傳 { fareText, sectionSeqs }：由車費矩陣推導分段收費 */
@@ -324,12 +344,13 @@ const GovData = (() => {
             throw new Error(`運輸署數據找不到路線 ${project.routeNo}。`);
         }
         onStatus("下載班次數據（GTFS）中…");
-        const timetableText = await loadTimetable(routeDirs, project.layout);
+        const tt = await loadTimetable(routeDirs, project.layout);
+        const timetableText = tt.text;
         onStatus("下載車費數據中（首次約 27MB，之後有快取）…");
         const fares = await loadFares(routeDirs, project);
         const route = routeDirs[0].route;
         const effectiveDate = await loadEffectiveDate();
-        return { route, timetableText, fares, effectiveDate };
+        return { route, timetableText, fixedOnly: tt.fixedOnly, fares, effectiveDate };
     }
 
     async function clearCache() {

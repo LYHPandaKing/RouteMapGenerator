@@ -841,6 +841,7 @@ async function loadGovData() {
             msg => govStatus(msg));
         if (result.timetableText) {
             APP.project.timetableText = result.timetableText;
+            if (result.fixedOnly) APP.project.showFreq = false;
         }
         let fareNote = "";
         if (result.fares) {
