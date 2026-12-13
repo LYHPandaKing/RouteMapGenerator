@@ -885,7 +885,7 @@ function renderDatabaseList() {
         if (h2) h2.after(btn);
     });
     document.querySelectorAll(".control-panel .card").forEach((card, idx) => {
-        if (idx === 0) return; /* 巴士路線搜尋保持展開 */
+        if (idx === 0 || idx === 6) return; /* 搜尋同下載保持展開 */
         card.classList.add("collapsible");
         const h2 = card.querySelector("h2");
         if (h2) h2.addEventListener("click", () => card.classList.toggle("open"));
