@@ -327,82 +327,41 @@ function drawEntryColumn(ctx, entries, opts) {
         }
     });
 
-    /* 實時到站 overlay */
-    if (etaOverlay && opts.eta) {
-
-        const etaOf = pos => (opts.eta[pos.idx] || [])
-            .slice().sort((a, b) => a - b);
-        /* 巴士標記：一個細牌搞掂——方向箭嘴＋距終點站數，
-           例如 ↓12 / ↑8；到站綠牌；多車 2x↓12。唔再箭嘴加圈號 */
-        const drawBusPill = (y, label, color) => {
-            setFont(ctx, 11.5, "bold");
-            const w = Math.max(30, ctx.measureText(label).width + 12);
-            const h = 17, x0 = opts.centerX - w / 2, y0 = y - h / 2;
-            ctx.fillStyle = color;
-            ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = 1.6;
+    /* 實時到站：只標用戶揀嘅站同嚟緊三班車，唔全圖標記 */
+    if (opts.etaFocus) {
+        const travel = opts.travelUp
+            ? stopPositions.slice().reverse() : stopPositions;
+        const focus = opts.etaFocus;
+        const station = travel[focus.stationIdx];
+        if (station) {
+            ctx.strokeStyle = "#e60012";
+            ctx.lineWidth = 3;
             ctx.beginPath();
-            if (ctx.roundRect) ctx.roundRect(x0, y0, w, h, 8.5);
-            else ctx.rect(x0, y0, w, h);
+            ctx.arc(opts.lineX, station.cy, 11, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        const colors = ["#e60012", "#f07d00", "#666666"];
+        focus.buses.forEach(bus => {
+            let y;
+            if (bus.segment < 0) y = travel[0] && travel[0].cy;
+            else if (bus.segment >= travel.length - 1)
+                y = travel[travel.length - 1].cy;
+            else y = (travel[bus.segment].cy +
+                travel[bus.segment + 1].cy) / 2;
+            if (y == null) return;
+            ctx.fillStyle = colors[bus.rank - 1] || "#666";
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(opts.lineX, y, 10, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
             ctx.fillStyle = "#ffffff";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillText(label, opts.centerX, y + 0.5);
-        };
-        const arrow = opts.travelUp ? "↑" : "↓";
-        /* 下班車 ≤1 分鐘：黃點出現／消失閃爍 */
-        stopPositions.forEach(pos => {
-            const etas = etaOf(pos);
-            if (etas.length && etas[0] <= 1) {
-                if (etaBlinkPhase % 2 === 0) {
-                    ctx.fillStyle = "#ffe600";
-                    ctx.beginPath();
-                    ctx.arc(opts.lineX, pos.cy, 8.5, 0, Math.PI * 2);
-                    ctx.fill();
-                    ctx.strokeStyle = "#000";
-                    ctx.lineWidth = 1.2;
-                    ctx.stroke();
-                } else {
-                    ctx.fillStyle = opts.travelUp ? COL.lineUp : COL.lineDown;
-                    ctx.fillRect(opts.lineX - 6.5, pos.cy - 8.5, 13, 17);
-                }
-            }
+            setFont(ctx, 12, "bold");
+            ctx.fillText(String(bus.rank), opts.lineX, y + 0.5);
         });
-        /* 已到站（ETA ---）：綠牌喺站點對正嘅中間白色空間 */
-        if (opts.centerX != null) {
-            stopPositions.forEach(pos => {
-                const etas = etaOf(pos);
-                if (!etas.length || etas[0] > 0.5) return;
-                const travelIdx = opts.travelUp
-                    ? stopPositions.length - 1 - pos.idx : pos.idx;
-                drawBusPill(pos.cy,
-                    arrow + (stopPositions.length - 1 - travelIdx), "#1a9e3c");
-            });
-        }
-        /* 路段巴士推算：相鄰兩站交叉對比到站時間 */
-        const travel = opts.travelUp
-            ? stopPositions.slice().reverse() : stopPositions;
-        if (opts.centerX != null) {
-            for (let i = 0; i < travel.length - 1; i++) {
-                const a = travel[i], b = travel[i + 1];
-                const etaA = etaOf(a), etaB = etaOf(b);
-                if (!etaA.length || !etaB.length) continue;
-                const buses = etaB.filter(m => m < etaA[0]).length;
-                if (!buses) continue;
-                const remaining = travel.length - 1 - i;
-                if (buses === 1) {
-                    const frac = Math.max(0.15, Math.min(0.85,
-                        1 - etaB[0] / Math.max(etaA[0], 1)));
-                    drawBusPill(a.cy + (b.cy - a.cy) * frac,
-                        arrow + remaining, "#e60012");
-                } else {
-                    drawBusPill((a.cy + b.cy) / 2,
-                        `${buses}x${arrow}${remaining}`, "#e60012");
-                }
-            }
-        }
     }
     return plan;
 }
@@ -595,7 +554,7 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawEntryColumn(ctx, outbound, {
             lineX: singleLineX, side: "right", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: outPlan,
-            eta: etaOverlay && etaOverlay.outbound,
+            etaFocus: etaOverlay && etaOverlay.dir === "outbound" ? etaOverlay : null,
             centerX: x + w / 2
         });
     } else if (project.layout === "circular") {
@@ -605,13 +564,13 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawEntryColumn(ctx, outbound, {
             lineX: rightLineX, side: "right", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: outPlan,
-            eta: etaOverlay && etaOverlay.outbound,
+            etaFocus: etaOverlay && etaOverlay.dir === "outbound" ? etaOverlay : null,
             centerX: x + w / 2
         });
         drawEntryColumn(ctx, inboundRev, {
             lineX: leftLineX, side: "left", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: inPlan,
-            eta: etaOverlay && etaOverlay.inbound.slice().reverse(),
+            etaFocus: etaOverlay && etaOverlay.dir === "inbound" ? etaOverlay : null,
             travelUp: true, centerX: x + w / 2
         });
     } else {
@@ -620,13 +579,13 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawEntryColumn(ctx, outbound, {
             lineX: rightLineX, side: "right", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: outPlan,
-            eta: etaOverlay && etaOverlay.outbound,
+            etaFocus: etaOverlay && etaOverlay.dir === "outbound" ? etaOverlay : null,
             centerX: x + w / 2
         });
         drawEntryColumn(ctx, inboundRev, {
             lineX: leftLineX, side: "left", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: inPlan,
-            eta: etaOverlay && etaOverlay.inbound.slice().reverse(),
+            etaFocus: etaOverlay && etaOverlay.dir === "inbound" ? etaOverlay : null,
             travelUp: true, centerX: x + w / 2
         });
     }
