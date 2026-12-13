@@ -190,6 +190,13 @@ function loadDefaultLogo() {
     }
     const hwImg = new Image();
     hwImg.onload = () => { setHighwayImage(hwImg); generatePreview(); };
+    [["tunnel", "assets/tunnel.svg"], ["hospital", "assets/hospital.svg"],
+     ["hotel", "assets/hotel.svg"], ["mtr", "assets/mtr-logo.svg"]]
+        .forEach(([type, src]) => {
+            const img = new Image();
+            img.onload = () => { setIconImage(type, img); generatePreview(); };
+            img.src = src;
+        });
     hwImg.src = "assets/highway-sign.png";
 }
 

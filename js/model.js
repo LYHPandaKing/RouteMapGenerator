@@ -201,6 +201,7 @@ function stopToEntry(stop) {
     if (/轉車站|轉乘站/.test(stop.tc || "")) type = "bbi";
     else if ((stop.tc || "").includes("醫院")) type = "hospital";
     else if ((stop.tc || "").includes("酒店")) type = "hotel";
+    else if (/港鐵|地鐵/.test(stop.tc || "")) type = "mtr";
     return {
         type,
         tc: stop.tc || "",

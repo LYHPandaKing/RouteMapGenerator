@@ -69,12 +69,19 @@ let bbiImage = null;
 function setBbiImage(img) { bbiImage = img; }
 let highwayImage = null;
 function setHighwayImage(img) { highwayImage = img; }
+const iconImages = {};
+function setIconImage(type, img) { iconImages[type] = img; }
 
 function drawIcon(ctx, type, cx, cy, size) {
     const s = size;
     ctx.save();
-    if (type === "tunnel") {
-        /* 官方隧道圖案：白底黑框拱門（頂角切角）＋內拱 */
+    if (type === "tunnel" && iconImages.tunnel &&
+        iconImages.tunnel.complete && iconImages.tunnel.naturalWidth) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(cx - s * 0.56, cy - s * 0.56, s * 1.12, s * 1.12);
+        ctx.drawImage(iconImages.tunnel, cx - s * 0.56, cy - s * 0.56,
+            s * 1.12, s * 1.12);
+    } else if (type === "tunnel") {
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(cx - s * 0.52, cy - s * 0.52, s * 1.04, s * 1.04);
         ctx.strokeStyle = "#111";
@@ -122,6 +129,10 @@ function drawIcon(ctx, type, cx, cy, size) {
             ctx.lineWidth = s * 0.16;
             ctx.strokeRect(cx - s * 0.34, cy - s * 0.34, s * 0.68, s * 0.68);
         }
+    } else if (type === "hospital" && iconImages.hospital &&
+        iconImages.hospital.complete && iconImages.hospital.naturalWidth) {
+        ctx.drawImage(iconImages.hospital, cx - s * 0.55, cy - s * 0.55,
+            s * 1.1, s * 1.1);
     } else if (type === "hospital") {
         ctx.fillStyle = "#ffffff";
         ctx.strokeStyle = COL.roadRed;
@@ -132,6 +143,10 @@ function drawIcon(ctx, type, cx, cy, size) {
         ctx.fillStyle = COL.roadRed;
         ctx.fillRect(cx - s * 0.11, cy - s * 0.34, s * 0.22, s * 0.68);
         ctx.fillRect(cx - s * 0.34, cy - s * 0.11, s * 0.68, s * 0.22);
+    } else if (type === "hotel" && iconImages.hotel &&
+        iconImages.hotel.complete && iconImages.hotel.naturalWidth) {
+        ctx.drawImage(iconImages.hotel, cx - s * 0.55, cy - s * 0.55,
+            s * 1.1, s * 1.1);
     } else if (type === "hotel") {
         ctx.fillStyle = "#ffffff";
         ctx.strokeStyle = "#1a3a8a";
@@ -143,6 +158,10 @@ function drawIcon(ctx, type, cx, cy, size) {
         ctx.textBaseline = "middle";
         setFont(ctx, s * 0.72, "bold");
         ctx.fillText("H", cx, cy + 1);
+    } else if (type === "mtr" && iconImages.mtr &&
+        iconImages.mtr.complete && iconImages.mtr.naturalWidth) {
+        const dw = s * 1.15, dh = dw * 52 / 65;
+        ctx.drawImage(iconImages.mtr, cx - dw / 2, cy - dh / 2, dw, dh);
     } else if (type === "mtr") {
         ctx.strokeStyle = COL.roadRed;
         ctx.lineWidth = 3.4;
@@ -287,14 +306,14 @@ function drawEntryColumn(ctx, entries, opts) {
             ctx.arc(opts.lineX, cy, 6.2, 0, Math.PI * 2);
             ctx.fill();
         }
-        const sideIcon = ["hospital", "hotel"].includes(entry.type);
+        const sideIcon = ["hospital", "hotel", "mtr"].includes(entry.type);
         if (sideIcon) {
             /* 官方：極細標誌（約中文字 2/3 高）喺黃點同站名中間，
                站名位置同黃點位置維持不變 */
             const iconSize = tcSize * 0.66;
             drawIcon(ctx, entry.type,
                 opts.lineX + (isRight ? 11 : -11), cy, iconSize);
-        } else if (["tunnel", "highway", "bbi", "mtr"].includes(entry.type)) {
+        } else if (["tunnel", "highway", "bbi"].includes(entry.type)) {
             /* 站名密集壓字時，轉車站／隧道／公路標誌同步按比例調細 */
             const ratio = Math.max(0.45, Math.min(1, tcSize / 17.5));
             /* 隧道／公路同轉車站同等高度，同步縮放 */
