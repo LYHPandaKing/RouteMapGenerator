@@ -112,11 +112,11 @@ function downloadLayeredSVG(project, routeNo) {
         `kmb-${routeNo || "route"}-layered.svg`);
 }
 
-/* 1200 dpi A4 PDF：分條嵌入，避免單張過大圖像令閱讀器顯示空白 */
+/* 600 dpi A4 PDF：手機可解的最高實用解像，分條嵌入避免空白 */
 function downloadPDF1200(project, routeNo) {
-    const scale = 10; /* 9540px 闊，置入 A4 約 1200 dpi */
+    const scale = 5; /* 4770px 闊，置入 A4 約 600 dpi */
     const canvas = renderScaled(project, scale);
-    const tiles = 10;
+    const tiles = 6;
     const tileH = Math.ceil(canvas.height / tiles);
     const tileBytes = [];
     for (let t = 0; t < tiles; t++) {
@@ -173,5 +173,5 @@ function downloadPDF1200(project, routeNo) {
     push(xref);
     push(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
     downloadBlob(new Blob(parts, { type: "application/pdf" }),
-        `kmb-${routeNo || "route"}-A4-1200dpi.pdf`);
+        `kmb-${routeNo || "route"}-A4-600dpi.pdf`);
 }
