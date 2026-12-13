@@ -669,18 +669,19 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     const legendY = bottomY + 6;
     ctx.fillStyle = COL.olive;
     ctx.fillRect(x, legendY, w, 34);
+    /* 官方：左右兩組各置中，中文明體上、英文粗體下 */
     ctx.textBaseline = "middle";
-    ctx.textAlign = "left";
+    ctx.textAlign = "center";
     ctx.fillStyle = COL.roadRed;
-    setFont(ctx, 13.5);
-    ctx.fillText("紅字表示途經街道", x + 34, legendY + 11);
-    setFont(ctx, 10.5);
-    ctx.fillText("Roads observed are shown in red", x + 12, legendY + 25);
+    setFont(ctx, 15, "", true);
+    ctx.fillText("紅字表示途經街道，", x + w / 4, legendY + 10);
+    setFont(ctx, 11.5, "bold");
+    ctx.fillText("Roads observed are shown in red,", x + w / 4, legendY + 25);
     ctx.fillStyle = "#000";
-    setFont(ctx, 13.5);
-    ctx.fillText("黑字表示途經車站名稱", x + w / 2 + 6, legendY + 11);
-    setFont(ctx, 10.5);
-    ctx.fillText("bus stops observed are shown in black", x + w / 2 + 6, legendY + 25);
+    setFont(ctx, 15, "", true);
+    ctx.fillText("黑字表示途經車站名稱", x + w * 3 / 4, legendY + 10);
+    setFont(ctx, 11.5, "bold");
+    ctx.fillText("bus stops observed are shown in black.", x + w * 3 / 4, legendY + 25);
 }
 
 /* ---------------- 右邊資料欄 ---------------- */
