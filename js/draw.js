@@ -471,8 +471,9 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         ctx.fillStyle = colorAt(i);
         const bh = outEdges[i + 1] - outEdges[i];
         if (project.layout === "single") {
-            ctx.fillRect(singleLineX - 10, outEdges[i],
-                x + w - (singleLineX - 10), bh);
+            /* 底色唔超過向下箭嘴左邊 */
+            ctx.fillRect(singleLineX - 6.5, outEdges[i],
+                x + w - (singleLineX - 6.5), bh);
         } else {
             ctx.fillRect(rightLineX, outEdges[i], x + w - rightLineX, bh);
         }
