@@ -274,7 +274,19 @@ function bindEvents() {
         projectToUI();
         generatePreview();
     };
-    ["hkbusRouteVersion", "hkbusTtVersion", "hkbusFareVersion"].forEach(id =>
+    $("hkbusRouteVersion").addEventListener("change", () => {
+        /* 走線版本日期同步揀返同年代時間表 */
+        const data = APP.hkbusData;
+        if (data) {
+            const rv = data.routeVersions[+$("hkbusRouteVersion").value || 0];
+            const date = data.dateOf(rv.label);
+            const ti = data.timetableVersions.findIndex(v =>
+                data.dateOf(v.label) === date);
+            if (ti >= 0) $("hkbusTtVersion").value = ti;
+        }
+        applyHkbusVersions();
+    });
+    ["hkbusTtVersion", "hkbusFareVersion"].forEach(id =>
         $(id).addEventListener("change", applyHkbusVersions));
     $("hkbusImportBtn").addEventListener("click", async () => {
         const url = $("hkbusUrl").value.trim();
