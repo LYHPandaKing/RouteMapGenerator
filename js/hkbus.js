@@ -46,6 +46,9 @@ const HkbusImport = (() => {
                 (m, a, b) => b && !b.includes("=") ? `${a}（${b}）` : a)
             .replace(/\{\{bl\|([^}|]+)\|([^}|]+)\|([^}|]+)\}\}/g, "$1（$2）$3")
             .replace(/\{\{bs\|([^}|]+)[^}]*\}\}/g, "$1")
+            .replace(/\{\{bsr\|([^}|]+)[^}]*\}\}/g, "$1")
+            .replace(/\{\{btr\|([^}|]+)[^}]*\}\}/g, "$1鐵路站")
+            .replace(/\{\{Af\|([^}|]+)\|([^}|]+)[^}]*\}\}/g, "$1（$2）")
             .replace(/\{\{pti\|([^}|]+)(?:\|([^}|]+))?[^}]*\}\}/g, (m, a, b) => b || a)
             .replace(/\{\{ptir\|([^}|]+)[^}]*\}\}/g, "$1鐵路站")
             .replace(/\{\{h\|([^}|]+)[^}]*\}\}/g, "$1")
@@ -243,6 +246,14 @@ const HkbusImport = (() => {
             for (let i = 1; i < parts.length; i += 2)
                 chunks.push({ label: clean(parts[i]), body: parts[i + 1] || "" });
         } else chunks.push({ label: "停辦前走線", body: section });
+        /* 往X / 往Y 方向小節配成雙向一個版本 */
+        if (chunks.length === 2 && chunks.every(c => /^往/.test(c.label))) {
+            const a = parseRoutemapTables(chunks[0].body);
+            const b = parseRoutemapTables(chunks[1].body);
+            if (a.length && b.length)
+                return [{ label: "停辦前走線（雙向）",
+                    outbound: a[0].stops, inbound: b[0].stops }];
+        }
         chunks.forEach(chunk => {
             /* 歷年走線入面再按 HideH 日期分 */
             const hides = chunk.body.split(/\{\{HideH\|([^}]+)\}\}/);
