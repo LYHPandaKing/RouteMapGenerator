@@ -471,7 +471,13 @@ function bindEvents() {
             logo: "assets/citybus-logo.svg" },
         nlb: { welcomeTc: "歡迎乘搭新大嶼山巴士", welcomeEn: "Welcome aboard",
             hotlineNumber: "2984 9848", websiteText: "www.nlb.com.hk",
-            logo: "assets/nlb-logo.png" }
+            logo: "assets/nlb-logo.png" },
+        mtr: { welcomeTc: "歡迎乘搭港鐵巴士", welcomeEn: "Welcome aboard",
+            hotlineNumber: "2881 8888", websiteText: "www.mtr.com.hk",
+            logo: "assets/mtr-logo.svg" },
+        kcr: { welcomeTc: "歡迎乘搭九廣鐵路巴士", welcomeEn: "Welcome aboard",
+            hotlineNumber: "2929 3399", websiteText: "www.kcrc.com",
+            logo: "assets/kcr-logo.svg" }
     };
     $("companyPreset").addEventListener("change", e => {
         const p = APP.project;
