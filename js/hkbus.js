@@ -50,7 +50,8 @@ const HkbusImport = (() => {
             .replace(/\{\{btr\|([^}|]+)[^}]*\}\}/g, "$1鐵路站")
             .replace(/\{\{Af\|([^}|]+)\|([^}|]+)[^}]*\}\}/g, "$1（$2）")
             .replace(/\{\{ptie\|([^}|]+)[^}]*\}\}/g, "$1總站")
-            .replace(/\{\{pti\|([^}|]+)(?:\|([^}|]+))?[^}]*\}\}/g, (m, a, b) => b || a)
+            .replace(/\{\{pti\|([^}|]+)(?:\|([^}|]+))?[^}]*\}\}/g,
+                (m, a, b) => b && !b.includes("=") ? b : a)
             .replace(/\{\{ptir\|([^}|]+)[^}]*\}\}/g, "$1鐵路站")
             .replace(/\{\{h\|([^}|]+)[^}]*\}\}/g, "$1")
             .replace(/\{\{Dist\|([^}|]+)\|([^}|]+)[^}]*\}\}/g, "$1（$2）")
@@ -59,6 +60,7 @@ const HkbusImport = (() => {
             .replace(/\[\[([^|\]]+)\|([^\]]+)\]\]/g, "$2")
             .replace(/\[\[([^\]]+)\]\]/g, "$1")
             .replace(/\{\{[^}]*\}\}/g, "")
+            .replace(/<[^>]+>/g, "")
             .replace(/'''?/g, "")
             .replace(/\s+/g, " ").trim();
         return s;
@@ -77,7 +79,7 @@ const HkbusImport = (() => {
         const ptie = cell.match(/\{\{ptie\|([^}|]+)/);
         if (ptie) return ptie[1] + "總站";
         const pti = cell.match(/\{\{pti\|([^}|]+)(?:\|([^}|]+))?/);
-        if (pti) return pti[2] ? pti[2] : pti[1];
+        if (pti) return pti[2] && !pti[2].includes("=") ? pti[2] : pti[1];
         const bs = cell.match(/\{\{bsr?\|([^}|]+)(?:\|([^}|]+))?/);
         if (bs) return bs[2] && !bs[2].includes("=")
             ? `${bs[1]} (${bs[2]})` : bs[1];
@@ -192,18 +194,69 @@ const HkbusImport = (() => {
         });
         return lines.join("\n");
     }
+    /* 將單方向時間表文字拆成 day sections 供雙向合併 */
+    function splitTtDays(text) {
+        const days = [];
+        let cur = null;
+        text.split("\n").forEach(line => {
+            const m = line.match(/^\[(.+)\]$/);
+            if (m) { cur = { day: m[1], rows: [] }; days.push(cur); return; }
+            if (!cur) { cur = { day: "", rows: [] }; days.push(cur); }
+            cur.rows.push(line);
+        });
+        return days;
+    }
+    function mergeTtDirections(outText, inText) {
+        const outDays = splitTtDays(outText);
+        const inDays = splitTtDays(inText);
+        const dayNames = [...new Set([...outDays, ...inDays].map(d => d.day))];
+        const lines = [];
+        const cell = line => line ? (line.split("||")[0] || "").trim() : "";
+        dayNames.forEach(day => {
+            const o = (outDays.find(d => d.day === day) || {}).rows || [];
+            const i = (inDays.find(d => d.day === day) || {}).rows || [];
+            if (day) lines.push(`[${day}]`);
+            for (let k = 0; k < Math.max(o.length, i.length); k++) {
+                const oc = cell(o[k]), ic = cell(i[k]);
+                if (!oc && !ic) continue;
+                lines.push(`${oc} || ${ic}`);
+            }
+        });
+        return lines.join("\n");
+    }
     function parseTimetableVersions(section) {
         const versions = [];
-        /* 表格版：每張表一個版本，標題取表首日期 */
-        const tables = section.match(/\{\|[\s\S]*?\n\|\}/g) || [];
-        tables.forEach(tbl => {
+        /* 逐行掃描：記低目前日期小節標題，再逐張表處理。
+           同一小節兩張單向表（由不同總站開出）係去／回程，合併；
+           雙向表或不同年代嘅表各自一個版本。 */
+        const items = [];
+        let heading = "";
+        const tokenRe = /^===+(.+?)(?:===+)?\s*$|\{\|[\s\S]*?\n\|\}/gm;
+        let m;
+        while ((m = tokenRe.exec(section))) {
+            if (m[1] !== undefined) { heading = clean(m[1]); continue; }
+            const tbl = m[0];
             const text = parseTimetableTable(tbl);
-            if (!text) return;
-            const labelMatch = clean(tbl.slice(0, 400))
-                .match(/\d{4}年\d{1,2}月\d{1,2}日[^|]*/);
-            versions.push({ label: labelMatch ? labelMatch[0].trim() : "時間表",
-                text });
-        });
+            if (!text) continue;
+            const origins = [...tbl.slice(0, 600).matchAll(/由(.+?)開出/g)]
+                .map(x => clean(x[1]));
+            const headDate = clean(tbl.slice(0, 400))
+                .match(/\d{4}年(?:\d{1,2}月)?(?:\d{1,2}日)?[^|]*/);
+            const label = /\d{4}年/.test(heading) ? heading
+                : headDate ? headDate[0].trim() : (heading || "時間表");
+            items.push({ label, heading, origins, text });
+        }
+        for (let i = 0; i < items.length; i++) {
+            const a = items[i], b = items[i + 1];
+            if (b && a.heading && a.heading === b.heading &&
+                a.origins.length === 1 && b.origins.length === 1 &&
+                a.origins[0] !== b.origins[0]) {
+                versions.push({ label: a.label,
+                    text: mergeTtDirections(a.text, b.text) });
+                i++;
+            } else versions.push({ label: a.label, text: a.text });
+        }
+        if (versions.length) return versions;
         if (versions.length) return versions;
         /* 條列版：按日期小節分版本 */
         const parts = section.split(/\n===(?!=)(.+?)===(?!=)/);
@@ -289,15 +342,25 @@ const HkbusImport = (() => {
             for (let i = 1; i < parts.length; i += 2)
                 chunks.push({ label: clean(parts[i]), body: parts[i + 1] || "" });
         } else chunks.push({ label: "停辦前走線", body: section });
-        /* 往X / 往Y 方向小節配成雙向一個版本 */
-        if (chunks.length === 2 && chunks.every(c => /^往/.test(c.label))) {
-            const a = parseRoutemapTables(chunks[0].body);
-            const b = parseRoutemapTables(chunks[1].body);
-            if (a.length && b.length)
-                return [{ label: "停辦前走線（雙向）",
-                    outbound: a[0].stops, inbound: b[0].stops }];
+        /* 往X / 往Y 方向小節配成雙向（同前綴嘅連續兩節，保持原次序） */
+        const prefix = c => c.label.replace(/往[^往]*$/, "").trim();
+        const pairedAt = {};
+        const consumed = new Set();
+        for (let i = 0; i + 1 < chunks.length; i++) {
+            if (consumed.has(i)) continue;
+            const a = chunks[i], b = chunks[i + 1];
+            if (!/往/.test(a.label) || !/往/.test(b.label) ||
+                prefix(a) !== prefix(b)) continue;
+            const ta = parseRoutemapTables(a.body);
+            const tb = parseRoutemapTables(b.body);
+            if (!ta.length || !tb.length) continue;
+            pairedAt[i] = { label: prefix(a) || "停辦前走線（雙向）",
+                outbound: ta[0].stops, inbound: tb[0].stops };
+            consumed.add(i); consumed.add(i + 1);
         }
-        chunks.forEach(chunk => {
+        chunks.forEach((chunk, idx) => {
+            if (pairedAt[idx]) { versions.push(pairedAt[idx]); return; }
+            if (consumed.has(idx)) return;
             /* 歷年走線入面再按 HideH 日期分 */
             const hides = chunk.body.split(/\{\{HideH\|([^}]+)\}\}/);
             const subs = hides.length > 1
@@ -339,7 +402,20 @@ const HkbusImport = (() => {
                 }
             });
         });
-        return versions;
+        /* HideH 往X／往Y 單向版本（同日期前綴）配成雙向 */
+        const pairedVersions = [];
+        for (let i = 0; i < versions.length; i++) {
+            const a = versions[i], b = versions[i + 1];
+            const pre = v => v.label.replace(/往[^往]*$/, "").trim();
+            if (b && !a.inbound.length && !b.inbound.length &&
+                /往/.test(a.label) && /往/.test(b.label) &&
+                pre(a) && pre(a) === pre(b)) {
+                pairedVersions.push({ label: pre(a),
+                    outbound: a.outbound, inbound: b.outbound });
+                i++;
+            } else pairedVersions.push(a);
+        }
+        return pairedVersions;
     }
     async function importFromUrl(url) {
         const m = url.match(/hkbus\.fandom\.com\/(?:zh\/)?wiki\/([^?#]+)/);
@@ -377,8 +453,13 @@ const HkbusImport = (() => {
                 const em = after.match(/[A-Z][A-Za-z'&.,()\- ]{2,}/);
                 if (em) formerEn = em[0].trim();
             }
-            const eng = formerEn ||
+            let eng = formerEn ||
                 (page.match(/\|\s*engname\s*=\s*([^\n|]+)/) || [])[1];
+            if (!eng && /站$/.test(s.tc)) {
+                const bold = page.slice(0, 300)
+                    .match(/'''([A-Z][A-Za-z .&-]+Station)'''/);
+                if (bold) eng = bold[1];
+            }
             if (eng) {
                 let en = clean(eng);
                 if (!/轉車站|轉乘站/.test(s.tc))
