@@ -162,7 +162,7 @@ const HkbusImport = (() => {
                 return;
             }
             const times = texts.filter(t => /\d{1,2}:\d{2}/.test(t) || t === "－" || t === "-");
-            const freq = texts.find(t => /^\d+(-\d+)?$/.test(t));
+            const freq = texts.find(t => /^\d+([-／/]\d+)?$/.test(t));
             if (!times.length) return;
             /* 只有數班：逐班時間列出，唔用班次欄 */
             const fixed = times.length === 1
