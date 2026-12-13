@@ -339,8 +339,11 @@ function drawEntryColumn(ctx, entries, opts) {
             setFont(ctx, size, "", true);
             ctx.fillText(oneLine, textX, cy);
         } else {
-            /* 官方中英行距相對窄 */
-            const lineGap = Math.min(plan.unit * item.weight * 0.52, tcSize * 0.92);
+            /* 密集時同站中英行距再收窄，站與站之間留返空間，
+               避免誤讀成上英下中 */
+            const dense = plan.unit * item.weight < tcSize * 1.9;
+            const lineGap = Math.min(plan.unit * item.weight * 0.52,
+                tcSize * (dense ? 0.76 : 0.92));
             const s1 = fitFontSize(ctx, tc, textMaxW, tcSize, "", 10, true);
             setFont(ctx, s1, "", true);
             ctx.fillText(tc, textX, cy - lineGap / 2);
@@ -849,8 +852,8 @@ function drawTimetable(ctx, project, x, y, w, h) {
         (dual && originLong(project.terminusBottom)));
     const drawOrigin = (ox, terminus) => {
         const nameW = (raised || !showFreq) ? colW - 20 : colW - 76;
-        const tcY = raised ? cy + 30 : cy + 13;
-        const enY = raised ? cy + 47 : cy + 31;
+        const tcY = raised ? cy + 37 : cy + 13;
+        const enY = raised ? cy + 53 : cy + 31;
         ctx.textAlign = "left";
         const tcText = `${terminus.tc || ""}開`;
         setFont(ctx, fitFontSize(ctx, tcText, nameW, 15, "bold", 10), "bold");
@@ -870,7 +873,7 @@ function drawTimetable(ctx, project, x, y, w, h) {
     if (dual) drawOrigin(x + colW, project.layout === "special"
         ? (project.terminusBottomLeft || project.terminusBottom)
         : project.terminusBottom);
-    cy += raised ? 58 : 42;
+    cy += raised ? 64 : 42;
 
     const sections = parseTimetable(project.timetableText);
     if (!sections.length) {
