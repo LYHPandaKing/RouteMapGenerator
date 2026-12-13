@@ -1166,6 +1166,7 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
     const fareH = bottomY - bottomFixed - cy;
     drawFareTable(ctx, project, x, cy, w, fareH);
     cy += fareH + 6;
+    if (ctx.setGroup) ctx.setGroup("生效日期及熱線");
 
     if (hasDate) {
         ctx.fillStyle = COL.signRed;
