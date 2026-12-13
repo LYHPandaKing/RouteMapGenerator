@@ -330,18 +330,45 @@ const HkbusImport = (() => {
                     sections });
             }
         }
+        if (!versions.length && /全程收費/.test(section)) {
+            /* 現存路線現行收費表：全程＋分段，金額在模板內 */
+            const sections = [];
+            let fullFare = null, dirTo = "";
+            for (const row of section.split(/\n\|-/).slice(1)) {
+                let cells = splitCells(row.replace(/^\s*[|!]/, ""));
+                cells = cells.filter(c => !/^style\s*=/.test(c) &&
+                    !/^colspan\s*=/.test(c));
+                if (!cells.length) continue;
+                const head = clean(cells[0]);
+                const dirM = head.match(/往(.+?)方向/);
+                if (dirM) { dirTo = dirM[1]; continue; }
+                if (cells.length < 2) continue;
+                let amt = cells[1];
+                if (/\{\{/.test(amt)) amt = await expandTemplate(amt.trim());
+                const fare = (amt.match(/\$([\d.]+)/) ||
+                    amt.match(/^\s*([\d.]+)/) || [])[1];
+                if (!fare) continue;
+                if (/全程/.test(head)) fullFare = parseFloat(fare);
+                else if (/起$/.test(head))
+                    sections.push({ from: head.replace(/起$/, ""),
+                        to: dirTo, fare: parseFloat(fare) });
+            }
+            if (fullFare != null)
+                versions.push({ label: "現行收費", fullFare,
+                    section: sections[0] || null, sections });
+        }
         if (!versions.length && /免費/.test(section))
             versions.push({ label: "免費", fullFare: 0, section: null });
         return versions;
     }
-    function parseRouteVersions(section) {
+    function parseRouteVersions(section, cancelled) {
         const versions = [];
         const chunks = [];
         const parts = section.split(/\n===(?!=)(.+?)===(?!=)/);
         if (parts.length > 1) {
             for (let i = 1; i < parts.length; i += 2)
                 chunks.push({ label: clean(parts[i]), body: parts[i + 1] || "" });
-        } else chunks.push({ label: "停辦前走線", body: section });
+        } else chunks.push({ label: cancelled ? "停辦前走線" : "現行走線", body: section });
         /* 往X / 往Y 方向小節配成雙向（同前綴嘅連續兩節，保持原次序） */
         const prefix = c => c.label.replace(/往[^往]*$/, "").trim();
         const pairedAt = {};
@@ -354,7 +381,7 @@ const HkbusImport = (() => {
             const ta = parseRoutemapTables(a.body);
             const tb = parseRoutemapTables(b.body);
             if (!ta.length || !tb.length) continue;
-            pairedAt[i] = { label: prefix(a) || "停辦前走線（雙向）",
+            pairedAt[i] = { label: prefix(a) || (cancelled ? "停辦前走線（雙向）" : "現行走線（雙向）"),
                 outbound: ta[0].stops, inbound: tb[0].stops };
             consumed.add(i); consumed.add(i + 1);
         }
@@ -432,7 +459,7 @@ const HkbusImport = (() => {
                 .replace(/線.*$/, "")).trim();
         const routeSection = (txt.split(/==行車路線==/)[1] || "")
             .split(/\n==[^=]/)[0];
-        const routeVersions = parseRouteVersions(routeSection);
+        const routeVersions = parseRouteVersions(routeSection, /已取消巴士路線資訊/.test(txt));
         if (!routeVersions.length)
             throw new Error("此條目沒有行車路線表，無法自動匯入站點。");
         const all = routeVersions.flatMap(v => [...v.outbound, ...v.inbound]);
