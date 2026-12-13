@@ -47,7 +47,12 @@ window.addEventListener("DOMContentLoaded", () => {
     APP.loading = true;
     restoreDraftOrShare().then(restored => {
         APP.loading = false;
-        if (restored) projectToUI();
+        if (restored) {
+            projectToUI();
+            const st = $("searchStatus");
+            if (st && APP.project.routeNo)
+                st.textContent = `已回復草稿：路線 ${APP.project.routeNo}。`;
+        }
         buildSectionColorUI();
         loadDefaultLogo();
         loadPresetLogo();
