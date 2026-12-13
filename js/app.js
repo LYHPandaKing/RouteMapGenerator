@@ -226,6 +226,63 @@ function bindEvents() {
         syncThemeBtn();
     });
     $("searchBtn").addEventListener("click", searchRoute);
+    /* ---------- 香港巴士大典已取消路線匯入 ---------- */
+    $("hkbusImportBtn").addEventListener("click", async () => {
+        const url = $("hkbusUrl").value.trim();
+        const status = $("hkbusStatus");
+        if (!url) { status.textContent = "請先貼上路線頁面連結。"; return; }
+        if (!confirm("使用此功能將會直接清除現在上述項目填寫的任何資訊，並以匯入的已取消路線資料取代。確定繼續？"))
+            return;
+        status.textContent = "讀取中…";
+        try {
+            const data = await HkbusImport.importFromUrl(url);
+            const p = defaultProject();
+            p.routeNo = data.routeNo;
+            const toEntries = stops => {
+                const entries = [];
+                stops.forEach(s => {
+                    if (s.road && entries.length)
+                        entries.push({ type: "road", tc: s.road, en: "" });
+                    if (data.fare && data.fare.section &&
+                        s.tc === data.fare.section.from &&
+                        /分段/.test(s.remark || ""))
+                        entries.push({ type: "section", tc: "", en: "" });
+                    const e = stopToEntry(s);
+                    if (s.mtr && e.type === "stop") e.type = "mtr";
+                    entries.push(e);
+                });
+                return entries;
+            };
+            p.outbound = toEntries(data.outbound);
+            p.inbound = toEntries(data.inbound);
+            p.layout = data.inbound.length ? "dual" : "single";
+            const first = data.outbound[0], last =
+                data.outbound[data.outbound.length - 1];
+            p.terminusTop = { tc: first.tc, en: first.en || "" };
+            p.terminusBottom = { tc: last.tc, en: last.en || "" };
+            if (data.timetableText) p.timetableText = data.timetableText;
+            if (data.fare && data.fare.fullFare) {
+                p.fareText = `全程 | Full Fare | $${data.fare.fullFare.toFixed(1)}`;
+                if (data.fare.section)
+                    p.fareText += `\n${data.fare.section.from}往${last.tc} | From ${data.fare.section.from} | $${data.fare.section.fare.toFixed(1)}`;
+            }
+            APP.project = p;
+            APP.circularStops = null;
+            APP.editTarget = "outbound";
+            $("editTarget").value = "outbound";
+            projectToUI();
+            generatePreview();
+            const noEn = [...data.outbound, ...data.inbound]
+                .filter(s => !s.en).length;
+            status.textContent = `已匯入「${data.title}」：去程 ${data.outbound.length} 站` +
+                (data.inbound.length ? `、回程 ${data.inbound.length} 站` : "") +
+                (noEn ? `；${noEn} 站未找到英文名，請自行填寫` : "；英文站名齊全") +
+                "。資料請自行核對。";
+        } catch (err) {
+            status.textContent = err.message || "匯入失敗。";
+        }
+    });
+
     let etaTimer = null, etaBlinkTimer = null, etaOn = false;
     APP.refreshEtaIfOn = async () => {
         if (!etaOn) return;
