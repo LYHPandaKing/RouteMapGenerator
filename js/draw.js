@@ -411,6 +411,7 @@ function drawEntryColumn(ctx, entries, opts) {
 }
 
 function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
+    if (ctx.setGroup) ctx.setGroup("站名路線圖");
     const special = project.layout === "special";
     const topBandH = special ? 84 : 54;
     const bottomBandH = project.layout === "circular" ? 74 : special ? 84 : 54;
@@ -715,6 +716,7 @@ let logoImage = null;
 function setLogoImage(img) { logoImage = img; }
 
 function drawRightHeader(ctx, project, x, y, w) {
+    if (ctx.setGroup) ctx.setGroup("標題");
     const h = 126;
     ctx.fillStyle = COL.brown;
     ctx.fillRect(x, y, 182, 46);
@@ -819,6 +821,7 @@ function measureTimetable(project) {
 }
 
 function drawTimetable(ctx, project, x, y, w, h) {
+    if (ctx.setGroup) ctx.setGroup("時間表");
     ctx.fillStyle = "#ffffff";
     roundRect(ctx, x, y, w, h, 8);
     ctx.fill();
@@ -1008,6 +1011,7 @@ function drawTimetable(ctx, project, x, y, w, h) {
 }
 
 function drawFareTable(ctx, project, x, y, w, h) {
+    if (ctx.setGroup) ctx.setGroup("收費表");
     ctx.fillStyle = "#f9e784";
     roundRect(ctx, x, y, w, h, 8);
     ctx.fill();

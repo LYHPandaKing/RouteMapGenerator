@@ -538,7 +538,7 @@ function bindEvents() {
     $("downloadSvgBtn").addEventListener("click", () => {
         uiToProject();
         setEtaOverlay(null);
-        downloadLayeredSVG(APP.project, APP.project.routeNo);
+        downloadVectorSVG(APP.project, APP.project.routeNo);
         if (APP.etaData && $("etaOverlayBtn").textContent.includes("關閉"))
             setEtaOverlay(APP.etaData);
         generatePreview();

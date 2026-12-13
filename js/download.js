@@ -96,25 +96,119 @@ function renderScaled(project, scale) {
     return c;
 }
 
-/* 分圖層 SVG：左圖／右欄各自一個圖層（4 倍解像嵌入） */
-function downloadLayeredSVG(project, routeNo) {
-    const scale = 4;
-    const full = renderScaled(project, scale);
-    const layer = (x, w) => {
-        const c = document.createElement("canvas");
-        c.width = w * scale; c.height = PAGE.height * scale;
-        c.getContext("2d").drawImage(full, x * scale, 0, w * scale,
-            PAGE.height * scale, 0, 0, w * scale, PAGE.height * scale);
-        return c.toDataURL("image/png");
+/* 向量 SVG：錄製繪圖指令，按元素分類群組，每段文字獨立圖層 */
+function downloadVectorSVG(project, routeNo) {
+    const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const measureCtx = document.createElement("canvas").getContext("2d");
+    const groups = new Map();
+    let group = "背景";
+    const imgCache = new Map();
+    const imageHref = img => {
+        if (!imgCache.has(img)) {
+            const c = document.createElement("canvas");
+            c.width = img.naturalWidth || img.width;
+            c.height = img.naturalHeight || img.height;
+            c.getContext("2d").drawImage(img, 0, 0);
+            imgCache.set(img, c.toDataURL("image/png"));
+        }
+        return imgCache.get(img);
     };
-    const svg = `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${PAGE.width}" height="${PAGE.height}" viewBox="0 0 ${PAGE.width} ${PAGE.height}">
-<g id="background"><rect width="${PAGE.width}" height="${PAGE.height}" fill="#ffffff"/></g>
-<g id="route-diagram"><image x="0" y="0" width="548" height="${PAGE.height}" xlink:href="${layer(0, 548)}"/></g>
-<g id="right-column"><image x="548" y="0" width="${PAGE.width - 548}" height="${PAGE.height}" xlink:href="${layer(548, PAGE.width - 548)}"/></g>
-</svg>`;
+    const ctx = {
+        fillStyle: "#000", strokeStyle: "#000", lineWidth: 1,
+        font: "10px sans-serif", textAlign: "left", textBaseline: "alphabetic",
+        globalAlpha: 1, _m: [1, 0, 0, 1, 0, 0], _stack: [], _path: [],
+        setGroup(name) { group = name; },
+        _add(el) {
+            if (!groups.has(group)) groups.set(group, []);
+            groups.get(group).push(el);
+        },
+        _pt(x, y) {
+            const m = this._m;
+            return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+        },
+        _transformAttr() {
+            const m = this._m;
+            return (m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 &&
+                m[4] === 0 && m[5] === 0) ? ""
+                : ` transform="matrix(${m.map(v => +v.toFixed(3)).join(" ")})"`;
+        },
+        save() {
+            this._stack.push({ m: [...this._m], fillStyle: this.fillStyle,
+                strokeStyle: this.strokeStyle, lineWidth: this.lineWidth,
+                font: this.font, textAlign: this.textAlign,
+                textBaseline: this.textBaseline, globalAlpha: this.globalAlpha });
+        },
+        restore() {
+            const s = this._stack.pop();
+            if (s) { this._m = s.m; Object.assign(this, s); delete this.m; }
+        },
+        translate(x, y) {
+            const m = this._m;
+            this._m = [m[0], m[1], m[2], m[3],
+                m[4] + m[0] * x + m[2] * y, m[5] + m[1] * x + m[3] * y];
+        },
+        scale(x, y) {
+            const m = this._m;
+            this._m = [m[0] * x, m[1] * x, m[2] * y, m[3] * y, m[4], m[5]];
+        },
+        measureText(t) { measureCtx.font = this.font; return measureCtx.measureText(t); },
+        beginPath() { this._path = []; },
+        moveTo(x, y) { const p = this._pt(x, y); this._path.push(`M${p[0].toFixed(1)} ${p[1].toFixed(1)}`); },
+        lineTo(x, y) { const p = this._pt(x, y); this._path.push(`L${p[0].toFixed(1)} ${p[1].toFixed(1)}`); },
+        arcTo(x1, y1, x2, y2) { this.lineTo(x1, y1); },
+        arc(x, y, r, a0, a1) {
+            const steps = 24;
+            for (let i = 0; i <= steps; i++) {
+                const a = a0 + (a1 - a0) * i / steps;
+                const px = x + r * Math.cos(a), py = y + r * Math.sin(a);
+                if (i === 0 && !this._path.length) this.moveTo(px, py);
+                else this.lineTo(px, py);
+            }
+        },
+        closePath() { this._path.push("Z"); },
+        clip() { /* 圓角裁剪忽略，圖形本身已按邊界繪製 */ },
+        fill() {
+            if (this._path.length) this._add(
+                `<path d="${this._path.join(" ")}" fill="${esc(this.fillStyle)}"/>`);
+        },
+        stroke() {
+            if (this._path.length) this._add(
+                `<path d="${this._path.join(" ")}" fill="none" stroke="${esc(this.strokeStyle)}" stroke-width="${this.lineWidth}"/>`);
+        },
+        fillRect(x, y, w, h) {
+            const p = this._pt(x, y), sx = this._m[0], sy = this._m[3];
+            this._add(`<rect x="${p[0].toFixed(1)}" y="${p[1].toFixed(1)}" width="${(w * sx).toFixed(1)}" height="${(h * sy).toFixed(1)}" fill="${esc(this.fillStyle)}"/>`);
+        },
+        strokeRect(x, y, w, h) {
+            const p = this._pt(x, y), sx = this._m[0], sy = this._m[3];
+            this._add(`<rect x="${p[0].toFixed(1)}" y="${p[1].toFixed(1)}" width="${(w * sx).toFixed(1)}" height="${(h * sy).toFixed(1)}" fill="none" stroke="${esc(this.strokeStyle)}" stroke-width="${this.lineWidth}"/>`);
+        },
+        fillText(text, x, y) {
+            if (!String(text).trim()) return;
+            const m = this.font.match(/(bold\s+)?([\d.]+)px\s+(.+)/);
+            const size = m ? m[2] : 12, weight = m && m[1] ? "bold" : "normal";
+            const family = m ? m[3] : "sans-serif";
+            const anchor = this.textAlign === "center" ? "middle"
+                : this.textAlign === "right" ? "end" : "start";
+            const baseline = this.textBaseline === "middle"
+                ? ` dominant-baseline="middle"` : "";
+            const p = this._pt(x, y);
+            const scaled = this._m[0] !== 1 || this._m[3] !== 1;
+            const xy = scaled ? [x, y] : p;
+            this._add(`<text x="${xy[0].toFixed(1)}" y="${xy[1].toFixed(1)}" font-family="${esc(family)}" font-size="${size}" font-weight="${weight}" fill="${esc(this.fillStyle)}" text-anchor="${anchor}"${baseline}${scaled ? this._transformAttr() : ""}>${esc(text)}</text>`);
+        },
+        drawImage(img, x, y, w, h) {
+            const p = this._pt(x, y);
+            this._add(`<image x="${p[0].toFixed(1)}" y="${p[1].toFixed(1)}" width="${(w * this._m[0]).toFixed(1)}" height="${(h * this._m[3]).toFixed(1)}" href="${imageHref(img)}"/>`);
+        }
+    };
+    drawRouteMap(ctx, project);
+    const body = [...groups.entries()].map(([name, els]) =>
+        `<g id="${esc(name)}">\n${els.join("\n")}\n</g>`).join("\n");
+    const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE.width}" height="${PAGE.height}" viewBox="0 0 ${PAGE.width} ${PAGE.height}">\n${body}\n</svg>`;
     downloadBlob(new Blob([svg], { type: "image/svg+xml" }),
-        `kmb-${routeNo || "route"}-layered.svg`);
+        `kmb-${routeNo || "route"}.svg`);
 }
 
 /* 600 dpi A4 PDF：手機可解的最高實用解像，分條嵌入避免空白 */
