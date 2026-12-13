@@ -17,11 +17,18 @@ function downloadBlob(blob, filename) {
 }
 
 function downloadPNG(project, routeNo) {
-    /* 手機可承受最高解像：5 倍重繪 4770×6600（同 600dpi PDF 同級） */
-    const canvas = renderScaled(project, 5);
+    /* 尺寸維持 954×1320：4 倍超取樣重繪再高質縮小，
+       文字同標誌邊緣最清晰 */
+    const big = renderScaled(project, 4);
+    const canvas = document.createElement("canvas");
+    canvas.width = PAGE.width; canvas.height = PAGE.height;
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(big, 0, 0, PAGE.width, PAGE.height);
     canvas.toBlob(blob => {
         if (blob) downloadBlob(blob,
-            `kmb-${routeNo || "route"}-4770x6600.png`);
+            `kmb-${routeNo || "route"}-954x1320.png`);
     }, "image/png");
 }
 
