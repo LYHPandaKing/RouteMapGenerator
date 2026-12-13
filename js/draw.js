@@ -160,7 +160,7 @@ function drawIcon(ctx, type, cx, cy, size) {
         ctx.fillText("H", cx, cy + 1);
     } else if (type === "mtr" && iconImages.mtr &&
         iconImages.mtr.complete && iconImages.mtr.naturalWidth) {
-        const dw = s * 1.15, dh = dw * 52 / 65;
+        const dw = s * 0.98, dh = dw * 52 / 65;
         ctx.drawImage(iconImages.mtr, cx - dw / 2, cy - dh / 2, dw, dh);
     } else if (type === "mtr") {
         ctx.strokeStyle = COL.roadRed;
