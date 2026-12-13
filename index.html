@@ -9,7 +9,7 @@
     <meta name="description" content="融合九巴開放數據，復刻舊款車廂路線圖（954×1320）：自動載入站點、編輯街道／分段／時間表／收費表，下載同尺寸 PNG 及 A4 PDF，支援多路線資料庫 export／import。非官方工具。">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22></text></svg>">
 
-    <link rel="stylesheet" href="style.css?v=87">
+    <link rel="stylesheet" href="style.css?v=88">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -40,7 +40,7 @@
         <h1>九巴舊版路線圖生成器</h1>
             <button id="themeToggle" type="button">深色模式</button>
         <p class="subtitle">非官方工具，復刻舊款車廂路線圖（954 × 1320）</p>
-        <p class="subtitle">用法：① 搜尋路線 → ② 按「加入途經街道」同「自動載入時間表＋車費」→ ③ 下載 PNG／PDF。其餘設定可按需要再改。</p>
+        <p class="subtitle">用法：① 搜尋路線 → ② 按「加入途經街道」及「自動載入時間表＋車費」→ ③ 下載 PNG／PDF。其餘設定可按需要再修改。</p>
     </header>
 
     <div class="main-layout">
@@ -57,7 +57,7 @@
                     <option value="GMB">專線小巴 GMB</option>
                     <option value="MTR">港鐵巴士 MTR Bus</option>
                 </select>
-                <p class="hint">任何公司嘅路線都會轉成舊款九巴款式。</p>
+                <p class="hint">任何公司的路線都會轉成舊款九巴款式。</p>
                 <div class="row">
                     <input id="routeInput" type="text" placeholder="輸入路線編號">
                     <button id="searchBtn">搜尋</button>
@@ -65,7 +65,7 @@
                 <div class="row">
                     <button id="refreshDataBtn">更新全部公司資料</button>
                 </div>
-                <p class="hint">資料唔最新時撳呢個掣，重新向各公司同運輸署攞過。</p>
+                <p class="hint">資料不是最新時按此按鈕，重新向各公司及運輸署取得。</p>
                 <div id="searchStatus" class="status">請輸入路線號碼</div>
 
                 <label class="field-label" for="outboundSelect">去程班次</label>
@@ -89,9 +89,9 @@
                 </select>
 
                 <button id="enableCircular" type="button">開啟循環線</button>
-                <p class="hint">起點同終點相同、但搜尋結果冇自動變循環線時撳呢個掣，再喺上面揀循環點。</p>
+                <p class="hint">起點與終點相同、但搜尋結果未自動變成循環線時按此按鈕，再在上方選擇循環點。</p>
                 <button id="enableSpecial" type="button">開啟早晚特別班</button>
-                <p class="hint">早晚兩班起訖唔同時用：左右欄各填自己嘅總站同標籤。</p>
+                <p class="hint">早晚兩班起訖不同時使用：左右欄各填自己的總站及標籤。</p>
                 <label class="field-label" for="signColor">路線牌底色</label>
                 <select id="signColor">
                     <option value="auto">自動</option>
@@ -144,7 +144,7 @@
 
                 <details class="color-details">
                     <summary>分段顏色</summary>
-                    <p class="hint">改色會同步左圖底色同收費表，並隨資料庫保存。</p>
+                    <p class="hint">改色會同步左圖底色及收費表，並隨資料庫保存。</p>
                     <div id="sectionColors"></div>
                     <button id="resetSectionColors" type="button">還原官方常用色</button>
                     <div class="color-row">
@@ -169,12 +169,12 @@
                     <option value="nlb">嶼巴</option>
                     <option value="blank">空白（全部自訂）</option>
                 </select>
-                <p class="hint">揀公司會自動填歡迎牌、Logo、熱線同網址，之後可再改。</p>
+                <p class="hint">選擇公司會自動填入歡迎牌、Logo、熱線及網址，之後可再修改。</p>
                 <label class="field-label" for="welcomeTc">歡迎牌文字</label>
                 <input id="welcomeTc" type="text" value="歡迎乘搭九龍巴士">
                 <input id="welcomeEn" type="text" value="Welcome aboard">
                 <label class="field-label" for="logoUpload">Logo</label>
-                <p class="hint">上載建議 177×71、SVG 或透明底 PNG。上載嘅 Logo 唔會隨資料庫保存，下次要再上載。</p>
+                <p class="hint">上載建議 177×71、SVG 或透明底 PNG。上載的 Logo 不會隨資料庫保存，下次需重新上載。</p>
                 <input id="logoUpload" type="file" accept="image/*,.svg">
                 <button id="resetLogo" type="button">還原預設 Logo</button>
                 <label class="field-label">熱線文字</label>
@@ -195,8 +195,8 @@
                     <option value="inbound">回程（左欄）</option>
                 </select>
                 <p class="hint">
-                    每行一項：<code>中文 | English</code>，可加 <code>| 緯度,經度</code>（唔會畫上圖）。<br>
-                    冇符號＝車站；<code>@</code>街道；<code>^</code>隧道；<code>#</code>公路；<code>&amp;</code>轉車站；<code>+</code>醫院；<code>%</code>酒店；<code>=</code>港鐵；<code>---</code>分段界線；<code>[[說明</code>…<code>]]</code>框起特殊站。唔想打符號可用下面啲掣。
+                    每行一項：<code>中文 | English</code>，可加 <code>| 緯度,經度</code>（不會畫在圖上）。<br>
+                    沒有符號＝車站；<code>@</code>街道；<code>^</code>隧道；<code>#</code>公路；<code>&amp;</code>轉車站；<code>+</code>醫院；<code>%</code>酒店；<code>=</code>港鐵；<code>---</code>分段界線；<code>[[說明</code>…<code>]]</code>框起特殊站。不想輸入符號可使用下方按鈕。
                 </p>
                 <div class="row wrap">
                     <button class="insert-btn" data-prefix="@">＋街道</button>
@@ -210,7 +210,7 @@
                     <button class="insert-btn" data-prefix="[[">＋特殊框開始</button>
                     <button class="insert-btn" data-prefix="]]">＋特殊框結束</button>
                 </div>
-                <textarea id="entryList" rows="20" placeholder="搜尋路線後站點會自動載入到這裡，可自由增刪街道、隧道、分段界線"></textarea>
+                <textarea id="entryList" rows="20" placeholder="搜尋路線後站點會自動載入至此，可自由增刪街道、隧道、分段界線"></textarea>
 
                 <button id="osmBtn">加入途經街道</button>
                 <div id="osmStatus" class="status">按行車路徑自動加入途經街道，之後可自行增刪。</div>
@@ -220,8 +220,8 @@
                 <h2>5. 時間表</h2>
                 <button id="govDataBtn">自動載入時間表＋車費</button>
                 <label class="field-label"><input type="checkbox" id="showFreq" checked> 顯示「班次」欄</label>
-                <p class="hint">只有幾班車嘅路線可以取消，時間表只顯示開車時間。</p>
-                <div id="govDataStatus" class="status">用運輸署數據自動填時間表、車費同分段，之後可再改。</div>
+                <p class="hint">只有數班車的路線可以取消，時間表只顯示開車時間。</p>
+                <div id="govDataStatus" class="status">使用運輸署數據自動填入時間表、車費及分段，之後可再修改。</div>
                 <p class="hint">
                     <code>[星期一至星期五 …]</code> 係日別標題；每行 <code>時段 | 班次 || 回程時段 | 班次</code>。<br>
                     <code>!</code> 開頭＝紅字提示；<code>*</code> 開頭＝備註。
@@ -245,7 +245,7 @@
                 <textarea id="interchangeText" rows="4" placeholder="八達通轉乘優惠：…"></textarea>
 
                 <label class="field-label" for="effectiveDate">生效日期</label>
-                <input id="effectiveDate" type="text" placeholder="日 / 月 / 年（留空唔顯示）">
+                <input id="effectiveDate" type="text" placeholder="日 / 月 / 年（留空不顯示）">
             </section>
 
             <section class="card">
@@ -260,9 +260,9 @@
             <section class="card">
                 <h2>8. 路線資料庫</h2>
                 <p class="hint">
-                    將多條路線存入資料庫再匯出做一個檔案，傳畀任何人匯入就生成到同一幅圖；再加路線再匯出會累積。注意：上載嘅 Logo 唔會保存。
+                    將多條路線存入資料庫再匯出成一個檔案，傳給任何人匯入即可生成同一幅圖；再加入路線再匯出會累積。注意：上載的 Logo 不會保存。
                 </p>
-                <div id="dbList" class="db-list">資料庫係空嘅。</div>
+                <div id="dbList" class="db-list">資料庫是空的。</div>
                 <div class="row wrap">
                     <button id="dbAddBtn">加入目前路線</button>
                     <button id="dbExportBtn">匯出資料庫</button>
@@ -308,15 +308,15 @@
 
 </div>
 
-<script src="js/api.js?v=87"></script>
-<script src="js/model.js?v=87"></script>
-<script src="js/draw.js?v=87"></script>
-<script src="js/osm.js?v=87"></script>
-<script src="js/govdata.js?v=87"></script>
-<script src="js/database.js?v=87"></script>
-<script src="js/download.js?v=87"></script>
-<script src="js/eta.js?v=87"></script>
-<script src="js/app.js?v=87"></script>
+<script src="js/api.js?v=88"></script>
+<script src="js/model.js?v=88"></script>
+<script src="js/draw.js?v=88"></script>
+<script src="js/osm.js?v=88"></script>
+<script src="js/govdata.js?v=88"></script>
+<script src="js/database.js?v=88"></script>
+<script src="js/download.js?v=88"></script>
+<script src="js/eta.js?v=88"></script>
+<script src="js/app.js?v=88"></script>
 
 </body>
 

@@ -257,10 +257,10 @@ function bindEvents() {
                 `第${b.rank}班 ${fmt(b.eta)}（${b.stopsAway} 個站外）`)
                 .join("｜") +
               (buses.length > 1
-                ? `｜錯過第1班要等多約 ${Math.max(1,
+                ? `｜錯過第1班需多等約 ${Math.max(1,
                     Math.round(buses[1].eta - buses[0].eta))} 分鐘`
                 : "")
-            : "呢個站暫時冇到站資料。";
+            : "此站暫時沒有到站資料。";
     };
     $("etaDir").addEventListener("change", () => {
         populateEtaStations(); updateEtaFocus(); generatePreview();
@@ -271,7 +271,7 @@ function bindEvents() {
     const refreshEta = async () => {
         uiToProject();
         if (!APP.project.routeNo || !APP.project.outbound.length) {
-            updateStatus("請先搜尋路線，先可以顯示實時到站。", "error");
+            updateStatus("請先搜尋路線，才可顯示實時到站。", "error");
             return false;
         }
         try {
@@ -330,7 +330,7 @@ function bindEvents() {
             await GovData.clearCache();
             updateStatus("資料已更新：" + Object.entries(counts)
                 .map(([k, v]) => `${k} ${v}`).join("、") +
-                "；運輸署時間表／車費快取已清除，下次載入攞最新。", "success");
+                "；運輸署時間表／車費快取已清除，下次載入取得最新資料。", "success");
             if ($("routeInput").value.trim()) await searchRoute();
         } catch (err) {
             updateStatus("更新失敗：" + err.message, "error");
@@ -382,7 +382,7 @@ function bindEvents() {
             APP.project.terminusBottomLeft = { ...APP.project.terminusBottom };
         projectToUI();
         generatePreview();
-        updateStatus("已開啟早晚特別班模式：右欄去程、左欄回程，請填左欄總站同標籤。");
+        updateStatus("已開啟早晚特別班模式：右欄去程、左欄回程，請填寫左欄總站及標籤。");
     });
     ["signColor", "terminusTopTC", "terminusTopEN", "terminusBottomTC",
      "terminusBottomEN", "terminusTopLeftTC", "terminusTopLeftEN",
@@ -717,7 +717,7 @@ async function loadInbound() {
 function enableCircular() {
     const entries = APP.project.outbound.filter(e => e.type !== "section");
     if (entries.length < 3) {
-        updateStatus("請先搜尋並載入路線，先可以開啟循環線。", "error");
+        updateStatus("請先搜尋並載入路線，才可開啟循環線。", "error");
         return;
     }
     APP.project.layout = "circular";
@@ -732,7 +732,7 @@ function enableCircular() {
     populateLoopPoints(split.loopIndex);
     projectToUI();
     generatePreview();
-    updateStatus("已手動開啟循環線：底部總站跟頂部相同，請喺「循環點」揀啱分欄位置。", "success");
+    updateStatus("已手動開啟循環線：底部總站與頂部相同，請在「循環點」選擇分欄位置。", "success");
 }
 
 function populateLoopPoints(selectedIndex) {
