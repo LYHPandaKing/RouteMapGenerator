@@ -233,10 +233,27 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel, position) {
 
 /* 條目排版計劃：官方做法係密集時縮小行距、盡量保持文字大小。
    每項按一行／兩行佔不同高度權重，總高度平均分配。 */
+let hideSupplement = false;
+/* 收起站名補充資料：逗號後所在街道、轉車站前綴（文字框保留原文） */
+function displayEntry(entry) {
+    if (!hideSupplement) return entry;
+    let tc = entry.tc || "", en = entry.en || "";
+    tc = tc.split(/[,，]/)[0].trim();
+    en = en.split(",")[0].trim();
+    if (entry.type === "bbi") {
+        const m = tc.match(/^.*?轉車站\s*-\s*(.+)$/);
+        if (m) tc = m[1].trim();
+        const me = en.match(/^.*?BBI\s*-\s*(.+)$/i);
+        if (me) en = me[1].trim();
+    }
+    return { ...entry, tc, en };
+}
+
 function planColumn(ctx, entries, maxW, height, isRight, forcedFont) {
     const drawable = entries.filter(e => e.type !== "section");
     if (!drawable.length) return { items: [], font: 16, unit: height };
-    const decide = font => drawable.map(entry => {
+    const decide = font => drawable.map(rawEntry => {
+        const entry = displayEntry(rawEntry);
         const tc = entry.tc || "", en = entry.en || "";
         const oneLine = isRight
             ? [tc, en].filter(Boolean).join(" ")
@@ -329,8 +346,9 @@ function drawEntryColumn(ctx, entries, opts) {
         ctx.fillStyle = color;
         ctx.textBaseline = "middle";
         ctx.textAlign = isRight ? "left" : "right";
-        const tc = entry.tc || "";
-        const en = titleCaseEn(entry.en || "");
+        const disp = displayEntry(entry);
+        const tc = disp.tc || "";
+        const en = titleCaseEn(disp.en || "");
         if (!item.twoLines) {
             const oneLine = isRight
                 ? [tc, en].filter(Boolean).join(" ")
@@ -1200,6 +1218,7 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
 /* ---------------- 主繪圖 ---------------- */
 
 function drawRouteMap(ctx, project) {
+    hideSupplement = !!project.hideSupplement;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, PAGE.width, PAGE.height);
     drawRouteDiagram(ctx, project, 8, 8, 540, 1262);

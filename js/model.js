@@ -86,7 +86,8 @@ function defaultProject() {
         timetableText: "",
         fareMode: "single",
         showFreq: true,
-        timetableMode: "auto",      /* single 單向分段 | dual 雙向分段 */
+        timetableMode: "auto",
+        hideSupplement: false,      /* single 單向分段 | dual 雙向分段 */
         fareText: "",
         interchangeText: "",
         fareNoteText: "",
