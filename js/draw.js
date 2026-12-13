@@ -162,6 +162,10 @@ function drawIcon(ctx, type, cx, cy, size) {
         iconImages.mtr.complete && iconImages.mtr.naturalWidth) {
         const dw = s * 0.98, dh = dw * 52 / 65;
         ctx.drawImage(iconImages.mtr, cx - dw / 2, cy - dh / 2, dw, dh);
+    } else if (type === "kcr" && iconImages.kcr &&
+        iconImages.kcr.complete && iconImages.kcr.naturalWidth) {
+        ctx.drawImage(iconImages.kcr, cx - s * 0.55, cy - s * 0.55,
+            s * 1.1, s * 1.1);
     } else if (type === "mtr") {
         ctx.strokeStyle = COL.roadRed;
         ctx.lineWidth = 3.4;
@@ -292,7 +296,7 @@ function drawEntryColumn(ctx, entries, opts) {
     plan.items.forEach(item => {
         const entry = item.entry;
         const cy = opts.top + item.cy;
-        if (["stop", "hospital", "hotel", "mtr", "bbi"].includes(entry.type)) {
+        if (["stop", "hospital", "hotel", "mtr", "kcr", "bbi"].includes(entry.type)) {
             stopIdx++;
             stopPositions.push({ cy, idx: stopIdx });
         }
@@ -300,13 +304,13 @@ function drawEntryColumn(ctx, entries, opts) {
         const color = isRoadLike ? COL.roadRed : "#000000";
 
         /* 黃點完整喺箭頭線上（中心同線重合） */
-        if (["stop", "hospital", "hotel", "mtr", "bbi"].includes(entry.type)) {
+        if (["stop", "hospital", "hotel", "mtr", "kcr", "bbi"].includes(entry.type)) {
             ctx.fillStyle = "#ffe600";
             ctx.beginPath();
             ctx.arc(opts.lineX, cy, 6.2, 0, Math.PI * 2);
             ctx.fill();
         }
-        const sideIcon = ["hospital", "hotel", "mtr"].includes(entry.type);
+        const sideIcon = ["hospital", "hotel", "mtr", "kcr"].includes(entry.type);
         if (sideIcon) {
             /* 官方：極細標誌（約中文字 2/3 高）喺黃點同站名中間，
                站名位置同黃點位置維持不變 */

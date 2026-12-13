@@ -191,7 +191,8 @@ function loadDefaultLogo() {
     const hwImg = new Image();
     hwImg.onload = () => { setHighwayImage(hwImg); generatePreview(); };
     [["tunnel", "assets/tunnel.svg"], ["hospital", "assets/hospital.svg"],
-     ["hotel", "assets/hotel.svg"], ["mtr", "assets/mtr-logo.svg"]]
+     ["hotel", "assets/hotel.svg"], ["mtr", "assets/mtr-logo.svg"],
+     ["kcr", "assets/kcr-logo.svg"]]
         .forEach(([type, src]) => {
             const img = new Image();
             img.onload = () => { setIconImage(type, img); generatePreview(); };
@@ -872,7 +873,7 @@ async function loadGovData() {
                 let stopSeq = 0;
                 (APP.project[dir] || []).forEach(entry => {
                     if (entry.type === "section") return;
-                    if (["stop", "bbi", "hospital", "hotel", "mtr"].includes(entry.type)) {
+                    if (["stop", "bbi", "hospital", "hotel", "mtr", "kcr"].includes(entry.type)) {
                         stopSeq++;
                         if (seqs.has(stopSeq)) {
                             rebuilt.push({ type: "section", tc: "", en: "" });

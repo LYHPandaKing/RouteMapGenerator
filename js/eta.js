@@ -10,7 +10,7 @@ const EtaApi = (() => {
         return isNaN(t) ? null : Math.max(0, (t - Date.now()) / 60000);
     };
     const stopEntries = entries => (entries || []).filter(e =>
-        ["stop", "bbi", "hospital", "hotel", "mtr"].includes(e.type));
+        ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"].includes(e.type));
     const blank = entries => stopEntries(entries).map(() => []);
 
     async function kmb(project, outVariant, inVariant) {

@@ -285,7 +285,7 @@ const GovData = (() => {
         if (!Object.keys(matrix).length) return null;
 
         const stopEntries = dir => (project[dir] || [])
-            .filter(e => ["stop", "bbi", "hospital", "hotel", "mtr"].includes(e.type));
+            .filter(e => ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"].includes(e.type));
         const rows = [];
         const sectionSeqs = [];
         const sectionSeqsByDir = { 1: [], 2: [] };
