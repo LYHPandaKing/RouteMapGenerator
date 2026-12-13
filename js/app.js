@@ -44,7 +44,9 @@ window.addEventListener("DOMContentLoaded", () => {
     APP.canvas.height = PAGE.height;
     APP.ctx = APP.canvas.getContext("2d");
     bindEvents();
+    APP.loading = true;
     restoreDraftOrShare().then(restored => {
+        APP.loading = false;
         if (restored) projectToUI();
         buildSectionColorUI();
         loadDefaultLogo();
@@ -52,7 +54,6 @@ window.addEventListener("DOMContentLoaded", () => {
         generatePreview();
     });
     renderDatabaseList();
-    generatePreview();
 });
 
 let previewTimer = null;
@@ -72,6 +73,7 @@ function generatePreview() {
 const DRAFT_KEY = "rmg-draft-v1";
 let draftTimer = null;
 function scheduleDraftSave() {
+    if (APP.loading) return;
     clearTimeout(draftTimer);
     draftTimer = setTimeout(() => {
         try {
