@@ -543,16 +543,8 @@ function bindEvents() {
             setEtaOverlay(APP.etaData);
         generatePreview();
     });
-    $("downloadPdf1200Btn").addEventListener("click", () => {
-        uiToProject();
-        setEtaOverlay(null);
-        downloadPDF1200(APP.project, APP.project.routeNo);
-        if (APP.etaData && $("etaOverlayBtn").textContent.includes("關閉"))
-            setEtaOverlay(APP.etaData);
-        generatePreview();
-    });
     $("downloadPngBtn").addEventListener("click", () => downloadClean(downloadPNG));
-    $("downloadPdfBtn").addEventListener("click", () => downloadClean(downloadPDF));
+    $("downloadPdfBtn").addEventListener("click", () => downloadClean(() => downloadPDF1200(APP.project, APP.project.routeNo)));
 
     $("dbAddBtn").addEventListener("click", () => {
         uiToProject();
