@@ -241,7 +241,7 @@ function displayEntry(entry) {
     tc = tc.split(/[,，]/)[0].trim();
     en = en.split(",")[0].trim();
     if (entry.type === "bbi") {
-        const m = tc.match(/^.*?轉車站\s*-\s*(.+)$/);
+        const m = tc.match(/^.*?(?:轉車站|轉乘站)\s*-\s*(.+)$/);
         if (m) tc = m[1].trim();
         const me = en.match(/^.*?BBI\s*-\s*(.+)$/i);
         if (me) en = me[1].trim();
@@ -693,6 +693,7 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawArrow(leftLineX, COL.lineUp, "up");
     }
 
+    if (ctx.setGroup) ctx.setGroup("圖例");
     /* 底部橄欖綠圖例條 */
     const legendY = bottomY + 6;
     ctx.fillStyle = COL.olive;

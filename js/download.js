@@ -192,7 +192,9 @@ function downloadVectorSVG(project, routeNo) {
             const anchor = this.textAlign === "center" ? "middle"
                 : this.textAlign === "right" ? "end" : "start";
             const baseline = this.textBaseline === "middle"
-                ? ` dominant-baseline="middle"` : "";
+                ? ` dominant-baseline="middle"`
+                : this.textBaseline === "top"
+                    ? ` dominant-baseline="hanging"` : "";
             const p = this._pt(x, y);
             const scaled = this._m[0] !== 1 || this._m[3] !== 1;
             const xy = scaled ? [x, y] : p;
