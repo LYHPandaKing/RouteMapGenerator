@@ -250,22 +250,15 @@ function bindEvents() {
         const perStop = diffs.length
             ? Math.max(0.5, Math.min(3, diffs[Math.floor(diffs.length / 2)]))
             : 1.2;
+        /* 站數以到站時間除以每站平均行車時間估算，保證遞增 */
+        let prevStops = 0;
         const buses = mine.map((eta, k) => {
-            /* 巴士在上游站 j 的到站時間約為 eta - perStop*(S-j)；
-               該站到站清單有接近此值者，表示巴士尚未到達 j */
-            let segment = -1;
-            for (let j = S - 1; j >= 0; j--) {
-                const expected = eta - perStop * (S - j);
-                if (expected < -perStop * 0.6) break;
-                const up = etasAt(j);
-                if (up.some(m => Math.abs(m - expected) <= perStop * 0.75)) {
-                    segment = j; break;
-                }
-            }
-            if (segment < 0 && eta > perStop * 0.6)
-                segment = Math.max(-1, S - Math.ceil(eta / perStop));
-            return { rank: k + 1, eta, segment,
-                     stopsAway: segment < 0 ? S : S - segment };
+            let stopsAway = eta < 0.5 ? 0
+                : Math.max(1, Math.round(eta / perStop));
+            stopsAway = Math.min(S, Math.max(stopsAway, prevStops + (k ? 1 : 0)));
+            prevStops = stopsAway;
+            return { rank: k + 1, eta,
+                     segment: S - stopsAway, stopsAway };
         });
         setEtaOverlay({ dir, stationIdx: S, buses });
         const fmt = m => m < 1 ? "即將到站" : `約 ${Math.round(m)} 分鐘`;
