@@ -271,7 +271,7 @@ function bindEvents() {
             if (data.fare && data.fare.fullFare) {
                 p.fareText = `全程 | Full Fare | $${data.fare.fullFare.toFixed(1)}`;
                 if (data.fare.section)
-                    p.fareText += `\n${data.fare.section.from}往${last.tc} | From ${data.fare.section.from} | $${data.fare.section.fare.toFixed(1)}`;
+                    p.fareText += `\n${data.fare.section.from}往${last.tc} | From ${(data.outbound.find(s => s.tc === data.fare.section.from) || {}).en || data.fare.section.from} | $${data.fare.section.fare.toFixed(1)}`;
             }
             APP.project = p;
             APP.circularStops = null;
