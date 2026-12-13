@@ -240,12 +240,30 @@ function bindEvents() {
         const etasAt = i => ((APP.etaData[dir] || [])[i] || [])
             .slice().sort((a, b) => a - b);
         const mine = etasAt(S).slice(0, 3);
+        /* 每站平均行車時間（由相鄰站首班到站時間差估算） */
+        const diffs = [];
+        for (let j = 0; j < S; j++) {
+            const a = etasAt(j), b = etasAt(j + 1);
+            if (a.length && b.length && b[0] > a[0]) diffs.push(b[0] - a[0]);
+        }
+        diffs.sort((a, b) => a - b);
+        const perStop = diffs.length
+            ? Math.max(0.5, Math.min(3, diffs[Math.floor(diffs.length / 2)]))
+            : 1.2;
         const buses = mine.map((eta, k) => {
+            /* 巴士在上游站 j 的到站時間約為 eta - perStop*(S-j)；
+               該站到站清單有接近此值者，表示巴士尚未到達 j */
             let segment = -1;
             for (let j = S - 1; j >= 0; j--) {
+                const expected = eta - perStop * (S - j);
+                if (expected < -perStop * 0.6) break;
                 const up = etasAt(j);
-                if (up.length && up[0] <= eta + 0.01) { segment = j; break; }
+                if (up.some(m => Math.abs(m - expected) <= perStop * 0.75)) {
+                    segment = j; break;
+                }
             }
+            if (segment < 0 && eta > perStop * 0.6)
+                segment = Math.max(-1, S - Math.ceil(eta / perStop));
             return { rank: k + 1, eta, segment,
                      stopsAway: segment < 0 ? S : S - segment };
         });
