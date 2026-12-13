@@ -131,8 +131,9 @@ function drawIcon(ctx, type, cx, cy, size) {
         }
     } else if (type === "hospital" && iconImages.hospital &&
         iconImages.hospital.complete && iconImages.hospital.naturalWidth) {
-        ctx.drawImage(iconImages.hospital, cx - s * 0.55, cy - s * 0.55,
-            s * 1.1, s * 1.1);
+        /* 跟港鐵 logo 同高 */
+        ctx.drawImage(iconImages.hospital, cx - s * 0.39, cy - s * 0.39,
+            s * 0.78, s * 0.78);
     } else if (type === "hospital") {
         ctx.fillStyle = "#ffffff";
         ctx.strokeStyle = COL.roadRed;
@@ -145,8 +146,9 @@ function drawIcon(ctx, type, cx, cy, size) {
         ctx.fillRect(cx - s * 0.34, cy - s * 0.11, s * 0.68, s * 0.22);
     } else if (type === "hotel" && iconImages.hotel &&
         iconImages.hotel.complete && iconImages.hotel.naturalWidth) {
-        ctx.drawImage(iconImages.hotel, cx - s * 0.55, cy - s * 0.55,
-            s * 1.1, s * 1.1);
+        /* 跟港鐵 logo 同高 */
+        ctx.drawImage(iconImages.hotel, cx - s * 0.39, cy - s * 0.39,
+            s * 0.78, s * 0.78);
     } else if (type === "hotel") {
         ctx.fillStyle = "#ffffff";
         ctx.strokeStyle = "#1a3a8a";
