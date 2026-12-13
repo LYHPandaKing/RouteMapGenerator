@@ -73,8 +73,12 @@ const HkbusImport = (() => {
         if (ptir) return ptir[1] + "站";
         const pti = cell.match(/\{\{pti\|([^}|]+)(?:\|([^}|]+))?/);
         if (pti) return pti[2] ? pti[2] : pti[1];
-        const bs = cell.match(/\{\{bs\|([^}|]+)/);
+        const bs = cell.match(/\{\{bsr?\|([^}|]+)/);
         if (bs) return bs[1];
+        const af = cell.match(/\{\{Af\|([^}|]+)\|([^}|]+)/);
+        if (af) return af[1];
+        const btr = cell.match(/\{\{btr\|([^}|]+)/);
+        if (btr) return btr[1] + "站";
         return clean(cell);
     }
     function splitCells(row) {
