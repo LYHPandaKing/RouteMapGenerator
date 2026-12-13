@@ -263,7 +263,11 @@ function bindEvents() {
             p.fareText = fv.fullFare === 0
                 ? "全程 | Full Fare | 免費"
                 : `全程 | Full Fare | $${fv.fullFare.toFixed(1)}`;
-            if (fv.section) {
+            if (fv.sections && fv.sections.length) {
+                fv.sections.forEach(sec => {
+                    p.fareText += `\n${sec.from}往${sec.to} | ${sec.from} | $${sec.fare.toFixed(1)}`;
+                });
+            } else if (fv.section) {
                 const fromStop = rv.outbound.find(s => s.tc === fv.section.from);
                 p.fareText += `\n${fv.section.from}往${last.tc} | From ${fromStop && fromStop.en ? fromStop.en : fv.section.from} | $${fv.section.fare.toFixed(1)}`;
             }

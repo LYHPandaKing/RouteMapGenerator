@@ -52,6 +52,8 @@ const HkbusImport = (() => {
             .replace(/\{\{pti\|([^}|]+)(?:\|([^}|]+))?[^}]*\}\}/g, (m, a, b) => b || a)
             .replace(/\{\{ptir\|([^}|]+)[^}]*\}\}/g, "$1鐵路站")
             .replace(/\{\{h\|([^}|]+)[^}]*\}\}/g, "$1")
+            .replace(/\{\{Dist\|([^}|]+)\|([^}|]+)[^}]*\}\}/g, "$1（$2）")
+            .replace(/\{\{L\|\|([^}|]+)[^}]*\}\}/g, "$1")
             .replace(/\{\{MTR\|[^}]*\}\}/g, "")
             .replace(/\[\[([^|\]]+)\|([^\]]+)\]\]/g, "$2")
             .replace(/\[\[([^\]]+)\]\]/g, "$1")
@@ -201,7 +203,7 @@ const HkbusImport = (() => {
         });
         if (versions.length) return versions;
         /* 條列版：按日期小節分版本 */
-        const parts = section.split(/\n===(.+?)===/);
+        const parts = section.split(/\n===(?!=)(.+?)===(?!=)/);
         for (let i = 1; i < parts.length; i += 2) {
             const label = clean(parts[i]);
             if (!/\d{4}年/.test(label)) continue;
@@ -211,12 +213,31 @@ const HkbusImport = (() => {
                 body += "\n" + (parts[j + 1] || "");
             }
             const lines = [];
+            const dirTimes = [[], []];
+            let dir = 0, dayLabel = "";
             body.split("\n").forEach(line => {
+                if (/^;\s*由/.test(line)) { dir = dirTimes[0].length ? 1 : 0; return; }
+                const dm = line.match(/^\*\s*(星期[^：:]+)[：:]\s*(.+)$/);
+                if (dm) {
+                    dayLabel = dm[1].trim();
+                    dirTimes[dir].push(...(dm[2].match(/\d{1,2}:\d{2}/g) || []));
+                    return;
+                }
                 const m = line.match(/^\*\s*(\d{1,2}:\d{2}(?:-\d{1,2}:\d{2})?)\s*(.*)$/);
                 if (m) lines.push(`${m[1]} |`);
                 const note = clean(line);
                 if (/班次不固定/.test(note)) lines.push("*" + note);
+                if (/不設服務/.test(note) && /星期/.test(note))
+                    lines.push("!" + note.replace(/。$/, ""));
             });
+            if (dirTimes[0].length) {
+                const paired = [];
+                if (dayLabel) paired.push(`[${dayLabel} Sundays and Public Holidays]`);
+                const n = Math.max(dirTimes[0].length, dirTimes[1].length);
+                for (let k = 0; k < n; k++)
+                    paired.push(`${dirTimes[0][k] || ""} | || ${dirTimes[1][k] || ""} |`);
+                lines.unshift(...paired);
+            }
             if (lines.length) versions.push({ label, text: lines.join("\n") });
         }
         return versions;
@@ -239,6 +260,20 @@ const HkbusImport = (() => {
                     fare: parseFloat(sec[3]) } : null
             });
         }
+        if (!versions.length) {
+            const full = section.match(/全程收費[：:]\s*\$([\d.]+)/);
+            if (full) {
+                const sections = [];
+                section.split("\n").forEach(line => {
+                    const m = clean(line).match(/^(.+?)往(.+?)[：:]\s*\$([\d.]+)/);
+                    if (m) sections.push({ from: m[1].replace(/^\*\s*/, "").trim(),
+                        to: m[2].trim(), fare: parseFloat(m[3]) });
+                });
+                versions.push({ label: "收費（開辦至取消）",
+                    fullFare: parseFloat(full[1]), section: sections[0] || null,
+                    sections });
+            }
+        }
         if (!versions.length && /免費/.test(section))
             versions.push({ label: "免費", fullFare: 0, section: null });
         return versions;
@@ -246,7 +281,7 @@ const HkbusImport = (() => {
     function parseRouteVersions(section) {
         const versions = [];
         const chunks = [];
-        const parts = section.split(/\n===(.+?)===/);
+        const parts = section.split(/\n===(?!=)(.+?)===(?!=)/);
         if (parts.length > 1) {
             for (let i = 1; i < parts.length; i += 2)
                 chunks.push({ label: clean(parts[i]), body: parts[i + 1] || "" });
@@ -270,6 +305,21 @@ const HkbusImport = (() => {
                 }, [])
                 : [chunk];
             subs.forEach(sub => {
+                const dirParts = sub.body.split(/\n====\s*(往[^=]+?)\s*====|\n;\s*(往[^\n]+)/);
+                if (dirParts.length > 3) {
+                    const groups = [];
+                    for (let k = 1; k < dirParts.length; k += 3) {
+                        const label = dirParts[k] || dirParts[k + 1];
+                        const body = dirParts[k + 2] || "";
+                        const t = parseRoutemapTables(body);
+                        if (t.length) groups.push(t[0].stops);
+                    }
+                    if (groups.length >= 2) {
+                        versions.push({ label: sub.label,
+                            outbound: groups[0], inbound: groups[1] });
+                        return;
+                    }
+                }
                 const tables = parseRoutemapTables(sub.body);
                 if (!tables.length) return;
                 if (tables.length >= 2 && versions.length === 0 &&
@@ -317,7 +367,15 @@ const HkbusImport = (() => {
         all.forEach(s => {
             const page = stopPages[s.title];
             if (!page) return;
-            const eng = (page.match(/\|\s*engname\s*=\s*([^\n|]+)/) || [])[1];
+            const former = (page.match(/\|\s*formername\s*=([\s\S]*?)\n\s*\|/) || [])[1] || "";
+            let formerEn = "";
+            if (former.includes(s.tc)) {
+                const after = former.slice(former.indexOf(s.tc) + s.tc.length);
+                const em = after.match(/[A-Z][A-Za-z'&.,()\- ]{2,}/);
+                if (em) formerEn = em[0].trim();
+            }
+            const eng = formerEn ||
+                (page.match(/\|\s*engname\s*=\s*([^\n|]+)/) || [])[1];
             if (eng) {
                 let en = clean(eng);
                 if (!/轉車站|轉乘站/.test(s.tc))
