@@ -781,7 +781,7 @@ function measureTimetable(project) {
         const packed = packedTimes(sec);
         if (packed) {
             h += Math.ceil(Math.max(packed.left.length,
-                packed.right.length) / packed.cols) * 21;
+                packed.right.length) / packed.cols) * 15;
             sec.rows.filter(r => r.kind !== "row").forEach(r => {
                 h += r.kind === "notice" ? 34 : 20;
             });
@@ -883,7 +883,7 @@ function drawTimetable(ctx, project, x, y, w, h) {
         const packed = packedTimes(sec);
         if (packed) {
             needed += Math.ceil(Math.max(packed.left.length,
-                packed.right.length) / packed.cols) * 21;
+                packed.right.length) / packed.cols) * 15;
             sec.rows.filter(r => r.kind !== "row").forEach(r => {
                 needed += r.kind === "notice" ? 34 : 20;
             });
@@ -911,7 +911,7 @@ function drawTimetable(ctx, project, x, y, w, h) {
         if (packed) {
             ctx.fillStyle = "#000";
             setFont(ctx, Math.min(14.5, (colW - 14) / packed.cols / 2.75,
-                Math.max(8.5, rowH * 0.78)));
+                Math.max(7.5, rowH * 0.85)));
             ctx.textAlign = "left";
             const drawPacked = (ox, times) => {
                 times.forEach((time, i) => {
@@ -1067,7 +1067,7 @@ function drawFareTable(ctx, project, x, y, w, h) {
         ctx.fillRect(x + 3, cy, w - 6, rowH);
         ctx.fillStyle = "#000";
         ctx.textAlign = "left";
-        const descW = w - 130;
+        const descW = w - 108;
         /* 說明文字明體、跟底色置頂（唔置中）；金額數字維持黑體 */
         /* 太密時縮行距同字體，確保說明大部份可見唔食字 */
         setFont(ctx, 11.5, "", true);
