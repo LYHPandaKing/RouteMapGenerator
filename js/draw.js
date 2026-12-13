@@ -332,6 +332,22 @@ function drawEntryColumn(ctx, entries, opts) {
 
         const etaOf = pos => (opts.eta[pos.idx] || [])
             .slice().sort((a, b) => a - b);
+        /* 箭嘴編號：距終點仲有幾多個站（連終點計），
+           用家數兩架車編號差就知下一班距本站幾多站 */
+        const drawRemaining = (y, remaining, color) => {
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(opts.centerX, y, 9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+            ctx.fillStyle = color;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            setFont(ctx, remaining >= 10 ? 10.5 : 12, "bold");
+            ctx.fillText(String(remaining), opts.centerX, y + 0.5);
+        };
         /* 下班車 ≤1 分鐘：黃點紅藍黃交替閃 */
         stopPositions.forEach(pos => {
             const etas = etaOf(pos);
@@ -372,6 +388,10 @@ function drawEntryColumn(ctx, entries, opts) {
                 ctx.closePath();
                 ctx.fill();
                 ctx.stroke();
+                const travelIdx = opts.travelUp
+                    ? stopPositions.length - 1 - pos.idx : pos.idx;
+                drawRemaining(pos.cy - dir * 22,
+                    stopPositions.length - 1 - travelIdx, "#1a9e3c");
             });
         }
         /* 路段巴士推算：行車次序相鄰兩站交叉對比到站時間 */
@@ -406,15 +426,17 @@ function drawEntryColumn(ctx, entries, opts) {
                 ctx.closePath();
                 ctx.fill();
                 ctx.stroke();
+                drawRemaining(busY - dir * 22,
+                    travel.length - 1 - i, "#e60012");
             } else if (opts.centerX != null) {
                 /* 多架巴士：白色中間空間顯示 Nx點 */
                 ctx.fillStyle = "#ffffff";
-                ctx.fillRect(opts.centerX - 17, midY - 10, 34, 20);
+                ctx.fillRect(opts.centerX - 22, midY - 10, 44, 20);
                 ctx.fillStyle = "#e60012";
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
                 setFont(ctx, 12, "bold");
-                ctx.fillText(`${buses}x`, opts.centerX - 5, midY);
+                ctx.fillText(`${buses}x·${travel.length - 1 - i}`, opts.centerX - 6, midY);
                 const dir2 = opts.travelUp ? -1 : 1;
                 ctx.fillStyle = "#e60012";
                 ctx.beginPath();
