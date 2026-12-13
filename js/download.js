@@ -7,8 +7,13 @@ function downloadBlob(blob, filename) {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = filename;
+    /* 手機開新分頁，唔好覆蓋編輯頁面令資料遺失 */
+    a.target = "_blank";
+    a.rel = "noopener";
+    document.body.appendChild(a);
     a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
 function downloadPNG(canvas, routeNo) {
