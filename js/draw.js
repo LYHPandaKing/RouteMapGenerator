@@ -562,14 +562,15 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     const drawArrow = (lx, color, dir) => {
         ctx.fillStyle = color;
         ctx.beginPath();
-        /* 官方：整個三角喺白色總站框內，底邊貼住框邊 */
+        /* 整個箭嘴喺白色總站之上：三角底邊越過黑框少少，
+           三角同箭身之間唔見黑框線 */
         if (dir === "down") {
-            ctx.moveTo(lx - 16, mapBottom);
-            ctx.lineTo(lx + 16, mapBottom);
+            ctx.moveTo(lx - 16, mapBottom - 2);
+            ctx.lineTo(lx + 16, mapBottom - 2);
             ctx.lineTo(lx, mapBottom + 21);
         } else {
-            ctx.moveTo(lx - 16, mapTop);
-            ctx.lineTo(lx + 16, mapTop);
+            ctx.moveTo(lx - 16, mapTop + 2);
+            ctx.lineTo(lx + 16, mapTop + 2);
             ctx.lineTo(lx, mapTop - 21);
         }
         ctx.closePath();
@@ -670,6 +671,7 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
             project.layout === "circular", "bottom");
     }
 
+    if (ctx.setGroup) ctx.setGroup("路線箭嘴");
     if (project.layout === "single") {
         drawArrow(singleLineX, COL.lineDown, "down");
     } else if (project.layout === "circular") {
