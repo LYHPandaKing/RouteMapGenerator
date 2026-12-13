@@ -16,9 +16,12 @@ function downloadBlob(blob, filename) {
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
-function downloadPNG(canvas, routeNo) {
+function downloadPNG(project, routeNo) {
+    /* 手機可承受最高解像：5 倍重繪 4770×6600（同 600dpi PDF 同級） */
+    const canvas = renderScaled(project, 5);
     canvas.toBlob(blob => {
-        if (blob) downloadBlob(blob, `kmb-${routeNo || "route"}-954x1320.png`);
+        if (blob) downloadBlob(blob,
+            `kmb-${routeNo || "route"}-4770x6600.png`);
     }, "image/png");
 }
 

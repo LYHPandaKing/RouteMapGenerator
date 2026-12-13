@@ -655,7 +655,7 @@ function bindEvents() {
             setEtaOverlay(APP.etaData);
         generatePreview();
     });
-    $("downloadPngBtn").addEventListener("click", () => downloadClean(downloadPNG));
+    $("downloadPngBtn").addEventListener("click", () => downloadClean(() => downloadPNG(APP.project, APP.project.routeNo)));
     $("downloadPdfBtn").addEventListener("click", () => downloadClean(() => downloadPDF1200(APP.project, APP.project.routeNo)));
 
     $("dbAddBtn").addEventListener("click", () => {
