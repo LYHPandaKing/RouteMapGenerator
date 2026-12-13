@@ -766,10 +766,11 @@ function packedTimes(sec) {
     if (rows.length < 7) return null;
     const ok = half => !half || (/^\d{2}:\d{2}$/.test(half.time) && !half.freq);
     if (!rows.every(r => ok(r.left) && ok(r.right))) return null;
-    return {
-        left: rows.map(r => r.left && r.left.time).filter(Boolean),
-        right: rows.map(r => r.right && r.right.time).filter(Boolean)
-    };
+    const left = rows.map(r => r.left && r.left.time).filter(Boolean);
+    const right = rows.map(r => r.right && r.right.time).filter(Boolean);
+    const maxN = Math.max(left.length, right.length);
+    const cols = maxN > 80 ? 6 : maxN > 40 ? 5 : 4;
+    return { left, right, cols };
 }
 
 function measureTimetable(project) {
@@ -780,7 +781,7 @@ function measureTimetable(project) {
         const packed = packedTimes(sec);
         if (packed) {
             h += Math.ceil(Math.max(packed.left.length,
-                packed.right.length) / 4) * 21;
+                packed.right.length) / packed.cols) * 21;
             sec.rows.filter(r => r.kind !== "row").forEach(r => {
                 h += r.kind === "notice" ? 34 : 20;
             });
@@ -882,7 +883,7 @@ function drawTimetable(ctx, project, x, y, w, h) {
         const packed = packedTimes(sec);
         if (packed) {
             needed += Math.ceil(Math.max(packed.left.length,
-                packed.right.length) / 4) * 21;
+                packed.right.length) / packed.cols) * 21;
             sec.rows.filter(r => r.kind !== "row").forEach(r => {
                 needed += r.kind === "notice" ? 34 : 20;
             });
@@ -909,19 +910,21 @@ function drawTimetable(ctx, project, x, y, w, h) {
         const packed = packedTimes(sec);
         if (packed) {
             ctx.fillStyle = "#000";
-            setFont(ctx, Math.min(14.5, Math.max(9, rowH * 0.72)));
+            setFont(ctx, Math.min(14.5, (colW - 14) / packed.cols / 2.75,
+                Math.max(8.5, rowH * 0.78)));
             ctx.textAlign = "left";
             const drawPacked = (ox, times) => {
                 times.forEach((time, i) => {
-                    const col = i % 4, rowIdx = Math.floor(i / 4);
-                    ctx.fillText(time, ox + 8 + col * ((colW - 14) / 4),
+                    const col = i % packed.cols;
+                    const rowIdx = Math.floor(i / packed.cols);
+                    ctx.fillText(time, ox + 8 + col * ((colW - 14) / packed.cols),
                         cy + rowIdx * rowH + rowH / 2);
                 });
             };
             drawPacked(x, packed.left);
             if (dual) {
                 const rowsN = Math.ceil(Math.max(packed.left.length,
-                    packed.right.length) / 4);
+                    packed.right.length) / packed.cols);
                 ctx.strokeStyle = "#bbb";
                 ctx.lineWidth = 1;
                 ctx.beginPath();
@@ -931,7 +934,7 @@ function drawTimetable(ctx, project, x, y, w, h) {
                 drawPacked(x + colW, packed.right);
             }
             cy += Math.ceil(Math.max(packed.left.length,
-                packed.right.length) / 4) * rowH;
+                packed.right.length) / packed.cols) * rowH;
         }
         sec.rows.forEach(row => {
             if (packed && row.kind === "row") return;
@@ -1066,14 +1069,19 @@ function drawFareTable(ctx, project, x, y, w, h) {
         ctx.textAlign = "left";
         const descW = w - 130;
         /* 說明文字明體、跟底色置頂（唔置中）；金額數字維持黑體 */
-        const tcSize = fitFontSize(ctx, fare.tc, descW, 16.5, i === 0 ? "bold" : "", 12, true);
+        /* 太密時縮行距同字體，確保說明大部份可見唔食字 */
+        const enProbe = fare.en ? wrapLines(ctx, titleCaseEn(fare.en), descW) : [];
+        const lineCount = 1 + Math.min(2, enProbe.length);
+        const fit = Math.min(1, (rowH - 4) / (lineCount * 15 + 6));
+        const tcSize = fitFontSize(ctx, fare.tc, descW, 16.5 * fit,
+            i === 0 ? "bold" : "", 10.5, true);
         setFont(ctx, tcSize, i === 0 ? "bold" : "", true);
-        ctx.fillText(fare.tc, x + 12, cy + 12);
+        ctx.fillText(fare.tc, x + 12, cy + 11 * fit + 2);
         if (fare.en) {
-            setFont(ctx, 11.5, "", true);
-            const enLines = wrapLines(ctx, titleCaseEn(fare.en), descW).slice(0, 2);
+            setFont(ctx, 11.5 * fit, "", true);
+            const enLines = enProbe.slice(0, 2);
             enLines.forEach((line, li) => {
-                ctx.fillText(line, x + 12, cy + 28 + li * 13.5);
+                ctx.fillText(line, x + 12, cy + 11 * fit + 2 + (li + 1) * 14.5 * fit);
             });
         }
         ctx.textAlign = "right";
