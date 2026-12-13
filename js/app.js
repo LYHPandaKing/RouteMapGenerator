@@ -268,8 +268,8 @@ function bindEvents() {
                 p.fareText += `\n${fv.section.from}往${last.tc} | From ${fromStop && fromStop.en ? fromStop.en : fv.section.from} | $${fv.section.fare.toFixed(1)}`;
             }
         }
-        const eff = data.dateOf(rv.label) || (fv && data.dateOf(fv.label)) ||
-            (tv && data.dateOf(tv.label));
+        const eff = data.dateOf(rv.label) || (tv && data.dateOf(tv.label)) ||
+            (fv && data.dateOf(fv.label));
         if (eff) p.effectiveDate = eff;
         projectToUI();
         generatePreview();
