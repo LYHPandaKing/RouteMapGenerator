@@ -79,3 +79,80 @@ function downloadPDF(canvas, routeNo) {
     const blob = new Blob(parts, { type: "application/pdf" });
     downloadBlob(blob, `kmb-${routeNo || "route"}-A4.pdf`);
 }
+
+/* 高解像：以倍率重繪後匯出 */
+function renderScaled(project, scale) {
+    const c = document.createElement("canvas");
+    c.width = PAGE.width * scale;
+    c.height = PAGE.height * scale;
+    const ctx = c.getContext("2d");
+    ctx.scale(scale, scale);
+    drawRouteMap(ctx, project);
+    return c;
+}
+
+/* 分圖層 SVG：左圖／右欄各自一個圖層（4 倍解像嵌入） */
+function downloadLayeredSVG(project, routeNo) {
+    const scale = 4;
+    const full = renderScaled(project, scale);
+    const layer = (x, w) => {
+        const c = document.createElement("canvas");
+        c.width = w * scale; c.height = PAGE.height * scale;
+        c.getContext("2d").drawImage(full, x * scale, 0, w * scale,
+            PAGE.height * scale, 0, 0, w * scale, PAGE.height * scale);
+        return c.toDataURL("image/png");
+    };
+    const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${PAGE.width}" height="${PAGE.height}" viewBox="0 0 ${PAGE.width} ${PAGE.height}">
+<g id="background"><rect width="${PAGE.width}" height="${PAGE.height}" fill="#ffffff"/></g>
+<g id="route-diagram"><image x="0" y="0" width="548" height="${PAGE.height}" xlink:href="${layer(0, 548)}"/></g>
+<g id="right-column"><image x="548" y="0" width="${PAGE.width - 548}" height="${PAGE.height}" xlink:href="${layer(548, PAGE.width - 548)}"/></g>
+</svg>`;
+    downloadBlob(new Blob([svg], { type: "image/svg+xml" }),
+        `kmb-${routeNo || "route"}-layered.svg`);
+}
+
+/* 1200 dpi A4 PDF：圖像寬約 9920px（A4 闊 8.27 吋 × 1200） */
+function downloadPDF1200(project, routeNo) {
+    const scale = Math.ceil(9920 / PAGE.width); /* 11 倍 */
+    const canvas = renderScaled(project, scale);
+    const jpegDataUrl = canvas.toDataURL("image/jpeg", 0.92);
+    const base64 = jpegDataUrl.split(",")[1];
+    const binary = atob(base64);
+    const jpegBytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) jpegBytes[i] = binary.charCodeAt(i);
+    const pageW = 595.28, pageH = 841.89, margin = 14;
+    const s = Math.min((pageW - margin * 2) / PAGE.width,
+        (pageH - margin * 2) / PAGE.height);
+    const imgW = PAGE.width * s, imgH = PAGE.height * s;
+    const content = `q ${imgW.toFixed(2)} 0 0 ${imgH.toFixed(2)} ` +
+        `${((pageW - imgW) / 2).toFixed(2)} ${((pageH - imgH) / 2).toFixed(2)} cm /Im0 Do Q`;
+    const encoder = new TextEncoder();
+    const parts = [], offsets = [];
+    let length = 0;
+    const push = d => { const b = typeof d === "string" ? encoder.encode(d) : d;
+        parts.push(b); length += b.length; };
+    const object = (num, body) => { offsets[num] = length;
+        push(`${num} 0 obj\n`); if (typeof body === "string") push(body); else body();
+        push("\nendobj\n"); };
+    push("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+    object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+    object(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] ` +
+        `/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
+    object(4, () => {
+        push(`<< /Type /XObject /Subtype /Image /Width ${canvas.width} ` +
+            `/Height ${canvas.height} /ColorSpace /DeviceRGB ` +
+            `/BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`);
+        push(jpegBytes); push("\nendstream");
+    });
+    object(5, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+    const xrefPos = length;
+    let xref = "xref\n0 6\n0000000000 65535 f \n";
+    for (let i = 1; i <= 5; i++)
+        xref += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
+    push(xref);
+    push(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+    downloadBlob(new Blob(parts, { type: "application/pdf" }),
+        `kmb-${routeNo || "route"}-A4-1200dpi.pdf`);
+}
