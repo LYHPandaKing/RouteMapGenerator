@@ -70,7 +70,11 @@ const HkbusImport = (() => {
         return clean(cell);
     }
     function splitCells(row) {
-        return row.split(/\|\||\n\|/).map(c => c.trim())
+        /* 保護模板內嘅 |，唔好當欄位分隔 */
+        const protectedRow = row.replace(/\{\{[^}]*\}\}/g,
+            m => m.replace(/\|/g, "\u0001"));
+        return protectedRow.split(/\|\||\n\|/)
+            .map(c => c.replace(/\u0001/g, "|").trim())
             .filter((c, i) => i > 0 || c);
     }
     function parseRoutemapTables(section) {
@@ -101,7 +105,8 @@ const HkbusImport = (() => {
                 }
                 const tc = clean(stopCell);
                 if (!tc) return;
-                const road = clean(roadCell);
+                let road = clean(roadCell).replace(/^\|/, "").trim();
+                if (!/(道|街|路|橋|隧道|公路|通道)$/.test(road)) road = "";
                 stops.push({
                     tc, title: linkTitle(stopCell),
                     road: road && road !== lastRoad ? road : "",
@@ -120,7 +125,7 @@ const HkbusImport = (() => {
         if (tblStart < 0) return "";
         const tbl = section.slice(tblStart, section.indexOf("|}", tblStart));
         const lines = [];
-        let day = null, pendingDay = null;
+        let pendingDay = null, rowspanInbound = false;
         tbl.split(/\n\|-/).forEach(row => {
             const cells = row.split(/\|\||\n[!|]/)
                 .map(c => c.replace(/^[^|]*\|/, "").trim());
@@ -148,8 +153,11 @@ const HkbusImport = (() => {
                 lines.push(`[${pendingDay}${en ? " " + en : ""}]`);
                 pendingDay = null;
             }
-            const out = times[0] === "－" ? "" : times[0];
-            const inn = times[1] && times[1] !== "－" ? times[1] : "";
+            let out = times[0] === "－" ? "" : times[0];
+            let inn = times[1] && times[1] !== "－" ? times[1] : "";
+            if (rowspanInbound && times.length === 1) {
+                inn = out; out = ""; rowspanInbound = false;
+            } else if (!out && inn) rowspanInbound = true;
             lines.push(`${out} | ${freq} || ${inn} | ${freq}`);
         });
         return lines.join("\n");
@@ -164,7 +172,7 @@ const HkbusImport = (() => {
             if (/\{\{Rtfare/.test(full)) {
                 full = await expandTemplate(full.trim());
             }
-            const fullFare = (clean(full).match(/\$?([\d.]+)/) || [])[1];
+            const fullFare = (full.match(/\$([\d.]+)/) || [])[1];
             const sectionText = clean(cells[2] || "");
             const sec = sectionText.match(/^(.+?)往(.+?)[：:]\s*\$?([\d.]+)/);
             return {
@@ -197,7 +205,13 @@ const HkbusImport = (() => {
         /* 逐站查英文名同座標 */
         const all = [...outbound, ...inbound];
         const titles = [...new Set(all.map(s => s.title).filter(Boolean))];
-        const stopPages = await fetchWikitext(titles);
+        const variants = titles.map(t =>
+            t.replace(/（([^）]+)）/g, " ($1) "));
+        const stopPages = await fetchWikitext([...titles, ...variants]);
+        titles.forEach((t, i) => {
+            if (!stopPages[t] && stopPages[variants[i]])
+                stopPages[t] = stopPages[variants[i]];
+        });
         all.forEach(s => {
             const page = stopPages[s.title];
             if (!page) return;
