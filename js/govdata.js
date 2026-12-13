@@ -191,10 +191,12 @@ const GovData = (() => {
             sunday: "[星期日及假期 Sundays & Holidays]"
         };
         const lines = [];
+        const present = {};
         ["weekday", "saturday", "sunday"].forEach(group => {
             const left = bandsToLines(bands[group][1]);
             const right = layout === "dual" ? bandsToLines(bands[group][2]) : [];
             if (!left.length && !right.length) return;
+            present[group] = true;
             lines.push(titles[group]);
             const n = Math.max(left.length, right.length);
             for (let i = 0; i < n; i++) {
@@ -203,6 +205,19 @@ const GovData = (() => {
                 lines.push(r ? `${l} || ${r}` : l);
             }
         });
+        /* 有時間表資料但週末無服務：跟官方加紅字暫停服務訊息 */
+        if (Object.keys(present).length && (!present.saturday || !present.sunday)) {
+            if (!present.saturday && !present.sunday) {
+                lines.push("!星期六、日及公眾假期暫停服務");
+                lines.push("!No service on Saturdays, Sundays and Public Holidays");
+            } else if (!present.saturday) {
+                lines.push("!星期六暫停服務");
+                lines.push("!No service on Saturdays");
+            } else {
+                lines.push("!星期日及公眾假期暫停服務");
+                lines.push("!No service on Sundays and Public Holidays");
+            }
+        }
         return lines.join("\n");
     }
 

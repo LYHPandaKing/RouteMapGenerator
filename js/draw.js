@@ -761,28 +761,25 @@ function drawTimetable(ctx, project, x, y, w, h) {
     roundRect(ctx, x, y, w, h, 8);
     ctx.stroke();
 
-    ctx.save();
-    roundRect(ctx, x, y, w, h, 8);
-    ctx.clip();
+    /* 官方：標題同說明底色只到文字，其餘露出時間表白色底 */
     ctx.fillStyle = COL.brown;
-    ctx.fillRect(x, y, 118, 46);
+    ctx.fillRect(x + 6, y + 6, 106, 40);
     ctx.fillStyle = "#f7ec9d";
-    ctx.fillRect(x + 118, y, w - 118, 46);
-    ctx.restore();
+    ctx.fillRect(x + 118, y + 6, w - 124, 40);
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     setFont(ctx, 19, "bold");
-    ctx.fillText("時間表", x + 10, y + 15);
+    ctx.fillText("時間表", x + 12, y + 17);
     setFont(ctx, 14, "bold");
-    ctx.fillText("TIMETABLE", x + 10, y + 35);
+    ctx.fillText("TIMETABLE", x + 12, y + 37);
     ctx.fillStyle = "#000";
     setFont(ctx, 10.5);
     const notice = wrapLines(ctx,
         "編定班次隨時因交通情況或車務調動而作適當調整，恕不另行通知 Scheduled departures may be adjusted subject to traffic conditions without prior notice",
         w - 132);
     notice.slice(0, 3).forEach((line, i) => {
-        ctx.fillText(line, x + 126, y + 11 + i * 13);
+        ctx.fillText(line, x + 124, y + 13 + i * 13);
     });
 
     const dual = project.layout === "dual" || project.layout === "special";
@@ -865,10 +862,12 @@ function drawTimetable(ctx, project, x, y, w, h) {
         sec.rows.forEach(row => {
             if (row.kind === "notice") {
                 ctx.fillStyle = COL.roadRed;
-                ctx.textAlign = "left";
-                const size = fitFontSize(ctx, row.text, w - 24, 20, "bold", 14);
-                setFont(ctx, size, "bold");
-                ctx.fillText(row.text, x + 12, cy + 15 * scale);
+                ctx.textAlign = "center";
+                const ming = /[\u4e00-\u9fff]/.test(row.text);
+                const size = fitFontSize(ctx, row.text, w - 36, 23,
+                    ming ? "" : "bold", 13, ming);
+                setFont(ctx, size, ming ? "" : "bold", ming);
+                ctx.fillText(row.text, x + w / 2, cy + 17 * scale);
                 cy += 34 * scale;
             } else if (row.kind === "remark") {
                 ctx.fillStyle = "#333";
@@ -914,29 +913,26 @@ function drawFareTable(ctx, project, x, y, w, h) {
     roundRect(ctx, x, y, w, h, 8);
     ctx.stroke();
 
-    ctx.save();
-    roundRect(ctx, x, y, w, h, 8);
-    ctx.clip();
+    /* 官方：標題同說明底色只到文字，其餘露出收費表黃色底 */
     ctx.fillStyle = COL.brown;
-    ctx.fillRect(x, y, 118, 54);
+    ctx.fillRect(x + 6, y + 6, 106, 42);
     ctx.fillStyle = "#f2b879";
-    ctx.fillRect(x + 118, y, w - 118, 54);
-    ctx.restore();
+    ctx.fillRect(x + 118, y + 6, w - 124, 42);
 
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     setFont(ctx, 19, "bold", true);
-    ctx.fillText("收費表", x + 10, y + 17);
+    ctx.fillText("收費表", x + 12, y + 19);
     setFont(ctx, 14, "bold");
-    ctx.fillText("FARETABLE", x + 10, y + 38);
+    ctx.fillText("FARETABLE", x + 12, y + 39);
     ctx.fillStyle = "#000";
     setFont(ctx, 11, "", true);
     const half = wrapLines(ctx,
         "十二歲以下小童及六十五歲或以上長者，可獲半價乘車優惠。Half fare for persons aged below 12 or aged 65 or above.",
         w - 132);
     half.slice(0, 3).forEach((line, i) => {
-        ctx.fillText(line, x + 126, y + 13 + i * 14);
+        ctx.fillText(line, x + 124, y + 13 + i * 14);
     });
 
     const fares = parseFares(project.fareText);
