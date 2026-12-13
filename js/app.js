@@ -63,6 +63,7 @@ function uiToProject() {
     p.timetableText = $("timetableText").value;
     p.fareMode = $("fareMode").value;
     p.showFreq = $("showFreq").checked;
+    p.timetableMode = $("timetableMode").value;
     p.fareText = $("fareText").value;
     p.interchangeText = $("interchangeText").value;
     p.fareNoteText = $("fareNoteText").value;
@@ -98,6 +99,7 @@ function projectToUI() {
     $("timetableText").value = p.timetableText || "";
     $("fareMode").value = p.fareMode || "single";
     $("showFreq").checked = p.showFreq !== false;
+    $("timetableMode").value = p.timetableMode || "auto";
     $("fareText").value = p.fareText || "";
     $("interchangeText").value = p.interchangeText || "";
     $("fareNoteText").value = p.fareNoteText || "";
@@ -400,7 +402,7 @@ function bindEvents() {
      "terminusBottomLeftTC", "terminusBottomLeftEN", "specialLabelTop",
      "specialLabelBottom", "leftSign", "welcomeTc", "welcomeEn",
      "hotlineTc", "hotlineEn", "hotlineNumber", "websiteText", "entryList", "timetableText",
-     "fareMode", "showFreq", "fareText", "interchangeText", "fareNoteText", "effectiveDate"]
+     "fareMode", "showFreq", "timetableMode", "fareText", "interchangeText", "fareNoteText", "effectiveDate"]
         .forEach(id => $(id).addEventListener("input", schedulePreview));
 
     $("editTarget").addEventListener("change", e => {

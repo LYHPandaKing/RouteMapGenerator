@@ -155,7 +155,7 @@ const GovData = (() => {
     }
 
     /* 回傳 { timetableText } */
-    async function loadTimetable(routeDirs, layout) {
+    async function loadTimetable(routeDirs, layout, mode) {
         const [tripsText, freqText, calText] = await Promise.all([
             fetchText(GTFS + "trips.txt"),
             fetchText(GTFS + "frequencies.txt"),
@@ -205,13 +205,39 @@ const GovData = (() => {
         const lines = [];
         const present = {};
         ["weekday", "saturday", "sunday"].forEach(group => {
-            const fixedLines = dir => [...new Set(fixed[group][dir])]
-                .sort().map(time => ({ time, freq: "" }));
-            const left = bands[group][1].length
-                ? bandsToLines(bands[group][1]) : fixedLines(1);
-            const right = layout !== "dual" ? []
-                : bands[group][2].length
-                    ? bandsToLines(bands[group][2]) : fixedLines(2);
+            const toMin = t => { const p = t.split(":").map(Number);
+                return p[0] * 60 + p[1]; };
+            const dirLines = dir => {
+                const bandList = bands[group][dir];
+                const fixedTimes = [...new Set(fixed[group][dir])].sort();
+                if (mode === "trips") {
+                    /* 逐班時間：frequencies 按班次間隔展開 */
+                    const times = new Set(fixedTimes);
+                    bandList.forEach(b => {
+                        for (let t = toMin(fmtTime(b.start));
+                            t <= toMin(fmtTime(b.end)); t += b.headway) {
+                            times.add(String(Math.floor(t / 60)).padStart(2, "0")
+                                + ":" + String(t % 60).padStart(2, "0"));
+                        }
+                    });
+                    return [...times].sort()
+                        .map(time => ({ time, freq: "" }));
+                }
+                const lines2 = bandsToLines(bandList);
+                /* 混合：一邊有班次間隔，另一邊或同時有固定班次 */
+                fixedTimes.forEach(time => {
+                    const inBand = bandList.some(b =>
+                        toMin(fmtTime(b.start)) <= toMin(time) &&
+                        toMin(time) <= toMin(fmtTime(b.end)));
+                    if (!inBand) lines2.push({ time, freq: "" });
+                });
+                lines2.sort((a, b) => toMin(a.time) - toMin(b.time));
+                if (!bandList.length && fixedTimes.length === 1)
+                    lines2.push({ time: "（一班）", freq: "" });
+                return lines2;
+            };
+            const left = dirLines(1);
+            const right = layout !== "dual" ? [] : dirLines(2);
             if (!left.length && !right.length) return;
             present[group] = true;
             lines.push(titles[group]);
@@ -238,7 +264,7 @@ const GovData = (() => {
         }
         const hasBands = ["weekday", "saturday", "sunday"].some(g =>
             bands[g][1].length || bands[g][2].length);
-        return { text: lines.join("\n"), fixedOnly: !hasBands && lines.length > 0 };
+        return { text: lines.join("\n"), fixedOnly: (mode === "trips" || !hasBands) && lines.length > 0 };
     }
 
     /* 回傳 { fareText, sectionSeqs }：由車費矩陣推導分段收費 */
@@ -344,7 +370,7 @@ const GovData = (() => {
             throw new Error(`運輸署數據找不到路線 ${project.routeNo}。`);
         }
         onStatus("下載班次數據（GTFS）中…");
-        const tt = await loadTimetable(routeDirs, project.layout);
+        const tt = await loadTimetable(routeDirs, project.layout, project.timetableMode);
         const timetableText = tt.text;
         onStatus("下載車費數據中（首次約 27MB，之後有快取）…");
         const fares = await loadFares(routeDirs, project);
