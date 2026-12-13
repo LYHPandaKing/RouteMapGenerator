@@ -332,23 +332,27 @@ function drawEntryColumn(ctx, entries, opts) {
 
         const etaOf = pos => (opts.eta[pos.idx] || [])
             .slice().sort((a, b) => a - b);
-        /* 箭嘴編號：距終點仲有幾多個站（連終點計），
-           用家數兩架車編號差就知下一班距本站幾多站 */
-        const drawRemaining = (y, remaining, color) => {
-            ctx.fillStyle = "#ffffff";
-            ctx.beginPath();
-            ctx.arc(opts.centerX, y, 9, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = color;
-            ctx.lineWidth = 1.4;
-            ctx.stroke();
+        /* 巴士標記：一個細牌搞掂——方向箭嘴＋距終點站數，
+           例如 ↓12 / ↑8；到站綠牌；多車 2x↓12。唔再箭嘴加圈號 */
+        const drawBusPill = (y, label, color) => {
+            setFont(ctx, 11.5, "bold");
+            const w = Math.max(30, ctx.measureText(label).width + 12);
+            const h = 17, x0 = opts.centerX - w / 2, y0 = y - h / 2;
             ctx.fillStyle = color;
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(x0, y0, w, h, 8.5);
+            else ctx.rect(x0, y0, w, h);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = "#ffffff";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            setFont(ctx, remaining >= 10 ? 10.5 : 12, "bold");
-            ctx.fillText(String(remaining), opts.centerX, y + 0.5);
+            ctx.fillText(label, opts.centerX, y + 0.5);
         };
-        /* 下班車 ≤1 分鐘：黃點紅藍黃交替閃 */
+        const arrow = opts.travelUp ? "↑" : "↓";
+        /* 下班車 ≤1 分鐘：黃點出現／消失閃爍 */
         stopPositions.forEach(pos => {
             const etas = etaOf(pos);
             if (etas.length && etas[0] <= 1) {
@@ -361,90 +365,42 @@ function drawEntryColumn(ctx, entries, opts) {
                     ctx.lineWidth = 1.2;
                     ctx.stroke();
                 } else {
-                    /* 消失：還原線色 */
                     ctx.fillStyle = opts.travelUp ? COL.lineUp : COL.lineDown;
                     ctx.fillRect(opts.lineX - 6.5, pos.cy - 8.5, 13, 17);
                 }
             }
         });
-        /* 巴士已到站（ETA 顯示 ---，即 <0.5 分鐘）：喺站點黃點
-           對正嘅外側（兩線中間白色空間）顯示綠色箭嘴 */
+        /* 已到站（ETA ---）：綠牌喺站點對正嘅中間白色空間 */
         if (opts.centerX != null) {
             stopPositions.forEach(pos => {
                 const etas = etaOf(pos);
                 if (!etas.length || etas[0] > 0.5) return;
-                const dir = opts.travelUp ? -1 : 1;
-                ctx.fillStyle = "#1a9e3c";
-                ctx.strokeStyle = "#ffffff";
-                ctx.lineWidth = 1.6;
-                ctx.beginPath();
-                ctx.moveTo(opts.centerX, pos.cy + dir * 11);
-                ctx.lineTo(opts.centerX - 8, pos.cy - dir * 7);
-                ctx.lineTo(opts.centerX - 3, pos.cy - dir * 7);
-                ctx.lineTo(opts.centerX - 3, pos.cy - dir * 12);
-                ctx.lineTo(opts.centerX + 3, pos.cy - dir * 12);
-                ctx.lineTo(opts.centerX + 3, pos.cy - dir * 7);
-                ctx.lineTo(opts.centerX + 8, pos.cy - dir * 7);
-                ctx.closePath();
-                ctx.fill();
-                ctx.stroke();
                 const travelIdx = opts.travelUp
                     ? stopPositions.length - 1 - pos.idx : pos.idx;
-                drawRemaining(pos.cy - dir * 22,
-                    stopPositions.length - 1 - travelIdx, "#1a9e3c");
+                drawBusPill(pos.cy,
+                    arrow + (stopPositions.length - 1 - travelIdx), "#1a9e3c");
             });
         }
-        /* 路段巴士推算：行車次序相鄰兩站交叉對比到站時間 */
+        /* 路段巴士推算：相鄰兩站交叉對比到站時間 */
         const travel = opts.travelUp
             ? stopPositions.slice().reverse() : stopPositions;
-        for (let i = 0; i < travel.length - 1; i++) {
-            const a = travel[i], b = travel[i + 1];
-            const etaA = etaOf(a), etaB = etaOf(b);
-            if (!etaA.length || !etaB.length) continue;
-            /* 已過 a、未到 b 嘅巴士：b 嘅到站時間細過 a 下一班 */
-            const buses = etaB.filter(m => m < etaA[0]).length;
-            if (!buses) continue;
-            const midY = (a.cy + b.cy) / 2;
-            if (buses === 1 && opts.centerX != null) {
-                /* 巴士位置用箭嘴，善用兩條線中間白色空間，唔放喺線上；
-                   按距離推算：越接近 b，etaB 越細 */
-                const frac = Math.max(0.12, Math.min(0.88,
-                    1 - etaB[0] / Math.max(etaA[0], 1)));
-                const busY = a.cy + (b.cy - a.cy) * frac;
-                const dir = opts.travelUp ? -1 : 1; /* 左欄向上、右欄向下 */
-                ctx.fillStyle = "#e60012";
-                ctx.strokeStyle = "#ffe600";
-                ctx.lineWidth = 1.6;
-                ctx.beginPath();
-                ctx.moveTo(opts.centerX, busY + dir * 11);
-                ctx.lineTo(opts.centerX - 8, busY - dir * 7);
-                ctx.lineTo(opts.centerX - 3, busY - dir * 7);
-                ctx.lineTo(opts.centerX - 3, busY - dir * 12);
-                ctx.lineTo(opts.centerX + 3, busY - dir * 12);
-                ctx.lineTo(opts.centerX + 3, busY - dir * 7);
-                ctx.lineTo(opts.centerX + 8, busY - dir * 7);
-                ctx.closePath();
-                ctx.fill();
-                ctx.stroke();
-                drawRemaining(busY - dir * 22,
-                    travel.length - 1 - i, "#e60012");
-            } else if (opts.centerX != null) {
-                /* 多架巴士：白色中間空間顯示 Nx點 */
-                ctx.fillStyle = "#ffffff";
-                ctx.fillRect(opts.centerX - 22, midY - 10, 44, 20);
-                ctx.fillStyle = "#e60012";
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-                setFont(ctx, 12, "bold");
-                ctx.fillText(`${buses}x·${travel.length - 1 - i}`, opts.centerX - 6, midY);
-                const dir2 = opts.travelUp ? -1 : 1;
-                ctx.fillStyle = "#e60012";
-                ctx.beginPath();
-                ctx.moveTo(opts.centerX + 10, midY + dir2 * 7);
-                ctx.lineTo(opts.centerX + 4, midY - dir2 * 5);
-                ctx.lineTo(opts.centerX + 16, midY - dir2 * 5);
-                ctx.closePath();
-                ctx.fill();
+        if (opts.centerX != null) {
+            for (let i = 0; i < travel.length - 1; i++) {
+                const a = travel[i], b = travel[i + 1];
+                const etaA = etaOf(a), etaB = etaOf(b);
+                if (!etaA.length || !etaB.length) continue;
+                const buses = etaB.filter(m => m < etaA[0]).length;
+                if (!buses) continue;
+                const remaining = travel.length - 1 - i;
+                if (buses === 1) {
+                    const frac = Math.max(0.15, Math.min(0.85,
+                        1 - etaB[0] / Math.max(etaA[0], 1)));
+                    drawBusPill(a.cy + (b.cy - a.cy) * frac,
+                        arrow + remaining, "#e60012");
+                } else {
+                    drawBusPill((a.cy + b.cy) / 2,
+                        `${buses}x${arrow}${remaining}`, "#e60012");
+                }
             }
         }
     }
