@@ -146,13 +146,33 @@ const BusApi = (() => {
     async function mtrData() {
         if (!caches.mtr) {
             const parse = text => {
-                const lines = text.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
-                const head = lines[0].split(",");
-                return lines.slice(1).map(line => {
-                    const cells = line.split(",");
-                    const row = {};
-                    head.forEach((h, i) => row[h] = (cells[i] || "").trim());
-                    return row;
+                /* 正確 CSV 解析：英文站名含逗號時以引號包住，
+                   簡單 split 會令欄位錯位、站點被過濾走 */
+                const rows = [];
+                let row = [], cell = "", quoted = false;
+                const src = text.replace(/^\uFEFF/, "");
+                for (let i = 0; i < src.length; i++) {
+                    const ch = src[i];
+                    if (quoted) {
+                        if (ch === '"' && src[i + 1] === '"') {
+                            cell += '"'; i++;
+                        } else if (ch === '"') quoted = false;
+                        else cell += ch;
+                    } else if (ch === '"') quoted = true;
+                    else if (ch === ",") { row.push(cell); cell = ""; }
+                    else if (ch === "\n" || ch === "\r") {
+                        if (ch === "\r" && src[i + 1] === "\n") i++;
+                        row.push(cell); cell = "";
+                        if (row.some(c => c.trim())) rows.push(row);
+                        row = [];
+                    } else cell += ch;
+                }
+                if (cell || row.length) { row.push(cell); rows.push(row); }
+                const head = rows[0].map(h => h.trim());
+                return rows.slice(1).map(cells => {
+                    const obj = {};
+                    head.forEach((h, i) => obj[h] = (cells[i] || "").trim());
+                    return obj;
                 });
             };
             const loadCsv = async name => {
