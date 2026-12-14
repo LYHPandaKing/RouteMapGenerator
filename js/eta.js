@@ -131,29 +131,37 @@ const EtaApi = (() => {
                 segs.push(cur);
             } else cur.pts.push([i, e]);
         });
+        /* 每段站距行車時間：由各班次相鄰站到站時間差中位數估算，
+           長段（如美孚至紅隧）用返該段實際時間，唔用平均 */
+        const travel = [];
+        for (let i = 0; i + 1 < (etas || []).length; i++) {
+            const a = (etas[i] || []).slice().sort((x, y) => x - y);
+            const b = (etas[i + 1] || []).slice().sort((x, y) => x - y);
+            const diffs = [];
+            /* 配對同一班車：下一站時間減上一站時間，
+               巴士已過站時首班會跳去下一班，要跨班配對 */
+            b.forEach(bt => {
+                const cand = a.map(at => bt - at)
+                    .filter(d => d > 0.1 && d < 30)
+                    .sort((x, y) => x - y);
+                if (cand.length) diffs.push(cand[0]);
+            });
+            diffs.sort((x, y) => x - y);
+            travel[i] = diffs.length
+                ? diffs[Math.floor(diffs.length / 2)] : 1.5;
+        }
         const buses = segs
             .filter(sg => sg.pts.length >= 2 || sg.pts[0][1] < 1)
             .map(sg => {
-                const diffs = [];
-                for (let k = 1; k < sg.pts.length; k++) {
-                    const d = (sg.pts[k][1] - sg.pts[k - 1][1]) /
-                        (sg.pts[k][0] - sg.pts[k - 1][0]);
-                    if (d > 0.1 && d < 6) diffs.push(d);
+                /* 由段首站向前逐段扣減行車時間，外推巴士位置 */
+                let pos = sg.start, remain = sg.pts[0][1];
+                while (remain > 0 && pos > 0) {
+                    const t = travel[pos - 1] || 1.5;
+                    if (remain <= t) { pos -= remain / t; remain = 0; }
+                    else { remain -= t; pos -= 1; }
                 }
-                diffs.sort((a, b) => a - b);
-                /* 用段首第一個站距時間做本地斜率：長距離段
-                   （如大欖隧道轉車站至美孚）唔會被中位數拉低，
-                   巴士位置先貼近實際；無第一段先用中位數 */
-                const firstDiff = sg.pts.length > 1
-                    ? (sg.pts[1][1] - sg.pts[0][1]) /
-                        (sg.pts[1][0] - sg.pts[0][0]) : null;
-                const slope = firstDiff != null && firstDiff > 0.1
-                    ? Math.max(0.5, Math.min(15, firstDiff))
-                    : diffs.length
-                        ? Math.max(0.5, Math.min(4,
-                            diffs[Math.floor(diffs.length / 2)])) : 1.5;
-                return { pos: sg.start - sg.pts[0][1] / slope,
-                         eta: sg.pts[0][1], nextStop: sg.start };
+                if (remain > 0) pos -= remain / 1.5;
+                return { pos, eta: sg.pts[0][1], nextStop: sg.start };
             })
             .filter((b, i, arr) => i === 0 || b.pos - arr[i - 1].pos > 0.4);
         return buses;
