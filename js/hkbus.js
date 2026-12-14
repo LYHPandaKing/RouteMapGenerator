@@ -406,11 +406,13 @@ const HkbusImport = (() => {
             /* 歷年走線入面再按 HideH 日期分 */
             const hides = chunk.body.split(/\{\{HideH\|([^}]+)\}\}/);
             const subs = hides.length > 1
-                ? hides.slice(1).reduce((acc, cur, i, arr) => {
+                ? (/\{\{RoutemapH/.test(hides[0])
+                    ? [{ label: chunk.label, body: hides[0] }] : [])
+                    .concat(hides.slice(1).reduce((acc, cur, i, arr) => {
                     if (i % 2 === 0) acc.push({ label: clean(cur),
                         body: arr[i + 1] || "" });
                     return acc;
-                }, [])
+                }, []))
                 : [chunk];
             subs.forEach(sub => {
                 const dirParts = sub.body.split(/\n====\s*(往[^=]+?)\s*====|\n;\s*(往[^\n]+)/);
