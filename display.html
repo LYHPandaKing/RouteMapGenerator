@@ -49,16 +49,24 @@
   .band-wrap { height:50%; overflow:hidden; }
   .names { height:calc(100% - 40px); overflow:hidden; }
   .band { display:flex; align-items:center; background:#e58a96; height:26px;
-    padding:0 8px;
+    padding:0;
     clip-path:polygon(0 0,calc(100% - 16px) 0,100% 50%,calc(100% - 16px) 100%,0 100%); }
-  .band .bdot { flex:1; display:flex; justify-content:center; }
+  .band .bdot { flex:1; display:flex; justify-content:center;
+    position:relative; }
+  .band .chev { position:absolute; left:-6px; top:50%; width:11px;
+    height:20px; transform:translateY(-50%); background:#2456a6;
+    clip-path:polygon(0 0,100% 50%,0 100%,38% 50%); z-index:2; }
+  .band .bdot.ring i { width:17px; height:17px; background:#e58a96;
+    border:2px solid #777; }
+  .band .bdot.ring.passed i { background:#c9c9c9; }
   .band .bdot i { width:11px; height:11px; border-radius:50%;
     background:#fff; display:block; }
   .band .bdot.here i { width:17px; height:17px; background:#fff;
     border:4px solid #555; }
   .band .bdot.passed i { background:#c9c9c9; }
   .names { display:flex; margin-top:8px; }
-  .names span { flex:1; writing-mode:vertical-rl;
+  .names span { flex:1; writing-mode:vertical-rl; display:flex;
+    justify-content:center; text-align:center;
     font-size:clamp(13px,3.8vw,20px); letter-spacing:.12em; line-height:1;
     max-height:32dvh; overflow:hidden; }
   .names span.welcome, .names span.passed { color:#8a8a8a; }
@@ -67,7 +75,7 @@
     font-size:13px; text-transform:uppercase; position:relative; }
   .names.en span i { position:absolute; left:50%; top:0; font-style:normal;
     transform-origin:left center; }
-  .names span.current { color:#c8102e; font-weight:700; }
+  .names span.current { color:#222; font-weight:700; }
   .empty { font-size:20px; line-height:1.7; padding:24px 4px; }
   /* 控制列（可收起） */
   .controls { position:fixed; left:0; right:0; bottom:0; z-index:10;
@@ -95,8 +103,8 @@
     white-space:nowrap; overflow:hidden; pointer-events:none; }
   html, body { overflow:hidden; height:100%; }
   .blackout { position:fixed; inset:0; background:#000; z-index:5;
-    display:none; }
-  .blackout.on { display:block; }
+    opacity:0; pointer-events:none; transition:opacity .8s ease; }
+  .blackout.on { opacity:1; }
 </style>
 </head>
 <body>
@@ -114,6 +122,8 @@
     <button id="nextBtn" type="button">下一站</button>
     <select id="nearStation" aria-label="最近車站"></select>
     <button id="followBtn" type="button">跟隨實時到站</button>
+    <button id="prevBusBtn" type="button">上一班車</button>
+    <button id="nextBusBtn" type="button">下一班車</button>
   </div>
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
@@ -133,7 +143,9 @@ var tickTimer = null;
 var schedule = null;
 var prevFirst = null;
 var followEnded = false;
-var followIdx = 0; /* [{stopIdx, at: epoch ms}] 推算到站時刻 */
+var followIdx = 0;
+var followStartAt = 0, followAnchorIdx = 0, followAnchorEta = 0;
+var busShift = 0, waitingDepart = false, segMins = [], canReachFn = null; /* [{stopIdx, at: epoch ms}] 推算到站時刻 */
 var panel = document.getElementById("panel");
 var statusEl = document.getElementById("ctlStatus");
 
@@ -159,11 +171,25 @@ function stopEntries(entries) {
     return ["stop","bbi","hospital","hotel","mtr","kcr"].indexOf(e.type) >= 0;
   });
 }
+/* 站名跟用家路線圖修定：hideSupplement 時去補充資料，
+   同 js/draw.js displayEntry 一致 */
+function dispStop(e) {
+  if (!project || !project.hideSupplement) return e;
+  var tc = (e.tc || "").split(/[,，]/)[0].trim();
+  var en = (e.en || "").split(",")[0].trim();
+  if (e.type === "bbi") {
+    var m = tc.match(/^.*?(?:轉車站|轉乘站)\s*-\s*(.+)$/);
+    if (m) tc = m[1].trim();
+    var me = en.match(/^.*?BBI\s*-\s*(.+)$/i);
+    if (me) en = me[1].trim();
+  }
+  return {tc: tc, en: en, type: e.type};
+}
 function destName() {
   if (!project) return "";
   var t = dir === "outbound" ? project.terminusBottom : project.terminusTop;
   if (t && t.tc) return t.tc;
-  return stops.length ? stops[stops.length - 1].tc : "";
+  return stops.length ? dispStop(stops[stops.length - 1]).tc : "";
 }
 function loadStops() {
   if (project.layout === "circular") {
@@ -183,12 +209,12 @@ function loadStops() {
   dirBtn.disabled = project.layout === "circular";
   var sel = document.getElementById("nearStation");
   sel.innerHTML = stops.map(function (s, i) {
-    return '<option value="' + i + '">' + esc(s.tc) + "</option>";
+    return '<option value="' + i + '">' + esc(dispStop(s).tc) + "</option>";
   }).join("");
   sel.value = String(idx);
 }
 function renderNext() {
-  var s = stops[idx];
+  var s = dispStop(stops[idx]);
   panel.innerHTML =
     '<div class="next-label">下一站:</div>' +
     '<div class="next-name">' + esc(s.tc) + "</div>" +
@@ -201,7 +227,7 @@ function renderList() {
     var j = idx + k;
     if (j >= stops.length) break;
     rows += '<div class="list-row' + (k === 0 ? " current" : "") +
-      '"><div class="dot"></div><div class="tc">' + esc(stops[j].tc) +
+      '"><div class="dot"></div><div class="tc">' + esc(dispStop(stops[j]).tc) +
       "</div></div>";
   }
   panel.innerHTML = '<div class="arrow-up"></div><div class="list">' +
@@ -215,10 +241,11 @@ function renderFull(en) {
   var winSize = 22;
   var start = Math.max(0, Math.min(idx - 5,
     Math.max(0, stops.length - winSize)));
-  var cells = [{tc: welcome, welcome: true}].concat(
-    stops.slice(start, start + winSize).map(function (s, k) {
-      var i = start + k;
-      return {tc: en ? (s.en || s.tc) : s.tc,
+  var cells = [{tc: welcome, welcome: true, ring: true,
+      state: idx > 0 ? "passed" : ""}].concat(
+    stops.slice(start, start + winSize).map(function (s0, k) {
+      var i = start + k, s = dispStop(s0);
+      return {tc: en ? (s.en || s.tc) : s.tc, ring: i === stops.length - 1,
         state: i < idx ? "passed" : (i === idx ? "current" : "")};
     }));
   var rows = [cells.slice(0, 12), cells.slice(12, 23)];
@@ -226,8 +253,10 @@ function renderFull(en) {
   rows.forEach(function (row) {
     if (!row.length) return;
     html += '<div class="band-wrap"><div class="band">' + row.map(function (c) {
-      return '<div class="bdot' + (c.state === "current" ? " here" :
-        c.state === "passed" ? " passed" : "") + '"><i></i></div>';
+      return '<div class="bdot' + (c.ring ? " ring" : "") +
+        (c.state === "passed" ? " passed" : "") + '">' +
+        (c.state === "current" && !c.welcome && idx > 0
+          ? '<span class="chev"></span>' : "") + "<i></i></div>";
     }).join("") + '</div><div class="names' + (en ? " en" : "") + '">' +
       row.map(function (c) {
         if (!en) return '<span class="' +
@@ -313,7 +342,33 @@ async function calibrate() {
     var a = (etas[i] || []).slice().sort(function (x, y) { return x - y; });
     return a.length ? a[0] : null;
   });
-  if (!schedule) { followIdx = anchor; prevFirst = null; }
+  if (!schedule) {
+    followIdx = anchor; prevFirst = null; busShift = 0;
+    followStartAt = Date.now(); followAnchorIdx = anchor;
+    followAnchorEta = firsts[anchor] || 0;
+  }
+  /* 逐段行車時間（各班次相鄰站差中位數近似）供合理性驗證 */
+  segMins = stops.map(function (_, i) {
+    if (i + 1 >= stops.length) return 1.5;
+    var a = (etas[i] || []), b = (etas[i + 1] || []), ds = [];
+    b.forEach(function (bt) {
+      var cand = a.map(function (at) { return bt - at; })
+        .filter(function (d) { return d > 0.1 && d < 30; })
+        .sort(function (x, y) { return x - y; });
+      if (cand.length) ds.push(cand[0]);
+    });
+    ds.sort(function (x, y) { return x - y; });
+    return ds.length ? ds[Math.floor(ds.length / 2)] : 1.5;
+  });
+  /* 防誤判：由錨站上車計，elapsed 是否合理到達 target 站；
+     每段最短約段差一半（至少 0.4 分鐘），太快唔跳等下次 poll */
+  function canReach(target) {
+    var need = followAnchorEta;
+    for (var i = followAnchorIdx; i < target; i++)
+      need += Math.max(0.4, (segMins[i] || 1.5) * 0.5);
+    return (Date.now() - followStartAt) / 60000 >= need - 0.5;
+  }
+  canReachFn = canReach;
   /* 判斷過站：本站分鐘曾經好細（- 分鐘／就到），之後回升
      （變下一班）或者變 null（往後無車），即係巴士已過本站，
      自動跳下一站；連續多站 - 分鐘就跳到最後一個 - 站 */
@@ -323,12 +378,13 @@ async function calibrate() {
       var prev = prevFirst[followIdx], cur = firsts[followIdx];
       var passed = prev != null && prev <= 2 &&
         (cur == null || cur > prev + 2);
-      if (!passed) break;
+      if (!passed || !canReach(followIdx + 1)) break;
       followIdx++;
     }
     while (followIdx < stops.length - 1 &&
         firsts[followIdx] != null && firsts[followIdx] < 1 &&
-        firsts[followIdx + 1] != null && firsts[followIdx + 1] < 1)
+        firsts[followIdx + 1] != null && firsts[followIdx + 1] < 1 &&
+        canReach(followIdx + 1))
       followIdx++;
   }
   /* 總站特殊處理：跟到總站過站（- 分鐘後回升／null）＝班次完成，
@@ -344,13 +400,16 @@ async function calibrate() {
     blackout.classList.add("on");
     statusEl.textContent = "實時跟隨到站已結束";
   } else if (anchor === 0 && followIdx === 0 &&
-      firsts[0] != null && firsts[0] > 3) {
+      (firsts[0] == null || firsts[0] > 3)) {
+    waitingDepart = true;
     blackout.classList.add("on");
-    statusEl.textContent = "約 " + Math.ceil(firsts[0]) +
-      " 分鐘後從" + stops[0].tc + "開出";
-  } else blackout.classList.remove("on");
+    statusEl.textContent = firsts[0] == null
+      ? "暫未有班次從" + dispStop(stops[0]).tc + "開出"
+      : "約 " + Math.ceil(firsts[0]) + " 分鐘後從" +
+        dispStop(stops[0]).tc + "開出";
+  } else { waitingDepart = false; blackout.classList.remove("on"); }
   prevFirst = firsts;
-  if (firsts[followIdx] == null && !schedule)
+  if (firsts[followIdx] == null && !schedule && !waitingDepart)
     throw new Error("最近車站暫無到站資料");
   var now = Date.now();
   var built = [];
@@ -359,7 +418,10 @@ async function calibrate() {
     var list = (etas[j] || []).slice().sort(function (a, b) { return a - b; });
     var pick = null;
     for (var k = 0; k < list.length; k++) {
-      if (prevMin == null || list[k] >= prevMin - 0.5) { pick = list[k]; break; }
+      if (prevMin == null || list[k] >= prevMin - 0.5) {
+        pick = list[Math.max(0, Math.min(list.length - 1, k + busShift))];
+        break;
+      }
     }
     if (pick == null) pick = (prevMin == null ? 0 : prevMin + 1.5);
     built.push({stopIdx: j, at: now + pick * 60000});
@@ -377,13 +439,16 @@ function tick() {
   for (var j = 0; j < schedule.length; j++) {
     if (schedule[j].at > now) { next = schedule[j]; break; }
   }
-  if (followEnded) return;
+  if (followEnded || waitingDepart) return;
   if (next) {
     /* 畫面下一站同下方說明同步：說明讀緊邊站，畫面就跳邊站 */
-    if (idx !== next.stopIdx) { followIdx = next.stopIdx; setIdx(idx = next.stopIdx); }
+    if (idx !== next.stopIdx && next.stopIdx > idx &&
+        (!canReachFn || canReachFn(next.stopIdx))) {
+      followIdx = next.stopIdx; setIdx(idx = next.stopIdx);
+    }
     statusEl.textContent = "跟隨實時到站中：約 " +
       Math.max(0, Math.ceil((next.at - now) / 60000)) + " 分鐘後到達" +
-      stops[next.stopIdx].tc;
+      dispStop(stops[next.stopIdx]).tc;
   } else statusEl.textContent = "跟隨實時到站中";
 }
 async function startFollow() {
@@ -407,12 +472,19 @@ function stopFollow() {
   if (!follow) return;
   follow = false;
   clearInterval(followTimer); clearInterval(tickTimer);
-  schedule = null; prevFirst = null; followEnded = false;
+  schedule = null; prevFirst = null; followEnded = false; waitingDepart = false; busShift = 0;
   document.getElementById("blackout").classList.remove("on");
   document.getElementById("followBtn").textContent = "跟隨實時到站";
   document.getElementById("followBtn").classList.remove("active");
   statusEl.textContent = "";
 }
+function shiftBus(d) {
+  if (!follow) return;
+  busShift = Math.max(-2, Math.min(2, busShift + d));
+  calibrate().then(tick).catch(function () {});
+}
+document.getElementById("prevBusBtn").addEventListener("click", function () { shiftBus(-1); });
+document.getElementById("nextBusBtn").addEventListener("click", function () { shiftBus(1); });
 document.getElementById("followBtn").addEventListener("click", function () {
   if (follow) stopFollow(); else startFollow();
 });
