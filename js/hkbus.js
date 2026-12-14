@@ -507,6 +507,9 @@ const HkbusImport = (() => {
             if (!stopPages[t] && stopPages[variants[i]])
                 stopPages[t] = stopPages[variants[i]];
         });
+        const termini = new Set(routeVersions.flatMap(v =>
+            [v.outbound[0], v.outbound[v.outbound.length - 1],
+             v.inbound[0], v.inbound[v.inbound.length - 1]]).filter(Boolean));
         for (const s of all) {
             /* 連結頁未必係該站本身（如舊總站連結去現時站頁）：
                站名本身有條目、或其 formername/othername 含站名時優先用 */
@@ -575,6 +578,66 @@ const HkbusImport = (() => {
                             }
                         }
                         if (formerEn) break;
+                    }
+                } catch (e) {}
+            }
+            /* 連結去地區／屋苑／消歧義頁時，engname 會套錯（如荃灣（建明街）
+               連去荃灣頁得 Tsuen Wan District）或缺英文（如維港灣、黃埔花園）。
+               搜尋含站名條目，核對 name／kmbname／ctbname／formername 等
+               欄位嘅中英配對先套用，舊稱優先。 */
+            const paren = s.tc.match(/^(.+?)（(.+?)）(.*)$/);
+            const needSearch = !formerEn && ((paren && s.title === paren[1]) ||
+                (!s.en && termini.has(s)) || /District$/.test(s.en || ""));
+            if (needSearch) {
+                try {
+                    const queries = paren ? [s.tc, paren[2]] :
+                        [s.tc + "巴士總站", s.tc];
+                    const stripSuffix = en => /(總站|交匯處)$/.test(s.tc) ? en :
+                        en.replace(/ (Bus Terminus|Public Transport Interchange)$/, "");
+                    outer:
+                    for (const query of queries) {
+                        const q = new URLSearchParams({ action: "query",
+                            list: "search", srsearch: query,
+                            srlimit: "8", format: "json", origin: "*" });
+                        const sr = await (await fetch(`${API}?${q}`)).json();
+                        const cand = (sr.query.search || []).map(x => x.title);
+                        const candPages = await fetchWikitext(cand);
+                        for (let pass = 0; pass < 2; pass++)
+                        for (const t of cand) {
+                            const cp = candPages[t] || "";
+                            if (!cp) continue;
+                            const field = f => (cp.match(new RegExp(
+                                "\\|\\s*" + f + "\\s*=([^\\n]+)")) || [])[1] || "";
+                            const pairFields = ["formername", "othername",
+                                "kmbname", "ctbname", "tdname"];
+                            for (const f of pairFields) {
+                                const ls = field(f).split(/<br\s*\/?>|\n/)
+                                    .map(x => clean(x)).filter(Boolean);
+                                for (let i = 0; i < ls.length; i++) {
+                                    const ln = ls[i].replace(/^[^：:]{1,12}[：:]/, "");
+                                    if ((ln === s.tc || ln === s.tc + "總站" ||
+                                        ln === s.tc + "巴士總站") &&
+                                        /^[A-Z]/.test(ls[i + 1] || "")) {
+                                        s.en = stripSuffix(clean(ls[i + 1]));
+                                        break outer;
+                                    }
+                                }
+                            }
+                            const nm = clean(field("name"));
+                            const stripped = s.tc.replace(/[（）]/g, "");
+                            if (nm && (nm === s.tc || nm === s.tc + "總站" ||
+                                nm === s.tc + "巴士總站" ||
+                                (pass === 1 && (nm === stripped ||
+                                nm === stripped + "總站")))) {
+                                const en = clean(field("engname"));
+                                if (en) { s.en = stripSuffix(en); break outer; }
+                            }
+                            if (t === s.tc) {
+                                const bold = cp.match(new RegExp(
+                                    "'''" + s.tc + "'''（'''([A-Z][^']+)'''）"));
+                                if (bold) { s.en = clean(bold[1]); break outer; }
+                            }
+                        }
                     }
                 } catch (e) {}
             }
