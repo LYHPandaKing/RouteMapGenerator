@@ -613,7 +613,7 @@ const HkbusImport = (() => {
                                     if ((ln === s.tc || ln === s.tc + "總站" ||
                                         ln === s.tc + "巴士總站") &&
                                         /^[A-Z]/.test(ls[i + 1] || "")) {
-                                        s.en = stripSuffix(clean(ls[i + 1]));
+                                        s.en = stripSuffix(clean(ls[i + 1])); s._coordPage = cp;
                                         break outer;
                                     }
                                 }
@@ -625,20 +625,22 @@ const HkbusImport = (() => {
                                 (pass === 1 && (nm === stripped ||
                                 nm === stripped + "總站")))) {
                                 const en = clean(field("engname"));
-                                if (en) { s.en = stripSuffix(en); break outer; }
+                                if (en) { s.en = stripSuffix(en); s._coordPage = cp; break outer; }
                             }
                             if (t === s.tc) {
                                 const bold = cp.match(new RegExp(
                                     "'''" + s.tc + "'''（'''([A-Z][^']+)'''）"));
-                                if (bold) { s.en = clean(bold[1]); break outer; }
+                                if (bold) { s.en = clean(bold[1]); s._coordPage = cp; break outer; }
                             }
                         }
                     }
                 } catch (e) {}
             }
             if (formerEn) s.en = clean(formerEn);
-            const coord = page.match(/\{\{(?:C|Cl|PT)[^}]*?(\d{2}\.\d+)\s*\|\s*(11\d\.\d+)/) ||
-                page.match(/(\d{2}\.\d{3,})\s*\|\s*(11\d\.\d{3,})/);
+            const coordSrc = s._coordPage || page;
+            delete s._coordPage;
+            const coord = coordSrc.match(/\{\{(?:C|Cl|PT)[^}]*?(\d{2}\.\d+)\s*\|\s*(11\d\.\d+)/) ||
+                coordSrc.match(/(\d{2}\.\d{3,})\s*\|\s*(11\d\.\d{3,})/);
             if (coord) { s.lat = +coord[1]; s.long = +coord[2]; }
         }
         const ttSection = (txt.split(/==服務時間及班次==/)[1] || "")
