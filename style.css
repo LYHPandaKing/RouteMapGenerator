@@ -16,8 +16,9 @@
 * { box-sizing: border-box; }
 body { margin: 0; font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif; background: var(--bg); color: var(--text); }
 .container { max-width: 1500px; margin: 0 auto; padding: 16px; }
-header h1 { margin: 4px 0; font-size: 28px; }
-.subtitle { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+header h1 { margin: 4px 0; font-size: 24px; }
+.header-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.subtitle { margin: 0; color: var(--muted); font-size: 14px; }
 .main-layout { display: flex; gap: 18px; align-items: flex-start; }
 .control-panel { flex: 0 0 460px; max-width: 460px; display: flex; flex-direction: column; gap: 14px; }
 .preview-panel { flex: 1; min-width: 0; position: sticky; top: 12px; }
@@ -59,8 +60,8 @@ button:disabled { opacity: .5; cursor: wait; }
     #routeCanvas {
         width: auto;
         max-width: 100%;
-        height: calc(100vh - 190px);
-        max-height: calc(100vh - 190px);
+        height: calc(100vh - 96px);
+        max-height: calc(100vh - 96px);
     }
 }
 footer { color: var(--muted); font-size: 13px; margin-top: 18px; line-height: 1.6; }
