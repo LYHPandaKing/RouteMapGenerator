@@ -205,6 +205,7 @@ const GovData = (() => {
         };
         const lines = [];
         const present = {};
+        const groupLines = {};
         ["weekday", "saturday", "sunday"].forEach(group => {
             const toMin = t => { const p = t.split(":").map(Number);
                 return p[0] * 60 + p[1]; };
@@ -241,15 +242,34 @@ const GovData = (() => {
             const right = layout !== "dual" ? [] : dirLines(2);
             if (!left.length && !right.length) return;
             present[group] = true;
-            lines.push(titles[group]);
+            const gl = [];
             const n = Math.max(left.length, right.length);
             for (let i = 0; i < n; i++) {
                 const fmt = x => x.freq ? `${x.time} | ${x.freq}` : x.time;
                 const l = left[i] ? fmt(left[i]) : "";
                 const r = right[i] ? fmt(right[i]) : "";
-                lines.push(r ? `${l} || ${r}` : l);
+                gl.push(r ? `${l} || ${r}` : l);
             }
+            groupLines[group] = gl;
         });
+        /* 按實際情況合併相同日別：每日／星期一至六／星期六、日及假期 */
+        const same = (a, b) => a && b && a.join("\n") === b.join("\n");
+        const emit = (title, gl) => { lines.push(title, ...gl); };
+        if (same(groupLines.weekday, groupLines.saturday) &&
+            same(groupLines.weekday, groupLines.sunday)) {
+            emit("[每日 Daily]", groupLines.weekday);
+        } else if (same(groupLines.weekday, groupLines.saturday)) {
+            emit("[星期一至六 Mondays to Saturdays]", groupLines.weekday);
+            if (groupLines.sunday) emit(titles.sunday, groupLines.sunday);
+        } else if (same(groupLines.saturday, groupLines.sunday)) {
+            if (groupLines.weekday) emit(titles.weekday, groupLines.weekday);
+            emit("[星期六、日及公眾假期 Saturdays, Sundays and Public Holidays]",
+                groupLines.saturday);
+        } else {
+            ["weekday", "saturday", "sunday"].forEach(g => {
+                if (groupLines[g]) emit(titles[g], groupLines[g]);
+            });
+        }
         /* 有時間表資料但週末無服務：跟官方加紅字暫停服務訊息 */
         if (Object.keys(present).length && (!present.saturday || !present.sunday)) {
             if (!present.saturday && !present.sunday) {
