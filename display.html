@@ -46,7 +46,8 @@
   .arrow-up { position:absolute; left:30px; top:8px; width:0; height:0;
     border-left:13px solid transparent; border-right:13px solid transparent;
     border-bottom:30px solid #d21f26; z-index:2; }
-  .band-wrap { margin-bottom:26px; }
+  .band-wrap { height:50%; overflow:hidden; }
+  .names { height:calc(100% - 40px); overflow:hidden; }
   .band { display:flex; align-items:center; background:#e58a96; height:26px;
     padding:0 8px;
     clip-path:polygon(0 0,calc(100% - 16px) 0,100% 50%,calc(100% - 16px) 100%,0 100%); }
@@ -61,7 +62,7 @@
     font-size:clamp(13px,3.8vw,20px); letter-spacing:.12em; line-height:1;
     max-height:32dvh; overflow:hidden; }
   .names span.welcome, .names span.passed { color:#8a8a8a; }
-  .names.en { height:190px; overflow:hidden; }
+  .names.en { overflow:hidden; }
   .names.en span { writing-mode:horizontal-tb; white-space:nowrap;
     font-size:13px; text-transform:uppercase; position:relative; }
   .names.en span i { position:absolute; left:50%; top:0; font-style:normal;
