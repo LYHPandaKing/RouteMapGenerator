@@ -5,9 +5,12 @@
 ====================================================== */
 
 const EtaApi = (() => {
+    /* 無預定班次 eta 為 null，唔等於 0 分鐘（車就到／已離開）；
+       new Date(null) 會變 epoch，必須先擋 */
     const mins = iso => {
+        if (!iso) return null;
         const t = new Date(iso).getTime();
-        return isNaN(t) ? null : Math.max(0, (t - Date.now()) / 60000);
+        return isNaN(t) ? null : (t - Date.now()) / 60000;
     };
     const stopEntries = entries => (entries || []).filter(e =>
         ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"].includes(e.type));
