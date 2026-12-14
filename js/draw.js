@@ -333,6 +333,10 @@ function drawEntryColumn(ctx, entries, opts) {
     const enSize = Math.max(9.5, tcSize * 0.86);
 
     const stopPositions = [];
+    /* 隧道／公路／轉車站標誌位置：只喺互相重疊時先縮細嗰幾個 */
+    const lineIconCys = plan.items
+        .filter(it => ["tunnel", "highway", "bbi"].includes(it.entry.type))
+        .map(it => opts.top + it.cy);
     let stopIdx = -1;
     plan.items.forEach(item => {
         const entry = item.entry;
@@ -359,14 +363,15 @@ function drawEntryColumn(ctx, entries, opts) {
             drawIcon(ctx, entry.type,
                 opts.lineX + (isRight ? 11 : -11), cy, iconSize);
         } else if (["tunnel", "highway", "bbi"].includes(entry.type)) {
-            /* 站名密集壓字時，轉車站／隧道／公路標誌同步按比例調細 */
-            const ratio = Math.max(0.45, Math.min(1, tcSize / 17.5));
-            /* 連續公路／隧道條目密集時，標誌實際高度（傳入尺寸
-               嘅 1.12 倍，轉車站 1.04 倍）唔超過該行高度嘅 92%，
-               確保每個標誌完整可見、唔互相融合 */
+            /* 標誌跟隨文字大小（基準 21），唔因單雙行放大縮細；
+               只有同相鄰標誌重疊時，嗰幾個先縮到唔重疊為止 */
             const iconScale = entry.type === "bbi" ? 1.04 : 1.12;
-            const iconH = Math.min(21 * ratio,
-                plan.unit * item.weight * 0.92 / iconScale);
+            let nearest = Infinity;
+            lineIconCys.forEach(other => {
+                if (other !== cy) nearest = Math.min(nearest,
+                    Math.abs(other - cy));
+            });
+            const iconH = Math.min(21, nearest * 0.92 / iconScale);
             drawIcon(ctx, entry.type, opts.lineX, cy, iconH);
         }
         const textX = labelX;
