@@ -339,8 +339,11 @@ function drawEntryColumn(ctx, entries, opts) {
         } else if (["tunnel", "highway", "bbi"].includes(entry.type)) {
             /* 站名密集壓字時，轉車站／隧道／公路標誌同步按比例調細 */
             const ratio = Math.max(0.45, Math.min(1, tcSize / 17.5));
-            /* 隧道／公路同轉車站同等高度，同步縮放 */
-            drawIcon(ctx, entry.type, opts.lineX, cy, 21 * ratio);
+            /* 連續公路／隧道條目密集時，標誌高度唔超過該行高度，
+               確保每個標誌完整可見、唔互相融合 */
+            const iconH = Math.min(21 * ratio,
+                plan.unit * item.weight * 0.92);
+            drawIcon(ctx, entry.type, opts.lineX, cy, iconH);
         }
         const textX = labelX;
         const textMaxW = maxW;
