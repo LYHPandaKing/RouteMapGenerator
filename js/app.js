@@ -176,6 +176,7 @@ function projectToUI() {
     $("routeInput").value = p.routeNo || "";
     $("companySelect").value = p.company || "KMB";
     $("layoutMode").value = p.layout;
+    $("loopPointRow").hidden = p.layout !== "circular";
     $("signColor").value = p.signColor;
     if (typeof syncSignColorUI === "function") syncSignColorUI();
     $("terminusTopTC").value = p.terminusTop.tc || "";
@@ -659,28 +660,20 @@ function bindEvents() {
     });
     $("layoutMode").addEventListener("change", () => {
         uiToProject();
+        $("loopPointRow").hidden = APP.project.layout !== "circular";
         if (APP.project.layout === "circular" &&
-            !APP.project.inbound.length && APP.project.outbound.length > 2) {
+            APP.project.outbound.length > 2) {
             enableCircular();
             return;
         }
+        if (APP.project.layout === "special") {
+            if (!APP.project.terminusTopLeft.tc)
+                APP.project.terminusTopLeft = { ...APP.project.terminusTop };
+            if (!APP.project.terminusBottomLeft.tc)
+                APP.project.terminusBottomLeft = { ...APP.project.terminusBottom };
+            projectToUI();
+        }
         generatePreview();
-    });
-    $("enableCircular").addEventListener("click", () => {
-        uiToProject();
-        enableCircular();
-    });
-    $("enableSpecial").addEventListener("click", () => {
-        uiToProject();
-        APP.project.layout = "special";
-        /* 左欄總站預填回程起訖，之後可改 */
-        if (!APP.project.terminusTopLeft.tc)
-            APP.project.terminusTopLeft = { ...APP.project.terminusTop };
-        if (!APP.project.terminusBottomLeft.tc)
-            APP.project.terminusBottomLeft = { ...APP.project.terminusBottom };
-        projectToUI();
-        generatePreview();
-        updateStatus("已開啟早晚特別班模式：右欄去程、左欄回程，請填寫左欄總站及標籤。");
     });
     ["signColor", "terminusTopTC", "terminusTopEN", "terminusBottomTC",
      "terminusBottomEN", "terminusTopLeftTC", "terminusTopLeftEN",
@@ -1162,7 +1155,10 @@ async function loadInbound() {
 
 /* 手動開啟循環線：起終點相同，站序分兩欄 */
 function enableCircular() {
-    const entries = APP.project.outbound.filter(e => e.type !== "section");
+    let entries = APP.project.outbound.filter(e => e.type !== "section");
+    const inboundEntries = APP.project.inbound.filter(e => e.type !== "section");
+    if (inboundEntries.length && !APP.circularStops)
+        entries = entries.concat(inboundEntries.slice(1));
     if (entries.length < 3) {
         updateStatus("請先搜尋並載入路線，才可開啟循環線。", "error");
         return;
