@@ -94,6 +94,9 @@
     text-align:center; color:rgba(0,0,0,.55); font-size:11px;
     white-space:nowrap; overflow:hidden; pointer-events:none; }
   html, body { overflow:hidden; height:100%; }
+  .blackout { position:fixed; inset:0; background:#000; z-index:5;
+    display:none; }
+  .blackout.on { display:block; }
 </style>
 </head>
 <body>
@@ -102,6 +105,7 @@
   <div class="panel" id="panel"><div class="empty">載入中</div></div>
 </div>
 
+<div class="blackout" id="blackout"></div>
 <div class="controls hidden" id="controls">
   <button id="ctlToggle" type="button" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L14.9 3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.4 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
   <div class="ctl-body">
@@ -128,6 +132,7 @@ var followTimer = null;
 var tickTimer = null;
 var schedule = null;
 var prevFirst = null;
+var followEnded = false;
 var followIdx = 0; /* [{stopIdx, at: epoch ms}] 推算到站時刻 */
 var panel = document.getElementById("panel");
 var statusEl = document.getElementById("ctlStatus");
@@ -326,6 +331,24 @@ async function calibrate() {
         firsts[followIdx + 1] != null && firsts[followIdx + 1] < 1)
       followIdx++;
   }
+  /* 總站特殊處理：跟到總站過站（- 分鐘後回升／null）＝班次完成，
+     淡出 OLED 黑；總站開出前多於 3 分鐘亦黑屏，3 分鐘內先顯示 */
+  var lastIdx = stops.length - 1;
+  if (prevFirst && followIdx >= lastIdx) {
+    var lp = prevFirst[lastIdx], lc = firsts[lastIdx];
+    if (lp != null && lp <= 2 && (lc == null || lc > lp + 2))
+      followEnded = true;
+  }
+  var blackout = document.getElementById("blackout");
+  if (followEnded) {
+    blackout.classList.add("on");
+    statusEl.textContent = "實時跟隨到站已結束";
+  } else if (anchor === 0 && followIdx === 0 &&
+      firsts[0] != null && firsts[0] > 3) {
+    blackout.classList.add("on");
+    statusEl.textContent = "約 " + Math.ceil(firsts[0]) +
+      " 分鐘後從" + stops[0].tc + "開出";
+  } else blackout.classList.remove("on");
   prevFirst = firsts;
   if (firsts[followIdx] == null && !schedule)
     throw new Error("最近車站暫無到站資料");
@@ -354,6 +377,7 @@ function tick() {
   for (var j = 0; j < schedule.length; j++) {
     if (schedule[j].at > now) { next = schedule[j]; break; }
   }
+  if (followEnded) return;
   if (next) {
     /* 畫面下一站同下方說明同步：說明讀緊邊站，畫面就跳邊站 */
     if (idx !== next.stopIdx) { followIdx = next.stopIdx; setIdx(idx = next.stopIdx); }
@@ -383,7 +407,8 @@ function stopFollow() {
   if (!follow) return;
   follow = false;
   clearInterval(followTimer); clearInterval(tickTimer);
-  schedule = null; prevFirst = null;
+  schedule = null; prevFirst = null; followEnded = false;
+  document.getElementById("blackout").classList.remove("on");
   document.getElementById("followBtn").textContent = "跟隨實時到站";
   document.getElementById("followBtn").classList.remove("active");
   statusEl.textContent = "";
