@@ -709,9 +709,9 @@ function bindEvents() {
             const mk = (label, fn) => {
                 const b = document.createElement("button");
                 b.textContent = label;
-                b.addEventListener("click", () => { fn(); renderEntryRows();
+                b.addEventListener("click", () => { fn();
                     $("entryList").value = serializeEntries(APP.project[APP.editTarget]);
-                    generatePreview(); });
+                    renderEntryRows(); generatePreview(); });
                 return b;
             };
             const arr = APP.project[APP.editTarget];
@@ -725,9 +725,8 @@ function bindEvents() {
         add.textContent = "加入一站";
         add.addEventListener("click", () => {
             APP.project[APP.editTarget].push({ type: "stop", tc: "新站", en: "" });
-            renderEntryRows();
             $("entryList").value = serializeEntries(APP.project[APP.editTarget]);
-            generatePreview();
+            renderEntryRows(); generatePreview();
         });
         box.appendChild(add);
     };
