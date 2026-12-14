@@ -438,9 +438,14 @@ function bindEvents() {
             fill("hkbusRouteVersion", data.routeVersions);
             fill("hkbusTtVersion", data.timetableVersions);
             fill("hkbusFareVersion", data.fareVersions);
+            if (data.defaults) {
+                $("hkbusRouteVersion").value = data.defaults.route;
+                $("hkbusTtVersion").value = data.defaults.tt;
+                $("hkbusFareVersion").value = data.defaults.fare;
+            }
             applyHkbusVersions();
             loadPresetLogo();
-            const rv = data.routeVersions[0];
+            const rv = data.routeVersions[data.defaults ? data.defaults.route : 0];
             const noEn = [...rv.outbound, ...rv.inbound]
                 .filter(s => !s.en).length;
             status.textContent = `已匯入「${data.title}」：走線 ${data.routeVersions.length} 個版本、時間表 ${data.timetableVersions.length} 個、收費 ${data.fareVersions.length} 個，可在上方下拉列表自選` +

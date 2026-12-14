@@ -448,8 +448,11 @@ const HkbusImport = (() => {
         const m = url.match(/hkbus\.fandom\.com\/(?:zh\/)?wiki\/([^?#]+)/);
         if (!m) throw new Error("連結格式不正確，請貼上香港巴士大典路線頁面連結。");
         const title = decodeURIComponent(m[1]).replace(/_/g, " ");
-        const pages = await fetchWikitext([title]);
+        const histTitle = title.includes("/過往路線資料")
+            ? title : title + "/過往路線資料";
+        const pages = await fetchWikitext([title, histTitle]);
         const txt = pages[title];
+        const histTxt = pages[histTitle] || "";
         if (!txt) throw new Error("找不到該條目，請檢查連結。");
         const dataField = (txt.match(/\|\s*data\s*=\s*([^\n|]+)/) || [])[1] || "";
         const nameField = (txt.match(/\|\s*name\s*=\s*([^\n|]+)/) || [])[1] || "";
@@ -457,9 +460,22 @@ const HkbusImport = (() => {
             nameField.trim() ||
             title.replace(/^(九巴|城巴|新巴|龍運|嶼巴|中巴)/, "")
                 .replace(/線.*$/, "")).trim();
+        const cancelled = /已取消巴士路線資訊/.test(txt);
         const routeSection = (txt.split(/==行車路線==/)[1] || "")
             .split(/\n==[^=]/)[0];
-        const routeVersions = parseRouteVersions(routeSection, /已取消巴士路線資訊/.test(txt));
+        const routeVersions = parseRouteVersions(routeSection, cancelled);
+        /* 過往路線資料子頁：現存路線經此匯入即尋求舊資料 */
+        let histRouteStart = -1;
+        if (histTxt) {
+            const histSection = (histTxt.split(/==過往行車路線==/)[1] || "")
+                .split(/\n==[^=]/)[0];
+            const histVersions = parseRouteVersions(histSection, cancelled)
+                .filter(v => /\d{4}年/.test(v.label));
+            if (histVersions.length) {
+                histRouteStart = routeVersions.length;
+                routeVersions.push(...histVersions);
+            }
+        }
         if (!routeVersions.length)
             throw new Error("此條目沒有行車路線表，無法自動匯入站點。");
         const all = routeVersions.flatMap(v => [...v.outbound, ...v.inbound]);
@@ -500,9 +516,29 @@ const HkbusImport = (() => {
         const ttSection = (txt.split(/==服務時間及班次==/)[1] || "")
             .split(/\n==[^=]/)[0];
         const timetableVersions = parseTimetableVersions(ttSection);
+        let histTtStart = -1;
+        if (histTxt) {
+            const histTt = (histTxt.split(/==過往服務時間及班次==/)[1] || "")
+                .split(/\n==[^=]/)[0];
+            const hv = parseTimetableVersions(histTt);
+            if (hv.length) {
+                histTtStart = timetableVersions.length;
+                timetableVersions.push(...hv);
+            }
+        }
         const fareSection = (txt.split(/==收費==/)[1] || "")
             .split(/\n===/)[0];
         const fareVersions = await parseFareVersions(fareSection);
+        let histFareStart = -1;
+        if (histTxt) {
+            const histFare = (histTxt.split(/==歷年收費==/)[1] || "")
+                .split(/\n==[^=]/)[0];
+            const hv = await parseFareVersions(histFare);
+            if (hv.length) {
+                histFareStart = fareVersions.length;
+                fareVersions.push(...hv);
+            }
+        }
         /* 轉乘優惠摘要：展開優惠模板，抽路線同減幅 */
         let interchangeText = "";
         try {
@@ -527,7 +563,12 @@ const HkbusImport = (() => {
             }
         } catch (e) {}
         return { title, routeNo, routeVersions, timetableVersions,
-            fareVersions, dateOf, interchangeText };
+            fareVersions, dateOf, interchangeText,
+            defaults: {
+                route: histRouteStart >= 0 && !cancelled ? histRouteStart : 0,
+                tt: histTtStart >= 0 && !cancelled ? histTtStart : 0,
+                fare: histFareStart >= 0 && !cancelled ? histFareStart : 0
+            } };
     }
     return { importFromUrl };
 })();
