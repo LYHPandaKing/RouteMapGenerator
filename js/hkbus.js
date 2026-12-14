@@ -139,6 +139,23 @@ const HkbusImport = (() => {
         const m = String(label || "").match(/(\d{4})年(\d{1,2})月(\d{1,2})日/);
         return m ? `${+m[3]} / ${+m[2]} / ${m[1]}` : "";
     }
+
+    /* 日別標籤英文：每日／星期一至六／星期六、日及公眾假期等 */
+    function dayLabelEn(day) {
+        if (/[A-Za-z]{3,}/.test(day)) return ""; /* 原文已有英文 */
+        if (/每日/.test(day)) return "Daily";
+        if (/星期一至六|星期一至星期六/.test(day)) return "Mondays to Saturdays";
+        if (/星期一至五|星期一至星期五/.test(day)) return "Mondays to Fridays";
+        if (/星期六/.test(day) && /星期日|假期/.test(day))
+            return "Saturdays, Sundays and Public Holidays";
+        if (/星期六/.test(day)) return "Saturdays";
+        if (/星期日|假期/.test(day)) return "Sundays and Public Holidays";
+        return "";
+    }
+    function dayTitle(day) {
+        const en = dayLabelEn(day);
+        return `[${day}${en ? " " + en : ""}]`;
+    }
     function parseTimetableTable(tbl) {
         const lines = [];
         let pendingDay = null, rowspanInbound = false;
@@ -165,7 +182,7 @@ const HkbusImport = (() => {
             if (!freq && fixed && fixed.length > 1 &&
                 !/-/.test(times[0])) {
                 if (pendingDay) {
-                    lines.push(`[${pendingDay}]`);
+                    lines.push(dayTitle(pendingDay));
                     pendingDay = null;
                 }
                 fixed.forEach(t => lines.push(`${t} |`));
@@ -178,13 +195,7 @@ const HkbusImport = (() => {
                 if (lists.length >= 2 && lists.every(l => l.length) &&
                     !times.some(t => /\d:\d{2}\s*-/.test(t))) {
                     if (pendingDay) {
-                        const en = /每日/.test(pendingDay) ? "Daily"
-                            : /星期一至五/.test(pendingDay)
-                            ? "Mondays to Fridays"
-                            : /星期一至六/.test(pendingDay) ? "Mondays to Saturdays" : /星期一至六/.test(pendingDay) ? "Mondays to Saturdays" : /星期六/.test(pendingDay) ? "Saturdays"
-                            : /星期日|假期/.test(pendingDay)
-                                ? "Sundays and Public Holidays" : "";
-                        lines.push(`[${pendingDay}${en ? " " + en : ""}]`);
+                        lines.push(dayTitle(pendingDay));
                         pendingDay = null;
                     }
                     const n = Math.max(lists[0].length, lists[1].length);
@@ -194,12 +205,7 @@ const HkbusImport = (() => {
                 return;
             }
             if (pendingDay) {
-                const en = /每日/.test(pendingDay) ? "Daily"
-                            : /星期一至五/.test(pendingDay) ? "Mondays to Fridays"
-                    : /星期一至六/.test(pendingDay) ? "Mondays to Saturdays" : /星期一至六/.test(pendingDay) ? "Mondays to Saturdays" : /星期六/.test(pendingDay) ? "Saturdays"
-                    : /星期日|假期/.test(pendingDay)
-                        ? "Sundays and Public Holidays" : "";
-                lines.push(`[${pendingDay}${en ? " " + en : ""}]`);
+                lines.push(dayTitle(pendingDay));
                 pendingDay = null;
             }
             let out = times[0] === "－" ? "" : times[0];
@@ -290,7 +296,7 @@ const HkbusImport = (() => {
             let dir = 0, dayLabel = "";
             body.split("\n").forEach(line => {
                 if (/^;\s*由/.test(line)) { dir = dirTimes[0].length ? 1 : 0; return; }
-                const dm = line.match(/^\*\s*(星期[^：:]+)[：:]\s*(.+)$/);
+                const dm = line.match(/^\*\s*((?:星期|每日)[^：:]*)[：:]\s*(.+)$/);
                 if (dm) {
                     dayLabel = dm[1].trim();
                     dirTimes[dir].push(...(dm[2].match(/\d{1,2}:\d{2}/g) || []));
@@ -305,7 +311,7 @@ const HkbusImport = (() => {
             });
             if (dirTimes[0].length) {
                 const paired = [];
-                if (dayLabel) paired.push(`[${dayLabel} Sundays and Public Holidays]`);
+                if (dayLabel) paired.push(dayTitle(dayLabel));
                 const n = Math.max(dirTimes[0].length, dirTimes[1].length);
                 for (let k = 0; k < n; k++)
                     paired.push(`${dirTimes[0][k] || ""} | || ${dirTimes[1][k] || ""} |`);

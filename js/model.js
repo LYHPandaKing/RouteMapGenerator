@@ -287,6 +287,9 @@ function parseTimetable(text) {
 }
 
 function timetableTitleColor(title) {
+    /* 每日／星期一至六用黑色（即使寫明公眾假期除外） */
+    if (/每日|Daily|星期一至六|星期一至星期六|Mondays to Saturdays/i.test(title))
+        return "#000000";
     if (/星期日|假期|Sunday|Holiday/i.test(title)) return "#d40000";
     if (/星期六|Saturday/i.test(title)) return "#141c4d";
     return "#000000";
