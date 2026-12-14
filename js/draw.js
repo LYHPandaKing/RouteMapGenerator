@@ -389,8 +389,13 @@ function drawEntryColumn(ctx, entries, opts) {
             const rawPos = bus.pos - (opts.etaOffset || 0);
             const pos = Math.max(0, Math.min(travel.length - 1, rawPos));
             const lo = Math.floor(pos), hi = Math.min(travel.length - 1, lo + 1);
-            const y = travel[lo].cy +
+            let y = travel[lo].cy +
                 (travel[hi].cy - travel[lo].cy) * (pos - lo);
+            /* 已到總站／總站準備開出：顯示喺白色總站框內 */
+            const total = opts.etaTotal || travel.length;
+            if (bus.pos <= 0.05 && opts.etaOriginY != null) y = opts.etaOriginY;
+            else if (bus.pos >= total - 1.05 && opts.etaDestY != null)
+                y = opts.etaDestY;
             const notDeparted = bus.pos < -0.3;
             ctx.beginPath();
             ctx.arc(opts.lineX, y, 10, 0, Math.PI * 2);
@@ -409,6 +414,11 @@ function drawEntryColumn(ctx, entries, opts) {
         });
     }
     return plan;
+}
+
+function EtaStopCount(entries) {
+    return (entries || []).filter(e =>
+        ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"].includes(e.type)).length;
 }
 
 function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
@@ -632,7 +642,7 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawEntryColumn(ctx, outbound, {
             lineX: singleLineX, side: "right", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: outPlan,
-            etaBuses: etaOverlay ? etaOverlay.outbound : null, etaOffset: outEtaOffset,
+            etaBuses: etaOverlay ? etaOverlay.outbound : null, etaOffset: outEtaOffset, etaOriginY: y + topBandH / 2, etaDestY: mapBottom + bottomBandH / 2, etaTotal: EtaStopCount(project.outbound),
             centerX: x + w / 2
         });
     } else if (project.layout === "circular") {
@@ -642,13 +652,13 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawEntryColumn(ctx, outbound, {
             lineX: rightLineX, side: "right", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: outPlan,
-            etaBuses: etaOverlay ? etaOverlay.outbound : null, etaOffset: outEtaOffset,
+            etaBuses: etaOverlay ? etaOverlay.outbound : null, etaOffset: outEtaOffset, etaOriginY: y + topBandH / 2, etaDestY: mapBottom + bottomBandH / 2, etaTotal: EtaStopCount(project.outbound),
             centerX: x + w / 2
         });
         drawEntryColumn(ctx, inboundRev, {
             lineX: leftLineX, side: "left", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: inPlan,
-            etaBuses: etaOverlay ? etaOverlay.inbound : null, etaOffset: inEtaOffset,
+            etaBuses: etaOverlay ? etaOverlay.inbound : null, etaOffset: inEtaOffset, etaOriginY: mapBottom + bottomBandH / 2, etaDestY: y + topBandH / 2, etaTotal: EtaStopCount(project.inbound),
             travelUp: true, centerX: x + w / 2
         });
     } else {
@@ -657,13 +667,13 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawEntryColumn(ctx, outbound, {
             lineX: rightLineX, side: "right", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: outPlan,
-            etaBuses: etaOverlay ? etaOverlay.outbound : null, etaOffset: outEtaOffset,
+            etaBuses: etaOverlay ? etaOverlay.outbound : null, etaOffset: outEtaOffset, etaOriginY: y + topBandH / 2, etaDestY: mapBottom + bottomBandH / 2, etaTotal: EtaStopCount(project.outbound),
             centerX: x + w / 2
         });
         drawEntryColumn(ctx, inboundRev, {
             lineX: leftLineX, side: "left", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: inPlan,
-            etaBuses: etaOverlay ? etaOverlay.inbound : null, etaOffset: inEtaOffset,
+            etaBuses: etaOverlay ? etaOverlay.inbound : null, etaOffset: inEtaOffset, etaOriginY: mapBottom + bottomBandH / 2, etaDestY: y + topBandH / 2, etaTotal: EtaStopCount(project.inbound),
             travelUp: true, centerX: x + w / 2
         });
     }
