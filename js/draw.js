@@ -386,7 +386,8 @@ function drawEntryColumn(ctx, entries, opts) {
         opts.etaBuses.forEach(bus => {
             if (bus.pos >= -0.3) runNo++;
             if (!travel.length) return;
-            const pos = Math.max(0, Math.min(travel.length - 1, bus.pos));
+            const rawPos = bus.pos - (opts.etaOffset || 0);
+            const pos = Math.max(0, Math.min(travel.length - 1, rawPos));
             const lo = Math.floor(pos), hi = Math.min(travel.length - 1, lo + 1);
             const y = travel[lo].cy +
                 (travel[hi].cy - travel[lo].cy) * (pos - lo);
@@ -418,8 +419,38 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     const mapTop = y + topBandH;
     const mapBottom = bottomY - bottomBandH;
     const mapH = mapBottom - mapTop;
-    const outbound = project.outbound || [];
-    const inboundRev = (project.inbound || []).slice().reverse();
+    /* 首尾總站同上下白框重複：路線圖隱藏，文字編輯保留。
+       只隱藏同總站名脗合嘅首／尾站，手動路線唔誤隱藏。 */
+    const normName = t => String(t || "").replace(/[\s（）()・·\-－—]/g, "");
+    const terminiNames = [project.terminusTop, project.terminusBottom,
+        project.terminusTopLeft, project.terminusBottomLeft]
+        .map(t => normName(t && t.tc)).filter(Boolean);
+    const isTerminusStop = e => {
+        const n = normName(e.tc);
+        return n && terminiNames.some(t => n === t ||
+            n.startsWith(t) || t.startsWith(n));
+    };
+    const visible = entries => {
+        if (project.hideTermini === false) return entries;
+        const stops = entries.filter(e =>
+            ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"].includes(e.type));
+        if (stops.length < 3) return entries;
+        return entries.filter(e => {
+            if (e === stops[0] && isTerminusStop(e)) return false;
+            if (e === stops[stops.length - 1] && isTerminusStop(e)) return false;
+            return true;
+        });
+    };
+    const outbound = visible(project.outbound || []);
+    const inboundRev = visible((project.inbound || []).slice().reverse());
+    const firstHidden = entries => {
+        if (project.hideTermini === false) return 0;
+        const stops = entries.filter(e =>
+            ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"].includes(e.type));
+        return stops.length >= 3 && isTerminusStop(stops[0]) ? 1 : 0;
+    };
+    const outEtaOffset = firstHidden(project.outbound || []);
+    const inEtaOffset = firstHidden(project.inbound || []);
 
     const leftLineX = x + w * 0.465;
     const rightLineX = x + w * 0.535;
@@ -601,7 +632,7 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawEntryColumn(ctx, outbound, {
             lineX: singleLineX, side: "right", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: outPlan,
-            etaBuses: etaOverlay ? etaOverlay.outbound : null,
+            etaBuses: etaOverlay ? etaOverlay.outbound : null, etaOffset: outEtaOffset,
             centerX: x + w / 2
         });
     } else if (project.layout === "circular") {
@@ -611,13 +642,13 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawEntryColumn(ctx, outbound, {
             lineX: rightLineX, side: "right", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: outPlan,
-            etaBuses: etaOverlay ? etaOverlay.outbound : null,
+            etaBuses: etaOverlay ? etaOverlay.outbound : null, etaOffset: outEtaOffset,
             centerX: x + w / 2
         });
         drawEntryColumn(ctx, inboundRev, {
             lineX: leftLineX, side: "left", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: inPlan,
-            etaBuses: etaOverlay ? etaOverlay.inbound : null,
+            etaBuses: etaOverlay ? etaOverlay.inbound : null, etaOffset: inEtaOffset,
             travelUp: true, centerX: x + w / 2
         });
     } else {
@@ -626,13 +657,13 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawEntryColumn(ctx, outbound, {
             lineX: rightLineX, side: "right", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: outPlan,
-            etaBuses: etaOverlay ? etaOverlay.outbound : null,
+            etaBuses: etaOverlay ? etaOverlay.outbound : null, etaOffset: outEtaOffset,
             centerX: x + w / 2
         });
         drawEntryColumn(ctx, inboundRev, {
             lineX: leftLineX, side: "left", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: inPlan,
-            etaBuses: etaOverlay ? etaOverlay.inbound : null,
+            etaBuses: etaOverlay ? etaOverlay.inbound : null, etaOffset: inEtaOffset,
             travelUp: true, centerX: x + w / 2
         });
     }
