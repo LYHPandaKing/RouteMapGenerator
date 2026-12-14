@@ -315,9 +315,6 @@ async function calibrate() {
     prevMin = pick;
   }
   schedule = built;
-  statusEl.textContent = "跟隨實時到站中：巴士約 " +
-    Math.max(0, Math.round(anchorEtas[0])) + " 分鐘後到達" +
-    stops[anchor].tc + "，位置按到站資料推算，非 GPS。";
 }
 function tick() {
   if (!schedule || !schedule.length) return;
@@ -327,6 +324,16 @@ function tick() {
     if (schedule[i].at > now - 30000) { cur = schedule[i].stopIdx; break; }
   }
   if (cur !== idx) setIdx(cur);
+  /* 說明隨推算更新：約 x 分鐘後到達下一站 */
+  var next = null;
+  for (var j = 0; j < schedule.length; j++) {
+    if (schedule[j].at > now) { next = schedule[j]; break; }
+  }
+  if (next) {
+    statusEl.textContent = "跟隨實時到站中：約 " +
+      Math.max(0, Math.ceil((next.at - now) / 60000)) + " 分鐘後到達" +
+      stops[next.stopIdx].tc;
+  } else statusEl.textContent = "跟隨實時到站中";
 }
 async function startFollow() {
   follow = true;
