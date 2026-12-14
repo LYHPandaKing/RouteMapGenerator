@@ -573,9 +573,13 @@ function bindEvents() {
             updateStatus("請先搜尋路線，才可開啟動態顯示屏。", "error");
             return;
         }
+        /* 先同步開新分頁再編碼：await 之後才 window.open，
+           手機 Safari 會當彈出視窗封鎖 */
+        const win = window.open("", "_blank");
         const url = "display.html#p=" +
             await encodeShare(cloneProject(APP.project));
-        window.open(url, "_blank");
+        if (win) win.location.href = url;
+        else updateStatus("瀏覽器封鎖了新分頁，請允許此網站開啟彈出視窗後再試。", "error");
     });
     $("etaRefreshBtn").addEventListener("click", async () => {
         if (!etaOn) { $("etaOverlayBtn").click(); return; }
