@@ -382,7 +382,9 @@ function drawEntryColumn(ctx, entries, opts) {
     if (opts.etaBuses && opts.etaBuses.length) {
         const travel = opts.travelUp
             ? stopPositions.slice().reverse() : stopPositions;
-        opts.etaBuses.forEach((bus, i) => {
+        let runNo = 0;
+        opts.etaBuses.forEach(bus => {
+            if (bus.pos >= -0.3) runNo++;
             if (!travel.length) return;
             const pos = Math.max(0, Math.min(travel.length - 1, bus.pos));
             const lo = Math.floor(pos), hi = Math.min(travel.length - 1, lo + 1);
@@ -402,7 +404,7 @@ function drawEntryColumn(ctx, entries, opts) {
             setFont(ctx, 11, "bold");
             ctx.fillText(notDeparted
                 ? String(Math.max(0, Math.round(bus.eta)))
-                : String(i + 1), opts.lineX, y + 0.5);
+                : String(runNo), opts.lineX, y + 0.5);
         });
     }
     return plan;
