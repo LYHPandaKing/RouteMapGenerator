@@ -115,7 +115,9 @@ var views = ["next", "list", "full", "fullEn"];
 var follow = false;
 var followTimer = null;
 var tickTimer = null;
-var schedule = null; /* [{stopIdx, at: epoch ms}] 推算到站時刻 */
+var schedule = null;
+var prevFirst = null;
+var followIdx = 0; /* [{stopIdx, at: epoch ms}] 推算到站時刻 */
 var panel = document.getElementById("panel");
 var statusEl = document.getElementById("ctlStatus");
 
@@ -290,40 +292,53 @@ document.getElementById("ctlToggle").addEventListener("click", function () {
 async function calibrate() {
   var anchor = Number(document.getElementById("nearStation").value || 0);
   var data = await EtaApi.fetchEtas(project, null, null);
-  /* 循環線 ETA 為全程站序，同 stops 全程對應 */
   var etas = project.layout === "circular"
     ? (data.outbound || []) : (data[dir] || []);
-  var anchorEtas = (etas[anchor] || []).slice().sort(function (a, b) { return a - b; });
-  if (!anchorEtas.length) throw new Error("最近車站暫無到站資料");
+  var firsts = stops.map(function (_, i) {
+    var a = (etas[i] || []).slice().sort(function (x, y) { return x - y; });
+    return a.length ? a[0] : null;
+  });
+  if (!schedule) { followIdx = anchor; prevFirst = null; }
+  /* 判斷過站：本站分鐘曾經好細（- 分鐘／就到），之後回升
+     （變下一班）或者變 null（往後無車），即係巴士已過本站，
+     自動跳下一站；連續多站 - 分鐘就跳到最後一個 - 站 */
+  if (prevFirst) {
+    var guard = 0;
+    while (followIdx < stops.length - 1 && guard++ < stops.length) {
+      var prev = prevFirst[followIdx], cur = firsts[followIdx];
+      var passed = prev != null && prev <= 2 &&
+        (cur == null || cur > prev + 2);
+      if (!passed) break;
+      followIdx++;
+    }
+    while (followIdx < stops.length - 1 &&
+        firsts[followIdx] != null && firsts[followIdx] < 1 &&
+        firsts[followIdx + 1] != null && firsts[followIdx + 1] < 1)
+      followIdx++;
+  }
+  prevFirst = firsts;
+  if (firsts[followIdx] == null && !schedule)
+    throw new Error("最近車站暫無到站資料");
   var now = Date.now();
-  var firstAt = now + anchorEtas[0] * 60000;
-  /* 已上車後重新校準時，若最近車站首班已變成下一班（相差逾 5 分鐘），
-     保留原推算，避免畫面跳回 */
-  if (schedule && schedule.length && schedule[0].at < now &&
-      firstAt - schedule[0].at > 5 * 60000) return;
-  /* 由最近車站起，逐站挑選不早於上一站的到站時間，串連同一班車 */
-  var built = [{stopIdx: anchor, at: firstAt}];
-  var prevMin = anchorEtas[0];
-  for (var j = anchor + 1; j < stops.length; j++) {
+  var built = [];
+  var prevMin = null;
+  for (var j = followIdx; j < stops.length; j++) {
     var list = (etas[j] || []).slice().sort(function (a, b) { return a - b; });
     var pick = null;
     for (var k = 0; k < list.length; k++) {
-      if (list[k] >= prevMin - 0.5) { pick = list[k]; break; }
+      if (prevMin == null || list[k] >= prevMin - 0.5) { pick = list[k]; break; }
     }
-    if (pick == null) pick = prevMin + 1.5; /* 無資料時以每站約 1.5 分鐘推算 */
+    if (pick == null) pick = (prevMin == null ? 0 : prevMin + 1.5);
     built.push({stopIdx: j, at: now + pick * 60000});
     prevMin = pick;
   }
   schedule = built;
+  if (idx !== followIdx) setIdx(followIdx);
 }
 function tick() {
   if (!schedule || !schedule.length) return;
   var now = Date.now();
-  var cur = schedule[schedule.length - 1].stopIdx;
-  for (var i = 0; i < schedule.length; i++) {
-    if (schedule[i].at > now - 30000) { cur = schedule[i].stopIdx; break; }
-  }
-  if (cur !== idx) setIdx(cur);
+  /* 站序推進只由 calibrate 按分鐘回升／null 判斷，tick 唔跳站 */
   /* 說明隨推算更新：約 x 分鐘後到達下一站 */
   var next = null;
   for (var j = 0; j < schedule.length; j++) {
@@ -356,7 +371,7 @@ function stopFollow() {
   if (!follow) return;
   follow = false;
   clearInterval(followTimer); clearInterval(tickTimer);
-  schedule = null;
+  schedule = null; prevFirst = null;
   document.getElementById("followBtn").textContent = "跟隨實時到站";
   document.getElementById("followBtn").classList.remove("active");
   statusEl.textContent = "";
