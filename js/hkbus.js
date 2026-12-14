@@ -181,7 +181,7 @@ const HkbusImport = (() => {
                         const en = /每日/.test(pendingDay) ? "Daily"
                             : /星期一至五/.test(pendingDay)
                             ? "Mondays to Fridays"
-                            : /星期六/.test(pendingDay) ? "Saturdays"
+                            : /星期一至六/.test(pendingDay) ? "Mondays to Saturdays" : /星期一至六/.test(pendingDay) ? "Mondays to Saturdays" : /星期六/.test(pendingDay) ? "Saturdays"
                             : /星期日|假期/.test(pendingDay)
                                 ? "Sundays and Public Holidays" : "";
                         lines.push(`[${pendingDay}${en ? " " + en : ""}]`);
@@ -196,7 +196,7 @@ const HkbusImport = (() => {
             if (pendingDay) {
                 const en = /每日/.test(pendingDay) ? "Daily"
                             : /星期一至五/.test(pendingDay) ? "Mondays to Fridays"
-                    : /星期六/.test(pendingDay) ? "Saturdays"
+                    : /星期一至六/.test(pendingDay) ? "Mondays to Saturdays" : /星期一至六/.test(pendingDay) ? "Mondays to Saturdays" : /星期六/.test(pendingDay) ? "Saturdays"
                     : /星期日|假期/.test(pendingDay)
                         ? "Sundays and Public Holidays" : "";
                 lines.push(`[${pendingDay}${en ? " " + en : ""}]`);
