@@ -152,7 +152,7 @@ const HkbusImport = (() => {
                 lines.push("!" + joined.replace(/\s+/g, "").replace(/\}$/, ""));
                 return;
             }
-            if (/^星期/.test(texts[0]) && texts.length === 1) {
+            if (/^(星期|每日)/.test(texts[0]) && texts.length === 1) {
                 pendingDay = texts[0];
                 return;
             }
@@ -178,7 +178,8 @@ const HkbusImport = (() => {
                 if (lists.length >= 2 && lists.every(l => l.length) &&
                     !times.some(t => /\d:\d{2}\s*-/.test(t))) {
                     if (pendingDay) {
-                        const en = /星期一至五/.test(pendingDay)
+                        const en = /每日/.test(pendingDay) ? "Daily"
+                            : /星期一至五/.test(pendingDay)
                             ? "Mondays to Fridays"
                             : /星期六/.test(pendingDay) ? "Saturdays"
                             : /星期日|假期/.test(pendingDay)
@@ -193,7 +194,8 @@ const HkbusImport = (() => {
                 return;
             }
             if (pendingDay) {
-                const en = /星期一至五/.test(pendingDay) ? "Mondays to Fridays"
+                const en = /每日/.test(pendingDay) ? "Daily"
+                            : /星期一至五/.test(pendingDay) ? "Mondays to Fridays"
                     : /星期六/.test(pendingDay) ? "Saturdays"
                     : /星期日|假期/.test(pendingDay)
                         ? "Sundays and Public Holidays" : "";
