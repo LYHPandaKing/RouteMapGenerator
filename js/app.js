@@ -67,10 +67,56 @@ function schedulePreview() {
     previewTimer = setTimeout(generatePreview, 200);
 }
 
+function renderMissingList() {
+    const box = document.getElementById("missingList");
+    if (!box || !APP.project) return;
+    const items = [];
+    [["outbound", "右欄"], ["inbound", "左欄"]].forEach(([key, label]) => {
+        (APP.project[key] || []).forEach((e, i) => {
+            if (e.type !== "stop") return;
+            const miss = [!e.en && "缺英文", !(e.lat && e.long) && "缺座標"]
+                .filter(Boolean);
+            if (miss.length) items.push({ key, label, i, tc: e.tc, miss });
+        });
+    });
+    box.innerHTML = "";
+    if (!items.length) return;
+    const head = document.createElement("div");
+    head.className = "missing-head";
+    head.textContent = `資料未齊（${items.length} 站，點按跳至逐站編輯）：`;
+    box.appendChild(head);
+    items.forEach(it => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "missing-item";
+        b.textContent = `${it.label} ${it.tc}（${it.miss.join("、")}）`;
+        b.addEventListener("click", () => {
+            APP.editTarget = it.key;
+            document.getElementById("editTarget").value = it.key;
+            document.getElementById("entryList").value =
+                serializeEntries(APP.project[it.key]);
+            const rows = document.getElementById("entryRows");
+            rows.hidden = false;
+            document.getElementById("entryList").hidden = true;
+            document.getElementById("entryModeBtn").textContent = "文字編輯";
+            if (APP.renderEntryRows) APP.renderEntryRows();
+            const row = rows.children[it.i];
+            if (row) {
+                row.scrollIntoView({ behavior: "smooth", block: "center" });
+                row.classList.add("highlight");
+                const input = row.querySelector("input");
+                if (input) input.focus();
+                setTimeout(() => row.classList.remove("highlight"), 2000);
+            }
+        });
+        box.appendChild(b);
+    });
+}
 function generatePreview() {
     if (!APP.ctx) return;
     if (!APP.loading) uiToProject();
     drawRouteMap(APP.ctx, APP.project);
+    renderMissingList();
     scheduleDraftSave();
 }
 
@@ -688,7 +734,7 @@ function bindEvents() {
      "fareMode", "showFreq", "timetableMode", "hideSupplement", "fareText", "interchangeText", "fareNoteText", "effectiveDate"]
         .forEach(id => $(id).addEventListener("input", schedulePreview));
 
-    const renderEntryRows = () => {
+    const renderEntryRows = APP.renderEntryRows = () => {
         uiToProject();
         const box = $("entryRows");
         box.innerHTML = "";
