@@ -141,9 +141,17 @@ const EtaApi = (() => {
                     if (d > 0.1 && d < 6) diffs.push(d);
                 }
                 diffs.sort((a, b) => a - b);
-                const slope = diffs.length
-                    ? Math.max(0.5, Math.min(4,
-                        diffs[Math.floor(diffs.length / 2)])) : 1.5;
+                /* 用段首第一個站距時間做本地斜率：長距離段
+                   （如大欖隧道轉車站至美孚）唔會被中位數拉低，
+                   巴士位置先貼近實際；無第一段先用中位數 */
+                const firstDiff = sg.pts.length > 1
+                    ? (sg.pts[1][1] - sg.pts[0][1]) /
+                        (sg.pts[1][0] - sg.pts[0][0]) : null;
+                const slope = firstDiff != null && firstDiff > 0.1
+                    ? Math.max(0.5, Math.min(15, firstDiff))
+                    : diffs.length
+                        ? Math.max(0.5, Math.min(4,
+                            diffs[Math.floor(diffs.length / 2)])) : 1.5;
                 return { pos: sg.start - sg.pts[0][1] / slope,
                          eta: sg.pts[0][1], nextStop: sg.start };
             })
