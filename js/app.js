@@ -597,8 +597,17 @@ function bindEvents() {
                     lat: +m[3], long: +m[4] });
             });
         });
+        /* 與內置完整索引合併，避免更新後遺失小巴／城巴／嶼巴站 */
+        try {
+            const base = await (await fetch("assets/stop-index.json")).json();
+            const have = new Set(out.map(x => x.tc + x.lat.toFixed(4) + x.long.toFixed(4)));
+            base.forEach(x => {
+                const k = x.tc + (+x.lat).toFixed(4) + (+x.long).toFixed(4);
+                if (!have.has(k)) out.push(x);
+            });
+        } catch (e) {}
         if (out.length > 1000) {
-            try { localStorage.setItem("rmg-stop-index", JSON.stringify(out)); }
+            try { localStorage.setItem("rmg-stop-index-v2", JSON.stringify(out)); }
             catch (e) {}
             stopIndex = out;
         }
@@ -725,7 +734,7 @@ function bindEvents() {
         if (!stopIndex) {
             box.textContent = "載入全港站點資料…";
             try {
-                const cached = localStorage.getItem("rmg-stop-index");
+                const cached = localStorage.getItem("rmg-stop-index-v2");
                 stopIndex = cached ? JSON.parse(cached)
                     : await (await fetch("assets/stop-index.json")).json();
             } catch (e) {
