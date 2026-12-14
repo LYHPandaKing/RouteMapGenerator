@@ -97,7 +97,7 @@
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
 
-<script src="js/eta.js?v=193"></script>
+<script src="js/eta.js?v=199"></script>
 <script>
 "use strict";
 var project = null;
@@ -142,12 +142,21 @@ function destName() {
   return stops.length ? stops[stops.length - 1].tc : "";
 }
 function loadStops() {
-  stops = stopEntries(project[dir]);
+  if (project.layout === "circular") {
+    /* 循環線同一線路全程站序，唔分去回程 */
+    var out = stopEntries(project.outbound);
+    var inn = stopEntries(project.inbound);
+    if (inn.length && out.length && inn[0].tc === out[out.length - 1].tc)
+      inn = inn.slice(1);
+    stops = out.concat(inn);
+  } else stops = stopEntries(project[dir]);
   idx = Math.min(idx, Math.max(0, stops.length - 1));
   document.getElementById("routeNo").textContent = project.routeNo || "";
   document.getElementById("dest").textContent = destName();
-  document.getElementById("dirBtn").textContent =
-    "方向：" + (dir === "outbound" ? "去程" : "回程");
+  var dirBtn = document.getElementById("dirBtn");
+  dirBtn.textContent = project.layout === "circular"
+    ? "循環線全程" : "方向：" + (dir === "outbound" ? "去程" : "回程");
+  dirBtn.disabled = project.layout === "circular";
   var sel = document.getElementById("nearStation");
   sel.innerHTML = stops.map(function (s, i) {
     return '<option value="' + i + '">' + esc(s.tc) + "</option>";
@@ -257,12 +266,9 @@ document.getElementById("ctlToggle").addEventListener("click", function () {
 async function calibrate() {
   var anchor = Number(document.getElementById("nearStation").value || 0);
   var data = await EtaApi.fetchEtas(project, null, null);
-  var etas = data[dir] || [];
-  /* 循環線：ETA 為全程站序，左欄（回程）取後半 */
-  if (project.layout === "circular" && dir === "inbound" &&
-      (data.outbound || []).length > stopEntries(project.outbound).length) {
-    etas = data.outbound.slice(stopEntries(project.outbound).length - 1);
-  }
+  /* 循環線 ETA 為全程站序，同 stops 全程對應 */
+  var etas = project.layout === "circular"
+    ? (data.outbound || []) : (data[dir] || []);
   var anchorEtas = (etas[anchor] || []).slice().sort(function (a, b) { return a - b; });
   if (!anchorEtas.length) throw new Error("最近車站暫無到站資料");
   var now = Date.now();
