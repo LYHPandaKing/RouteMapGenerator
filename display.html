@@ -355,6 +355,8 @@ function tick() {
     if (schedule[j].at > now) { next = schedule[j]; break; }
   }
   if (next) {
+    /* 畫面下一站同下方說明同步：說明讀緊邊站，畫面就跳邊站 */
+    if (idx !== next.stopIdx) { followIdx = next.stopIdx; setIdx(idx = next.stopIdx); }
     statusEl.textContent = "跟隨實時到站中：約 " +
       Math.max(0, Math.ceil((next.at - now) / 60000)) + " 分鐘後到達" +
       stops[next.stopIdx].tc;
