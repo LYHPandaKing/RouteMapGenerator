@@ -734,6 +734,43 @@ function bindEvents() {
         box.appendChild(add);
     };
     let stopIndex = null;
+    /* 站點搜尋排序：完全相同／開頭相同優先，有英文名優先，
+       同名近距離重複站（不同公司來源）合併顯示，缺英文名時借用重複站英文名 */
+    const rankStopHits = (index, q) => {
+        const norm = s => (s || "").toLowerCase()
+            .replace(/[\s　,，/／\-－()（）]/g, "");
+        const baseName = tc => norm((tc || "").trim().split("/")[0]
+            .split(/[,，]/)[0]);
+        const score = s => {
+            const tc = (s.tc || "").trim().toLowerCase();
+            const en = (s.en || "").trim().toLowerCase();
+            const one = v => !v ? 9 : v === q ? 0 :
+                v.startsWith(q) ? 1 : v.includes(q) ? 2 : 9;
+            return Math.min(one(tc), one(en));
+        };
+        const hits = index
+            .filter(s => (s.tc || "").toLowerCase().includes(q) ||
+                (s.en || "").toLowerCase().includes(q))
+            .map(s => ({ ...s, tc: (s.tc || "").trim(),
+                en: (s.en || "").trim() }))
+            .sort((a, b) => score(a) - score(b) ||
+                (a.en ? 0 : 1) - (b.en ? 0 : 1) ||
+                a.tc.length - b.tc.length ||
+                a.tc.localeCompare(b.tc, "zh-Hant"));
+        const out = [];
+        for (const s of hits) {
+            const dup = out.find(k => baseName(k.tc) === baseName(s.tc) &&
+                Math.abs(k.lat - s.lat) < 0.001 &&
+                Math.abs(k.long - s.long) < 0.001);
+            if (dup) {
+                if (!dup.en && s.en)
+                    dup.en = s.en.split(",")[0].trim();
+                continue;
+            }
+            if (out.length < 12) out.push(s);
+        }
+        return out;
+    };
     $("stopSearch").addEventListener("input", async e => {
         const q = e.target.value.trim().toLowerCase();
         const box = $("stopResults");
@@ -748,9 +785,7 @@ function bindEvents() {
                 stopIndex = await (await fetch("assets/stop-index.json")).json();
             }
         }
-        const hits = stopIndex.filter(s =>
-            s.tc.toLowerCase().includes(q) ||
-            (s.en && s.en.toLowerCase().includes(q))).slice(0, 12);
+        const hits = rankStopHits(stopIndex, q);
         box.innerHTML = "";
         hits.forEach(s => {
             const b = document.createElement("button");
