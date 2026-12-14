@@ -523,33 +523,14 @@ function bindEvents() {
             inbound: EtaApi.busPositions(APP.etaData.inbound)
         };
         setEtaOverlay(buses);
-        const describe = (dir, label) => {
-            const entries = EtaApi.stopEntries(APP.project[dir] || []);
-            const list = buses[dir];
-            if (!list.length) return `${label}：暫無資料`;
-            const running = list.filter(b => b.pos >= -0.3);
-            const waiting = list.filter(b => b.pos < -0.3);
-            const parts = [`${label} ${running.length} 輛行駛中`];
-            running.forEach((b, i) => {
-                const next = entries[Math.min(entries.length - 1,
-                    Math.max(0, Math.ceil(b.pos)))];
-                parts.push(`${i + 1} 號近第 ${Math.max(1, Math.round(b.pos) + 1)} 站` +
-                    (next ? `（往${next.tc}）` : ""));
-            });
-            waiting.forEach(b => parts.push(
-                `總站約 ${Math.max(0, Math.round(b.eta))} 分鐘後開出`));
-            return parts.join("｜");
-        };
         $("etaInfo").hidden = false;
         $("etaInfo").textContent =
-            describe("outbound", "去程") + "；" +
-            describe("inbound", "回程") +
-            "。位置按各站到站時間推算，非 GPS。";
+            "全線巴士位置測試中，位置按各站實時到站資料推算，非 GPS，資料不保證準確。";
     };
     const refreshEta = async () => {
         uiToProject();
         if (!APP.project.routeNo || !APP.project.outbound.length) {
-            updateStatus("請先搜尋路線，才可顯示實時到站。", "error");
+            updateStatus("請先搜尋路線，才可顯示全線巴士位置。", "error");
             return false;
         }
         try {
@@ -573,7 +554,7 @@ function bindEvents() {
             generatePreview();
             return true;
         } catch (err) {
-            updateStatus("實時到站載入失敗：" + err.message, "error");
+            updateStatus("全線巴士位置載入失敗：" + err.message, "error");
             return false;
         }
     };
@@ -584,10 +565,10 @@ function bindEvents() {
     $("etaOverlayBtn").addEventListener("click", async () => {
         etaOn = !etaOn;
         $("etaOverlayBtn").textContent = etaOn
-            ? "關閉到站" : "實時到站";
+            ? "關閉巴士位置" : "全線巴士位置";
         if (etaOn) {
             if (!(await refreshEta())) { etaOn = false;
-                $("etaOverlayBtn").textContent = "實時到站"; return; }
+                $("etaOverlayBtn").textContent = "全線巴士位置"; return; }
             etaTimer = setInterval(refreshEta, 15000);
         } else {
             clearInterval(etaTimer);
