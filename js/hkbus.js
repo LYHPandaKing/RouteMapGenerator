@@ -479,22 +479,43 @@ const HkbusImport = (() => {
         if (!routeVersions.length)
             throw new Error("此條目沒有行車路線表，無法自動匯入站點。");
         const all = routeVersions.flatMap(v => [...v.outbound, ...v.inbound]);
-        const titles = [...new Set(all.map(s => s.title).filter(Boolean))];
+        const titles = [...new Set(all.flatMap(s =>
+            [s.title, s.tc]).filter(Boolean))];
         const variants = titles.map(t => t.replace(/（([^）]+)）/g, " ($1) "));
         const stopPages = await fetchWikitext([...titles, ...variants]);
         titles.forEach((t, i) => {
             if (!stopPages[t] && stopPages[variants[i]])
                 stopPages[t] = stopPages[variants[i]];
         });
-        all.forEach(s => {
-            const page = stopPages[s.title];
-            if (!page) return;
-            const former = (page.match(/\|\s*formername\s*=([\s\S]*?)\n\s*\|/) || [])[1] || "";
+        for (const s of all) {
+            /* 連結頁未必係該站本身（如舊總站連結去現時站頁）：
+               站名本身有條目、或其 formername/othername 含站名時優先用 */
+            const tcBase = s.tc.replace(/(巴士)?總站$/, "");
+            const nameMatch = p => p && (p.includes(s.tc) ||
+                (tcBase && p.includes(tcBase + "巴士總站")) ||
+                (tcBase && p.includes(tcBase + "總站")));
+            let page = stopPages[s.title];
+            const tcPage = stopPages[s.tc];
+            if (tcPage && nameMatch(tcPage) && !nameMatch(page))
+                page = tcPage;
+            if (!page) continue;
+            const former = ["formername", "othername"].map(f =>
+                (page.match(new RegExp("\\|\\s*" + f +
+                    "\\s*=([\\s\\S]*?)\\n\\s*\\|")) || [])[1] || "")
+                .join("<br>");
             let formerEn = "";
-            if (former.includes(s.tc)) {
-                const after = former.slice(former.indexOf(s.tc) + s.tc.length);
-                const em = after.match(/[A-Z][A-Za-z'&.,()\- ]{2,}/);
-                if (em) formerEn = em[0].trim();
+            const lines = former.split(/<br\s*\/?>|\n/)
+                .map(x => clean(x)).filter(Boolean);
+            for (let i = 0; i < lines.length; i++) {
+                const ln = lines[i];
+                if (ln === s.tc || ln === tcBase + "巴士總站" ||
+                    ln === tcBase + "總站" || ln.startsWith(s.tc)) {
+                    const next = lines[i + 1] || "";
+                    if (/^[A-Z]/.test(next)) { formerEn = next; break; }
+                    const em = ln.slice(s.tc.length)
+                        .match(/[A-Z][A-Za-z'&.,()\- ]{2,}/);
+                    if (em) { formerEn = em[0].trim(); break; }
+                }
             }
             let eng = formerEn ||
                 (page.match(/\|\s*engname\s*=\s*([^\n|]+)/) || [])[1];
@@ -509,10 +530,39 @@ const HkbusImport = (() => {
                     en = en.replace(/^.*?BBI\s*-\s*/i, "");
                 s.en = en;
             }
+            if (!formerEn && /(巴士)?總站$/.test(s.tc)) {
+                /* 舊稱不在連結頁：搜尋含舊稱的條目（如又一城頁 formername） */
+                try {
+                    const q = new URLSearchParams({ action: "query",
+                        list: "search", srsearch: tcBase + "巴士總站",
+                        srlimit: "5", format: "json", origin: "*" });
+                    const sr = await (await fetch(`${API}?${q}`)).json();
+                    const cand = (sr.query.search || []).map(x => x.title);
+                    const candPages = await fetchWikitext(cand);
+                    for (const t of cand) {
+                        const cp = candPages[t] || "";
+                        const fm = ["formername", "othername"].map(f =>
+                            (cp.match(new RegExp("\\|\\s*" + f +
+                                "\\s*=([\\s\\S]*?)\\n\\s*\\|")) || [])[1] || "")
+                            .join("<br>");
+                        const ls = fm.split(/<br\s*\/?>|\n/)
+                            .map(x => clean(x)).filter(Boolean);
+                        for (let i = 0; i < ls.length; i++) {
+                            if ((ls[i] === tcBase + "巴士總站" ||
+                                ls[i] === s.tc) &&
+                                /^[A-Z]/.test(ls[i + 1] || "")) {
+                                formerEn = ls[i + 1]; break;
+                            }
+                        }
+                        if (formerEn) break;
+                    }
+                } catch (e) {}
+            }
+            if (formerEn) s.en = clean(formerEn);
             const coord = page.match(/\{\{(?:C|Cl|PT)[^}]*?(\d{2}\.\d+)\s*\|\s*(11\d\.\d+)/) ||
                 page.match(/(\d{2}\.\d{3,})\s*\|\s*(11\d\.\d{3,})/);
             if (coord) { s.lat = +coord[1]; s.long = +coord[2]; }
-        });
+        }
         const ttSection = (txt.split(/==服務時間及班次==/)[1] || "")
             .split(/\n==[^=]/)[0];
         const timetableVersions = parseTimetableVersions(ttSection);
