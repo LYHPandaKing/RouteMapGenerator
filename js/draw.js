@@ -440,19 +440,24 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         return n && terminiNames.some(t => n === t ||
             n.startsWith(t) || t.startsWith(n));
     };
-    const visible = entries => {
+    const visible = (entries, hideLast = true) => {
         if (project.hideTermini === false) return entries;
         const stops = entries.filter(e =>
             ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"].includes(e.type));
         if (stops.length < 3) return entries;
         return entries.filter(e => {
             if (e === stops[0] && isTerminusStop(e)) return false;
-            if (e === stops[stops.length - 1] && isTerminusStop(e)) return false;
+            /* 循環線循環點唔隱藏：下方白框係地區稱呼，
+               唔代替站名同黃色站點 */
+            if (hideLast && e === stops[stops.length - 1] &&
+                isTerminusStop(e)) return false;
             return true;
         });
     };
-    const outbound = visible(project.outbound || []);
-    const inboundRev = visible((project.inbound || []).slice().reverse());
+    const circular = project.layout === "circular";
+    const outbound = visible(project.outbound || [], !circular);
+    const inboundRev = visible((project.inbound || []).slice().reverse(),
+        !circular);
     const firstHidden = entries => {
         if (project.hideTermini === false) return 0;
         const stops = entries.filter(e =>
