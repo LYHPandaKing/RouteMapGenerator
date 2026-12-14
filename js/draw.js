@@ -459,13 +459,24 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     /* 首尾總站同上下白框重複：路線圖隱藏，文字編輯保留。
        只隱藏同總站名脗合嘅首／尾站，手動路線唔誤隱藏。 */
     const normName = t => String(t || "").replace(/[\s（）()・·\-－—]/g, "");
-    const terminiNames = [project.terminusTop, project.terminusBottom,
+    const termini = [project.terminusTop, project.terminusBottom,
         project.terminusTopLeft, project.terminusBottomLeft]
-        .map(t => normName(t && t.tc)).filter(Boolean);
+        .filter(t => t && (t.tc || t.en));
     const isTerminusStop = e => {
         const n = normName(e.tc);
-        return n && terminiNames.some(t => n === t ||
-            n.startsWith(t) || t.startsWith(n));
+        const en = normName(e.en).toLowerCase();
+        return termini.some(t => {
+            const tn = normName(t.tc);
+            const ten = normName(t.en).toLowerCase();
+            /* 中文互相包含（港澳碼頭 ⊂ 中環（港澳碼頭））；
+               短名至少 3 字防誤判；英文同理至少 5 字母 */
+            if (n && tn && (n === tn ||
+                (Math.min(n.length, tn.length) >= 3 &&
+                    (n.includes(tn) || tn.includes(n))))) return true;
+            if (en && ten && Math.min(en.length, ten.length) >= 5 &&
+                (en.includes(ten) || ten.includes(en))) return true;
+            return false;
+        });
     };
     const visible = (entries, hideLast = true) => {
         if (project.hideTermini === false) return entries;
