@@ -140,17 +140,29 @@ const HkbusImport = (() => {
         return m ? `${+m[3]} / ${+m[2]} / ${m[1]}` : "";
     }
 
-    /* 日別標籤英文：每日／星期一至六／星期六、日及公眾假期等 */
+    /* 日別標籤英文：按中文實際組成翻譯，唔自行加減星期日／假期 */
     function dayLabelEn(day) {
         if (/[A-Za-z]{3,}/.test(day)) return ""; /* 原文已有英文 */
-        if (/每日/.test(day)) return "Daily";
-        if (/星期一至六|星期一至星期六/.test(day)) return "Mondays to Saturdays";
-        if (/星期一至五|星期一至星期五/.test(day)) return "Mondays to Fridays";
-        if (/星期六/.test(day) && /星期日|假期/.test(day))
-            return "Saturdays, Sundays and Public Holidays";
-        if (/星期六/.test(day)) return "Saturdays";
-        if (/星期日|假期/.test(day)) return "Sundays and Public Holidays";
-        return "";
+        const exceptHoliday = /公眾假期除外|假期除外/.test(day);
+        const base = day.replace(/[（(][^）)]*除外[）)]/g, "");
+        const names = { 一: "Mondays", 二: "Tuesdays", 三: "Wednesdays",
+            四: "Thursdays", 五: "Fridays", 六: "Saturdays", 日: "Sundays" };
+        let en = "";
+        const range = base.match(/星期([一二三四五六日])至(?:星期)?([一二三四五六日])/);
+        if (/每日/.test(base)) en = "Daily";
+        else if (range) en = `${names[range[1]]} to ${names[range[2]]}`;
+        else {
+            const parts = [];
+            if (/星期六/.test(base)) parts.push("Saturdays");
+            if (/星期日/.test(base) || /六[、及和]日/.test(base))
+                parts.push("Sundays");
+            if (/假期/.test(base)) parts.push("Public Holidays");
+            if (parts.length > 1)
+                en = parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1];
+            else en = parts[0] || "";
+        }
+        if (en && exceptHoliday) en += " (except Public Holidays)";
+        return en;
     }
     function dayTitle(day) {
         const en = dayLabelEn(day);
