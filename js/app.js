@@ -212,6 +212,7 @@ function uiToProject() {
     p.timetableMode = $("timetableMode").value;
     p.hideSupplement = $("hideSupplement").checked;
     p.hideTermini = $("hideTermini").checked;
+    p.terminusSplit = $("terminusSplit").checked;
     p.fareText = $("fareText").value;
     p.interchangeText = $("interchangeText").value;
     p.fareNoteText = $("fareNoteText").value;
@@ -251,6 +252,7 @@ function projectToUI() {
     $("timetableMode").value = p.timetableMode || "auto";
     $("hideSupplement").checked = !!p.hideSupplement;
     $("hideTermini").checked = p.hideTermini !== false;
+    $("terminusSplit").checked = !!p.terminusSplit;
     $("fareText").value = p.fareText || "";
     $("interchangeText").value = p.interchangeText || "";
     $("fareNoteText").value = p.fareNoteText || "";
@@ -690,7 +692,7 @@ function bindEvents() {
      "terminusBottomLeftTC", "terminusBottomLeftEN", "specialLabelTop",
      "specialLabelBottom", "leftSign", "welcomeTc", "welcomeEn",
      "hotlineTc", "hotlineEn", "hotlineNumber", "websiteText", "entryList", "timetableText",
-     "fareMode", "showFreq", "timetableMode", "hideSupplement", "hideTermini", "fareText", "interchangeText", "fareNoteText", "effectiveDate"]
+     "fareMode", "showFreq", "timetableMode", "hideSupplement", "hideTermini", "terminusSplit", "fareText", "interchangeText", "fareNoteText", "effectiveDate"]
         .forEach(id => $(id).addEventListener("input", schedulePreview));
 
     const renderEntryRows = APP.renderEntryRows = () => {
@@ -1374,7 +1376,7 @@ function renderDatabaseList() {
         if (prev) prev.appendChild(i); else h.parentNode.insertBefore(i, h);
         h.remove();
     });
-    ["hideSupplement", "hideTermini", "osmBtn", "govDataBtn"].forEach(id => {
+    ["hideSupplement", "hideTermini", "terminusSplit", "osmBtn", "govDataBtn"].forEach(id => {
         const btn = document.getElementById(id);
         if (!btn) return;
         const el = btn.closest("label") || btn;

@@ -205,6 +205,27 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel, position) {
     }
     const oneLine = [tc, en].filter(Boolean).join("  ");
     if (!oneLine) return;
+    /* 分左右兩行：左中文、右英文，各按括號分行 */
+    if (terminusSplit && tc && en && !circularLabel) {
+        const splitAt = (t, mark) => {
+            const i = t.indexOf(mark);
+            return i > 0 ? [t.slice(0, i).trim(), t.slice(i).trim()] : [t];
+        };
+        const tcLines = splitAt(tc, "（").length > 1
+            ? splitAt(tc, "（") : splitAt(tc, "(");
+        const enLines = splitAt(en, "(");
+        const drawLines = (lines, cx, maxW) => {
+            const size = Math.min(...lines.map(l =>
+                fitFontSize(ctx, l, maxW, 26, "", 12, true)));
+            setFont(ctx, size, "", true);
+            const lh = size * 1.12;
+            const startY = y + h / 2 - lh * (lines.length - 1) / 2;
+            lines.forEach((l, i) => ctx.fillText(l, cx, startY + i * lh));
+        };
+        drawLines(tcLines, x + w * 0.25, w / 2 - 30);
+        drawLines(enLines, x + w * 0.75, w / 2 - 30);
+        return;
+    }
     const size = fitFontSize(ctx, oneLine, w - 70, 30, "", 14, true);
     /* 檢測箭頭覆蓋：箭頭三角佔白框貼邊 21px，兩行排法第二行會入
        箭頭區而且文字橫跨箭頭位置時，改壓字一行放喺安全區 */
@@ -236,6 +257,7 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel, position) {
 /* 條目排版計劃：官方做法係密集時縮小行距、盡量保持文字大小。
    每項按一行／兩行佔不同高度權重，總高度平均分配。 */
 let hideSupplement = false;
+let terminusSplit = false;
 /* 收起站名補充資料：逗號後所在街道、轉車站前綴（文字框保留原文） */
 function displayEntry(entry) {
     if (!hideSupplement) return entry;
@@ -1274,6 +1296,7 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
 
 function drawRouteMap(ctx, project) {
     hideSupplement = !!project.hideSupplement;
+    terminusSplit = !!project.terminusSplit;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, PAGE.width, PAGE.height);
     drawRouteDiagram(ctx, project, 8, 8, 540, 1262);
