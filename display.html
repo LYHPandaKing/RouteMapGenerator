@@ -340,10 +340,11 @@ async function calibrate() {
     ? (data.outbound || []) : (data[dir] || []);
   var firsts = stops.map(function (_, i) {
     var a = (etas[i] || []).slice().sort(function (x, y) { return x - y; });
-    return a.length ? a[0] : null;
+    var k = Math.max(0, busShift);
+    return a.length > k ? a[k] : null;
   });
   if (!schedule) {
-    followIdx = anchor; prevFirst = null; busShift = 0;
+    followIdx = anchor; prevFirst = null;
     followStartAt = Date.now(); followAnchorIdx = anchor;
     followAnchorEta = firsts[anchor] || 0;
   }
@@ -419,7 +420,7 @@ async function calibrate() {
     var pick = null;
     for (var k = 0; k < list.length; k++) {
       if (prevMin == null || list[k] >= prevMin - 0.5) {
-        pick = list[Math.max(0, Math.min(list.length - 1, k + busShift))];
+        pick = list[k];
         break;
       }
     }
@@ -480,7 +481,9 @@ function stopFollow() {
 }
 function shiftBus(d) {
   if (!follow) return;
-  busShift = Math.max(-2, Math.min(2, busShift + d));
+  busShift = Math.max(0, Math.min(2, busShift + d));
+  /* 重新錨定該班次：由最近車站重新判斷位置 */
+  schedule = null; prevFirst = null; followEnded = false;
   calibrate().then(tick).catch(function () {});
 }
 document.getElementById("prevBusBtn").addEventListener("click", function () { shiftBus(-1); });
