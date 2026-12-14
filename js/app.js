@@ -518,10 +518,23 @@ function bindEvents() {
     /* 全線實時到站：兩方向所有巴士推算位置，唔使揀站 */
     const updateEtaFocus = () => {
         if (!APP.etaData) return;
-        const buses = {
-            outbound: EtaApi.busPositions(APP.etaData.outbound),
-            inbound: EtaApi.busPositions(APP.etaData.inbound)
-        };
+        let buses;
+        if (APP.project.layout === "circular" &&
+            APP.etaData.outbound.length >
+                EtaApi.stopEntries(APP.project.outbound).length) {
+            /* 循環線全程一條站序推算，再按位置分左右欄 */
+            const n = EtaApi.stopEntries(APP.project.outbound).length;
+            buses = { outbound: [], inbound: [] };
+            EtaApi.busPositions(APP.etaData.outbound).forEach(b => {
+                if (b.pos < n - 0.5) buses.outbound.push(b);
+                else buses.inbound.push({ ...b, pos: b.pos - (n - 1) });
+            });
+        } else {
+            buses = {
+                outbound: EtaApi.busPositions(APP.etaData.outbound),
+                inbound: EtaApi.busPositions(APP.etaData.inbound)
+            };
+        }
         setEtaOverlay(buses);
         $("etaInfo").hidden = false;
         $("etaInfo").textContent =
@@ -536,14 +549,6 @@ function bindEvents() {
         try {
             const data = await EtaApi.fetchEtas(APP.project,
                 selectedVariant("O"), selectedVariant("I"));
-            /* 循環線：ETA 按全程站序，右欄用前半、左欄用後半 */
-            if (APP.project.layout === "circular" &&
-                data.outbound.length >
-                    EtaApi.stopEntries(APP.project.outbound).length) {
-                const n = EtaApi.stopEntries(APP.project.outbound).length;
-                data.inbound = data.outbound.slice(n - 1);
-                data.outbound = data.outbound.slice(0, n);
-            }
             APP.etaData = data;
             updateEtaFocus();
             const now = new Date();
