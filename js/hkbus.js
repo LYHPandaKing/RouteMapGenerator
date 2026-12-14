@@ -176,7 +176,27 @@ const HkbusImport = (() => {
                 fixed.forEach(t => lines.push(`${t} |`));
                 return;
             }
-            if (!freq) return;
+            if (!freq) {
+                /* 雙向固定班次：每欄逐班時間（如 08:10、08:40 || 17:00、17:25） */
+                const lists = times.map(t =>
+                    t.match(/\d{1,2}:\d{2}/g) || []);
+                if (lists.length >= 2 && lists.every(l => l.length) &&
+                    !times.some(t => /\d:\d{2}\s*-/.test(t))) {
+                    if (pendingDay) {
+                        const en = /星期一至五/.test(pendingDay)
+                            ? "Mondays to Fridays"
+                            : /星期六/.test(pendingDay) ? "Saturdays"
+                            : /星期日|假期/.test(pendingDay)
+                                ? "Sundays and Public Holidays" : "";
+                        lines.push(`[${pendingDay}${en ? " " + en : ""}]`);
+                        pendingDay = null;
+                    }
+                    const n = Math.max(lists[0].length, lists[1].length);
+                    for (let k = 0; k < n; k++)
+                        lines.push(`${lists[0][k] || ""} | || ${lists[1][k] || ""} |`);
+                }
+                return;
+            }
             if (pendingDay) {
                 const en = /星期一至五/.test(pendingDay) ? "Mondays to Fridays"
                     : /星期六/.test(pendingDay) ? "Saturdays"
