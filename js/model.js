@@ -166,7 +166,9 @@ function parseEntries(text, existing) {
                 entry.specialNote = specialNote;
             }
         }
-        const idx = pool.findIndex(e => e.tc === entry.tc && e.lat != null);
+        const idx = pool.findIndex(e => e.tc === entry.tc &&
+            (e.lat != null || e.manual));
+        if (idx >= 0 && pool[idx].manual) entry.manual = true;
         if (idx >= 0) {
             const old = pool.splice(idx, 1)[0];
             if (entry.lat == null) { entry.lat = old.lat; entry.long = old.long; }
