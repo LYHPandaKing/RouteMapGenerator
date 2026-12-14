@@ -378,40 +378,31 @@ function drawEntryColumn(ctx, entries, opts) {
         }
     });
 
-    /* 實時到站：只標用戶揀嘅站同嚟緊三班車，唔全圖標記 */
-    if (opts.etaFocus) {
+    /* 實時到站：全線巴士推算位置（小數站序），未開出用空心 */
+    if (opts.etaBuses && opts.etaBuses.length) {
         const travel = opts.travelUp
             ? stopPositions.slice().reverse() : stopPositions;
-        const focus = opts.etaFocus;
-        const station = travel[focus.stationIdx];
-        if (station) {
-            ctx.strokeStyle = "#e60012";
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.arc(opts.lineX, station.cy, 11, 0, Math.PI * 2);
-            ctx.stroke();
-        }
-        const colors = ["#e60012", "#f07d00", "#666666"];
-        focus.buses.forEach(bus => {
-            let y;
-            if (bus.segment < 0) y = travel[0] && travel[0].cy;
-            else if (bus.segment >= travel.length - 1)
-                y = travel[travel.length - 1].cy;
-            else y = (travel[bus.segment].cy +
-                travel[bus.segment + 1].cy) / 2;
-            if (y == null) return;
-            ctx.fillStyle = colors[bus.rank - 1] || "#666";
-            ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = 2;
+        opts.etaBuses.forEach((bus, i) => {
+            if (!travel.length) return;
+            const pos = Math.max(0, Math.min(travel.length - 1, bus.pos));
+            const lo = Math.floor(pos), hi = Math.min(travel.length - 1, lo + 1);
+            const y = travel[lo].cy +
+                (travel[hi].cy - travel[lo].cy) * (pos - lo);
+            const notDeparted = bus.pos < -0.3;
             ctx.beginPath();
             ctx.arc(opts.lineX, y, 10, 0, Math.PI * 2);
+            ctx.fillStyle = notDeparted ? "#ffffff" : "#e60012";
             ctx.fill();
+            ctx.strokeStyle = notDeparted ? "#e60012" : "#ffffff";
+            ctx.lineWidth = 2.5;
             ctx.stroke();
-            ctx.fillStyle = "#ffffff";
+            ctx.fillStyle = notDeparted ? "#e60012" : "#ffffff";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            setFont(ctx, 12, "bold");
-            ctx.fillText(String(bus.rank), opts.lineX, y + 0.5);
+            setFont(ctx, 11, "bold");
+            ctx.fillText(notDeparted
+                ? String(Math.max(0, Math.round(bus.eta)))
+                : String(i + 1), opts.lineX, y + 0.5);
         });
     }
     return plan;
@@ -608,7 +599,7 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawEntryColumn(ctx, outbound, {
             lineX: singleLineX, side: "right", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: outPlan,
-            etaFocus: etaOverlay && etaOverlay.dir === "outbound" ? etaOverlay : null,
+            etaBuses: etaOverlay ? etaOverlay.outbound : null,
             centerX: x + w / 2
         });
     } else if (project.layout === "circular") {
@@ -618,13 +609,13 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawEntryColumn(ctx, outbound, {
             lineX: rightLineX, side: "right", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: outPlan,
-            etaFocus: etaOverlay && etaOverlay.dir === "outbound" ? etaOverlay : null,
+            etaBuses: etaOverlay ? etaOverlay.outbound : null,
             centerX: x + w / 2
         });
         drawEntryColumn(ctx, inboundRev, {
             lineX: leftLineX, side: "left", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: inPlan,
-            etaFocus: etaOverlay && etaOverlay.dir === "inbound" ? etaOverlay : null,
+            etaBuses: etaOverlay ? etaOverlay.inbound : null,
             travelUp: true, centerX: x + w / 2
         });
     } else {
@@ -633,13 +624,13 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawEntryColumn(ctx, outbound, {
             lineX: rightLineX, side: "right", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: outPlan,
-            etaFocus: etaOverlay && etaOverlay.dir === "outbound" ? etaOverlay : null,
+            etaBuses: etaOverlay ? etaOverlay.outbound : null,
             centerX: x + w / 2
         });
         drawEntryColumn(ctx, inboundRev, {
             lineX: leftLineX, side: "left", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: inPlan,
-            etaFocus: etaOverlay && etaOverlay.dir === "inbound" ? etaOverlay : null,
+            etaBuses: etaOverlay ? etaOverlay.inbound : null,
             travelUp: true, centerX: x + w / 2
         });
     }

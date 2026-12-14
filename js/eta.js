@@ -114,5 +114,42 @@ const EtaApi = (() => {
         return kmb(project, outVariant, inVariant);
     }
 
-    return { fetchEtas, stopEntries };
+    /* 全線推算巴士位置：每站首班到站時間沿站序形成鋸齒段，
+       每段對應一輛車（該車係其前方一段站嘅首班）；
+       段首到站時間除以該段每站平均行車時間（中位數），
+       向後外推得巴士所在嘅小數站序位置。
+       位置 < 0 表示未開出（總站排班），eta 為開出倒數。 */
+    function busPositions(etas) {
+        const first = (etas || []).map(a =>
+            a && a.length ? Math.min(...a) : null);
+        const segs = [];
+        let cur = null;
+        first.forEach((e, i) => {
+            if (e == null) { cur = null; return; }
+            if (!cur || (first[i - 1] != null && e < first[i - 1] - 1)) {
+                cur = { start: i, pts: [[i, e]] };
+                segs.push(cur);
+            } else cur.pts.push([i, e]);
+        });
+        const buses = segs
+            .filter(sg => sg.pts.length >= 2 || sg.pts[0][1] < 1)
+            .map(sg => {
+                const diffs = [];
+                for (let k = 1; k < sg.pts.length; k++) {
+                    const d = (sg.pts[k][1] - sg.pts[k - 1][1]) /
+                        (sg.pts[k][0] - sg.pts[k - 1][0]);
+                    if (d > 0.1 && d < 6) diffs.push(d);
+                }
+                diffs.sort((a, b) => a - b);
+                const slope = diffs.length
+                    ? Math.max(0.5, Math.min(4,
+                        diffs[Math.floor(diffs.length / 2)])) : 1.5;
+                return { pos: sg.start - sg.pts[0][1] / slope,
+                         eta: sg.pts[0][1], nextStop: sg.start };
+            })
+            .filter((b, i, arr) => i === 0 || b.pos - arr[i - 1].pos > 0.4);
+        return buses;
+    }
+
+    return { fetchEtas, stopEntries, busPositions };
 })();

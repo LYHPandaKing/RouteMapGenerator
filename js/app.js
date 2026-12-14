@@ -515,64 +515,37 @@ function bindEvents() {
         generatePreview();
         await refreshEta();
     };
-    const populateEtaStations = () => {
-        const dir = $("etaDir").value;
-        const entries = EtaApi.stopEntries(APP.project[dir] || []);
-        const prev = $("etaStation").value;
-        $("etaStation").innerHTML = entries.map((e, i) =>
-            `<option value="${i}">${e.tc}</option>`).join("");
-        if (prev && entries[Number(prev)]) $("etaStation").value = prev;
-        else if (entries.length > 1)
-            $("etaStation").value = String(Math.floor(entries.length / 2));
-    };
-    /* 由每站到站時間推算嚟緊三班車位置同距本站站數 */
+    /* 全線實時到站：兩方向所有巴士推算位置，唔使揀站 */
     const updateEtaFocus = () => {
         if (!APP.etaData) return;
-        populateEtaStations();
-        const dir = $("etaDir").value;
-        const S = Number($("etaStation").value || 0);
-        const etasAt = i => ((APP.etaData[dir] || [])[i] || [])
-            .slice().sort((a, b) => a - b);
-        const mine = etasAt(S).slice(0, 3);
-        /* 每站平均行車時間（由相鄰站首班到站時間差估算） */
-        const diffs = [];
-        for (let j = 0; j < S; j++) {
-            const a = etasAt(j), b = etasAt(j + 1);
-            if (a.length && b.length && b[0] > a[0]) diffs.push(b[0] - a[0]);
-        }
-        diffs.sort((a, b) => a - b);
-        const perStop = diffs.length
-            ? Math.max(0.5, Math.min(3, diffs[Math.floor(diffs.length / 2)]))
-            : 1.2;
-        /* 站數以到站時間除以每站平均行車時間估算，保證遞增 */
-        let prevStops = 0;
-        const buses = mine.map((eta, k) => {
-            let stopsAway = eta < 0.5 ? 0
-                : Math.max(1, Math.round(eta / perStop));
-            stopsAway = Math.min(S, Math.max(stopsAway, prevStops + (k ? 1 : 0)));
-            prevStops = stopsAway;
-            return { rank: k + 1, eta,
-                     segment: S - stopsAway, stopsAway };
-        });
-        setEtaOverlay({ dir, stationIdx: S, buses });
-        const fmt = m => m < 0.5 ? "即將到站" : `約 ${Math.round(m)} 分鐘`;
+        const buses = {
+            outbound: EtaApi.busPositions(APP.etaData.outbound),
+            inbound: EtaApi.busPositions(APP.etaData.inbound)
+        };
+        setEtaOverlay(buses);
+        const describe = (dir, label) => {
+            const entries = EtaApi.stopEntries(APP.project[dir] || []);
+            const list = buses[dir];
+            if (!list.length) return `${label}：暫無資料`;
+            const running = list.filter(b => b.pos >= -0.3);
+            const waiting = list.filter(b => b.pos < -0.3);
+            const parts = [`${label} ${running.length} 輛行駛中`];
+            running.forEach((b, i) => {
+                const next = entries[Math.min(entries.length - 1,
+                    Math.max(0, Math.ceil(b.pos)))];
+                parts.push(`${i + 1} 號近第 ${Math.max(1, Math.round(b.pos) + 1)} 站` +
+                    (next ? `（往${next.tc}）` : ""));
+            });
+            waiting.forEach(b => parts.push(
+                `總站約 ${Math.max(0, Math.round(b.eta))} 分鐘後開出`));
+            return parts.join("｜");
+        };
         $("etaInfo").hidden = false;
-        $("etaInfo").textContent = buses.length
-            ? buses.map(b =>
-                `第${b.rank}班 ${fmt(b.eta)}（${b.stopsAway} 個站外）`)
-                .join("｜") +
-              (buses.length > 1
-                ? `｜錯過第1班需多等約 ${Math.max(1,
-                    Math.round(buses[1].eta - buses[0].eta))} 分鐘`
-                : "")
-            : "此站暫時沒有到站資料。";
+        $("etaInfo").textContent =
+            describe("outbound", "去程") + "；" +
+            describe("inbound", "回程") +
+            "。位置按各站到站時間推算，非 GPS。";
     };
-    $("etaDir").addEventListener("change", () => {
-        populateEtaStations(); updateEtaFocus(); generatePreview();
-    });
-    $("etaStation").addEventListener("change", () => {
-        updateEtaFocus(); generatePreview();
-    });
     const refreshEta = async () => {
         uiToProject();
         if (!APP.project.routeNo || !APP.project.outbound.length) {
@@ -615,11 +588,9 @@ function bindEvents() {
         if (etaOn) {
             if (!(await refreshEta())) { etaOn = false;
                 $("etaOverlayBtn").textContent = "實時到站"; return; }
-            $("etaPanel").hidden = false;
             etaTimer = setInterval(refreshEta, 15000);
         } else {
             clearInterval(etaTimer);
-            $("etaPanel").hidden = true;
             $("etaInfo").hidden = true;
             setEtaOverlay(null);
             $("etaUpdatedAt").textContent = "";
@@ -959,7 +930,7 @@ function bindEvents() {
         drawRouteMap(APP.ctx, APP.project);
         fn(APP.canvas, APP.project.routeNo);
         if (APP.etaData && $("etaOverlayBtn").textContent.includes("關閉"))
-            setEtaOverlay(APP.etaData);
+            updateEtaFocus();
         generatePreview();
     };
     $("downloadSvgBtn").addEventListener("click", () => {
@@ -967,7 +938,7 @@ function bindEvents() {
         setEtaOverlay(null);
         downloadVectorSVG(APP.project, APP.project.routeNo);
         if (APP.etaData && $("etaOverlayBtn").textContent.includes("關閉"))
-            setEtaOverlay(APP.etaData);
+            updateEtaFocus();
         generatePreview();
     });
     $("shareLinkBtn").addEventListener("click", async () => {
