@@ -907,6 +907,14 @@ function bindEvents() {
             Object.assign(defaultProject(), r)));
         dbStatus(`已匯出 ${routes.length} 條路線 PNG。`, "success");
     });
+    $("dbBatchPdfBtn").addEventListener("click", async () => {
+        const routes = RouteDatabase.list();
+        if (!routes.length) { dbStatus("資料庫是空的。", "error"); return; }
+        dbStatus(`正在匯出 ${routes.length} 條路線 PDF…`);
+        await downloadBatchPDF(routes.map(r =>
+            Object.assign(defaultProject(), r)));
+        dbStatus(`已匯出 ${routes.length} 條路線 PDF。`, "success");
+    });
     $("dbExportBtn").addEventListener("click", () => {
         uiToProject();
         if (APP.project.routeNo && APP.project.outbound.length) {

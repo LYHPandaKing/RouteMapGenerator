@@ -224,7 +224,7 @@ function downloadVectorSVG(project, routeNo) {
 }
 
 /* 600 dpi A4 PDF：手機可解的最高實用解像，分條嵌入避免空白 */
-function downloadPDF1200(project, routeNo) {
+function makePDFBlob(project) {
     const scale = 5; /* 4770px 闊，置入 A4 約 600 dpi */
     const canvas = renderScaled(project, scale);
     const tiles = 6;
@@ -283,7 +283,10 @@ function downloadPDF1200(project, routeNo) {
         xref += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
     push(xref);
     push(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
-    downloadBlob(new Blob(parts, { type: "application/pdf" }),
+    return new Blob(parts, { type: "application/pdf" });
+}
+function downloadPDF1200(project, routeNo) {
+    downloadBlob(makePDFBlob(project),
         `kmb-${routeNo || "route"}-A4-600dpi.pdf`);
 }
 
@@ -318,6 +321,9 @@ async function downloadBatchPNG(projects) {
             bytes: new Uint8Array(await blob.arrayBuffer())
         });
     }
+    downloadBlob(makeZip(files), "route-maps-png.zip");
+}
+function makeZip(files) {
     const enc = new TextEncoder();
     const parts = [], central = [];
     let offset = 0;
@@ -342,6 +348,15 @@ async function downloadBatchPNG(projects) {
     const end = new Uint8Array([].concat(
         u32(0x06054b50), u16(0), u16(0), u16(files.length),
         u16(files.length), u32(centralSize), u32(offset), u16(0)));
-    downloadBlob(new Blob([...parts, ...central, end],
-        { type: "application/zip" }), "route-maps-png.zip");
+    return new Blob([...parts, ...central, end],
+        { type: "application/zip" });
+}
+async function downloadBatchPDF(projects) {
+    const files = [];
+    for (const project of projects) {
+        const blob = makePDFBlob(project);
+        files.push({ name: `kmb-${project.routeNo || "route"}-A4-600dpi.pdf`,
+            bytes: new Uint8Array(await blob.arrayBuffer()) });
+    }
+    downloadBlob(makeZip(files), "route-maps-pdf.zip");
 }
