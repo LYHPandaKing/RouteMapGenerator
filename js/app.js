@@ -375,6 +375,7 @@ function bindEvents() {
                 p.fareText += `\n${fv.section.from}往${last.tc} | From ${fromStop && fromStop.en ? fromStop.en : fv.section.from} | $${fv.section.fare.toFixed(1)}`;
             }
         }
+        if (data.interchangeText) p.interchangeText = data.interchangeText;
         const eff = data.dateOf(rv.label) || (tv && data.dateOf(tv.label)) ||
             (fv && data.dateOf(fv.label));
         if (eff) p.effectiveDate = eff;
@@ -639,6 +640,55 @@ function bindEvents() {
      "fareMode", "showFreq", "timetableMode", "hideSupplement", "fareText", "interchangeText", "fareNoteText", "effectiveDate"]
         .forEach(id => $(id).addEventListener("input", schedulePreview));
 
+    const renderEntryRows = () => {
+        uiToProject();
+        const box = $("entryRows");
+        box.innerHTML = "";
+        APP.project[APP.editTarget].forEach((entry, i) => {
+            const row = document.createElement("div");
+            row.className = "entry-row";
+            const input = document.createElement("input");
+            input.type = "text";
+            input.value = serializeEntries([entry]).replace(/\n/g, " ");
+            input.addEventListener("change", () => {
+                const parsed = parseEntries(input.value, [entry]);
+                if (parsed.length) APP.project[APP.editTarget][i] = parsed[0];
+                $("entryList").value = serializeEntries(APP.project[APP.editTarget]);
+                generatePreview();
+            });
+            const mk = (label, fn) => {
+                const b = document.createElement("button");
+                b.textContent = label;
+                b.addEventListener("click", () => { fn(); renderEntryRows();
+                    $("entryList").value = serializeEntries(APP.project[APP.editTarget]);
+                    generatePreview(); });
+                return b;
+            };
+            const arr = APP.project[APP.editTarget];
+            row.append(input,
+                mk("上移", () => { if (i > 0) [arr[i-1], arr[i]] = [arr[i], arr[i-1]]; }),
+                mk("下移", () => { if (i < arr.length-1) [arr[i+1], arr[i]] = [arr[i], arr[i+1]]; }),
+                mk("刪除", () => arr.splice(i, 1)));
+            box.appendChild(row);
+        });
+        const add = document.createElement("button");
+        add.textContent = "加入一站";
+        add.addEventListener("click", () => {
+            APP.project[APP.editTarget].push({ type: "stop", tc: "新站", en: "" });
+            renderEntryRows();
+            $("entryList").value = serializeEntries(APP.project[APP.editTarget]);
+            generatePreview();
+        });
+        box.appendChild(add);
+    };
+    $("entryModeBtn").addEventListener("click", () => {
+        const rows = $("entryRows"), ta = $("entryList");
+        const showRows = rows.hidden;
+        rows.hidden = !showRows;
+        ta.hidden = showRows;
+        $("entryModeBtn").textContent = showRows ? "文字編輯" : "逐站編輯";
+        if (showRows) renderEntryRows();
+    });
     $("editTarget").addEventListener("change", e => {
         uiToProject();
         APP.editTarget = e.target.value;

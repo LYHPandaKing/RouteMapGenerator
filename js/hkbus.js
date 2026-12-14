@@ -503,8 +503,31 @@ const HkbusImport = (() => {
         const fareSection = (txt.split(/==收費==/)[1] || "")
             .split(/\n===/)[0];
         const fareVersions = await parseFareVersions(fareSection);
+        /* 轉乘優惠摘要：展開優惠模板，抽路線同減幅 */
+        let interchangeText = "";
+        try {
+            const sec = (txt.split(/===巴士轉乘優惠===/)[1] || "")
+                .split(/\n==[^=]/)[0];
+            const tpl = (sec.match(/\{\{([^}|]+轉乘優惠[^}|]*)\}\}/) || [])[1];
+            if (tpl) {
+                const expanded = await expandTemplate(`{{${tpl}}}`);
+                const routes = [...new Set([...expanded.matchAll(
+                    /\[\[[^\]|]*?線\s*\|\s*([0-9A-Z]+)\]\]/g)]
+                    .map(m => m[1]))].filter(r => r !== routeNo);
+                const discounts = [...expanded.matchAll(/減\$([\d.]+)/g)]
+                    .map(m => parseFloat(m[1]));
+                if (routes.length) {
+                    interchangeText =
+                        `轉乘優惠：轉乘 ${routes.slice(0, 12).join("、")}` +
+                        (routes.length > 12 ? " 等路線" : "") +
+                        (discounts.length
+                            ? `，最高減 $${Math.max(...discounts).toFixed(1)}`
+                            : "") + "（詳情見香港巴士大典）";
+                }
+            }
+        } catch (e) {}
         return { title, routeNo, routeVersions, timetableVersions,
-            fareVersions, dateOf };
+            fareVersions, dateOf, interchangeText };
     }
     return { importFromUrl };
 })();

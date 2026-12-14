@@ -216,7 +216,22 @@ const BusApi = (() => {
                 }));
             });
     }
+    let dbCache = null;
+    async function dbData() {
+        if (!dbCache) dbCache = await (await fetch("assets/db-routes.json")).json();
+        return dbCache;
+    }
     async function getRouteVariants(company, routeNo) {
+        if (company === "DB") {
+            const list = await dbData();
+            return list.filter(r => r.route === routeNo).map(r => ({
+                bound: r.dir === "1" ? "O" : "I",
+                service_type: r.long, pairId: r.long,
+                orig_tc: r.stops[0].tc, orig_en: "",
+                dest_tc: r.stops[r.stops.length - 1].tc, dest_en: "",
+                regionLabel: r.long
+            }));
+        }
         if (company === "MTR") return mtrVariants(routeNo);
         if (company === "GMB") return gmbVariants(routeNo);
         if (company === "CTB") {
@@ -247,6 +262,11 @@ const BusApi = (() => {
         return KmbApi.getRouteVariants(routeNo);
     }
     async function getSimilarRoutes(company, routeNo) {
+        if (company === "DB") {
+            const list = await dbData();
+            return [...new Set(list.map(r => r.route)
+                .filter(n => n.startsWith(routeNo)))].slice(0, 8);
+        }
         if (company === "MTR") {
             const { routes } = await mtrData();
             return [...new Set(routes.map(r => r.ROUTE_ID.toUpperCase())
@@ -295,6 +315,14 @@ const BusApi = (() => {
     }
     const gmbStopCache = new Map();
     async function getRouteStops(company, routeNo, bound, serviceType) {
+        if (company === "DB") {
+            const list = await dbData();
+            const r = list.find(x => x.route === routeNo &&
+                x.long === serviceType &&
+                (x.dir === "1") === (bound === "O"));
+            return r ? r.stops.map((s, i) => ({ id: String(i), tc: s.tc,
+                en: "", lat: Number(s.lat), long: Number(s.long) })) : [];
+        }
         if (company === "MTR") {
             const { stops } = await mtrData();
             return stops.filter(s => s.REFERENCE_ID === serviceType &&

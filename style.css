@@ -111,3 +111,8 @@ header { position: relative; }
     button { min-height: 42px; }
     .info-i:hover::after { left: auto; right: -8px; width: min(260px, 72vw); }
 }
+
+.entry-row { display:flex; gap:6px; align-items:center; margin:6px 0; }
+.entry-row input { flex:1; min-width:0; }
+.entry-row button { padding:4px 9px; font-size:13px; }
+#entryModeBtn { margin-bottom:8px; }
