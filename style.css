@@ -132,3 +132,5 @@ header { position: relative; }
         width:auto; z-index:100;
     }
 }
+
+.entry-icon-btn { min-width: 40px; padding: 6px 0; font-size: 16px; line-height: 1; }

@@ -709,6 +709,9 @@ function bindEvents() {
             const mk = (label, fn) => {
                 const b = document.createElement("button");
                 b.textContent = label;
+                b.className = "entry-icon-btn";
+                b.title = label === "↑" ? "上移" : label === "↓" ? "下移" : "刪除";
+                b.setAttribute("aria-label", b.title);
                 b.addEventListener("click", () => { fn();
                     $("entryList").value = serializeEntries(APP.project[APP.editTarget]);
                     renderEntryRows(); generatePreview(); });
@@ -716,9 +719,9 @@ function bindEvents() {
             };
             const arr = APP.project[APP.editTarget];
             row.append(input,
-                mk("上移", () => { if (i > 0) [arr[i-1], arr[i]] = [arr[i], arr[i-1]]; }),
-                mk("下移", () => { if (i < arr.length-1) [arr[i+1], arr[i]] = [arr[i], arr[i+1]]; }),
-                mk("刪除", () => arr.splice(i, 1)));
+                mk("↑", () => { if (i > 0) [arr[i-1], arr[i]] = [arr[i], arr[i-1]]; }),
+                mk("↓", () => { if (i < arr.length-1) [arr[i+1], arr[i]] = [arr[i], arr[i+1]]; }),
+                mk("✕", () => arr.splice(i, 1)));
             box.appendChild(row);
         });
         const add = document.createElement("button");
