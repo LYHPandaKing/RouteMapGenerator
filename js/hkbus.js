@@ -106,18 +106,17 @@ const HkbusImport = (() => {
             const routedata = (body.match(/routedata\s*=\s*([^\n]+)/) || [])[1] || "";
             const rows = body.split(/\n\|-/).slice(1);
             const stops = [];
-            let lastRoad = "";
             rows.forEach(row => {
                 const cells = splitCells(row.replace(/^\s*\|/, ""));
                 if (!cells.length || !/^\d+$/.test(cells[0])) return;
                 const rest = cells.slice(1)
                     .map(c => c.replace(/^rowspan\s*=\s*"?\d+"?\s*\|/, "").trim());
                 /* 欄位：[地區] [街道] 站名 [備註] */
-                let remark = "", stopCell = "", roadCell = "";
+                /* 無視地區／街道欄，只取車站名稱（街道由 OSM 取得） */
+                let remark = "", stopCell = "";
                 if (rest.length >= 3) {
                     remark = rest[rest.length - 1];
                     stopCell = rest[rest.length - 2];
-                    roadCell = rest[rest.length - 3];
                 } else if (rest.length === 2) {
                     stopCell = rest[0]; remark = rest[1];
                 } else if (rest.length === 1) {
@@ -125,16 +124,12 @@ const HkbusImport = (() => {
                 }
                 const tc = clean(stopCell);
                 if (!tc) return;
-                let road = clean(roadCell).replace(/^\|/, "").trim();
-                if (!/(道|街|路|橋|隧道|公路|通道)$/.test(road)) road = "";
                 stops.push({
                     tc, title: linkTitle(stopCell),
-                    road: road && road !== lastRoad ? road : "",
                     remark: clean(remark),
                     mtr: /\{\{MTR\|/.test(stopCell),
                     en: "", lat: null, long: null
                 });
-                if (road) lastRoad = road;
             });
             if (stops.length) tables.push({ routedata, stops });
         });

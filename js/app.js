@@ -345,8 +345,6 @@ function bindEvents() {
         const toEntries = stops => {
             const entries = [];
             stops.forEach(s => {
-                if (s.road && entries.length)
-                    entries.push({ type: "road", tc: s.road, en: "" });
                 if (fv && fv.section && s.tc === fv.section.from &&
                     /分段/.test(s.remark || ""))
                     entries.push({ type: "section", tc: "", en: "" });
