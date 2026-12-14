@@ -569,6 +569,41 @@ function bindEvents() {
             generatePreview();
         }
     });
+    const refreshStopIndex = async () => {
+        const [tdText, kmb] = await Promise.all([
+            fetch("https://static.data.gov.hk/td/pt-headway-tc/stops.txt")
+                .then(r => r.text()),
+            fetch("https://data.etabus.gov.hk/v1/transport/kmb/stop")
+                .then(r => r.json())
+        ]);
+        const enByTc = {};
+        (kmb.data || []).forEach(s => {
+            if (!enByTc[s.name_tc])
+                enByTc[s.name_tc] = s.name_en.toLowerCase()
+                    .replace(/\b\w/g, c => c.toUpperCase());
+        });
+        const out = [], seen = new Set();
+        tdText.split("\n").slice(1).forEach(line => {
+            const m = line.match(/^(\d+),"(.*)",([\d.]+),([\d.]+),/);
+            if (!m) return;
+            m[2].split("|").forEach(part => {
+                const pm = part.trim().match(/^\[([^\]]+)\]\s*(.*)$/);
+                if (!pm) return;
+                const tc = pm[2].split(",")[0].replace(/<BR>/g, "").trim();
+                const key = tc + m[3].slice(0, 7) + m[4].slice(0, 8);
+                if (!tc || seen.has(key)) return;
+                seen.add(key);
+                out.push({ tc, en: enByTc[tc] || "", co: pm[1],
+                    lat: +m[3], long: +m[4] });
+            });
+        });
+        if (out.length > 1000) {
+            try { localStorage.setItem("rmg-stop-index", JSON.stringify(out)); }
+            catch (e) {}
+            stopIndex = out;
+        }
+        return out.length;
+    };
     $("refreshDataBtn").addEventListener("click", async () => {
         const btn = $("refreshDataBtn");
         btn.disabled = true;
@@ -576,6 +611,7 @@ function bindEvents() {
         try {
             const counts = await BusApi.refreshAll();
             await GovData.clearCache();
+            counts["全港站點"] = await refreshStopIndex();
             updateStatus("資料已更新：" + Object.entries(counts)
                 .map(([k, v]) => `${k} ${v}`).join("、") +
                 "；運輸署時間表／車費快取已清除，下次載入取得最新資料。", "success");
@@ -646,7 +682,7 @@ function bindEvents() {
         box.innerHTML = "";
         APP.project[APP.editTarget].forEach((entry, i) => {
             const row = document.createElement("div");
-            row.className = "entry-row";
+            row.className = "entry-row" + (entry.manual ? " manual" : "");
             const input = document.createElement("input");
             input.type = "text";
             input.value = serializeEntries([entry]).replace(/\n/g, " ");
@@ -681,6 +717,46 @@ function bindEvents() {
         });
         box.appendChild(add);
     };
+    let stopIndex = null;
+    $("stopSearch").addEventListener("input", async e => {
+        const q = e.target.value.trim().toLowerCase();
+        const box = $("stopResults");
+        if (q.length < 1) { box.innerHTML = ""; return; }
+        if (!stopIndex) {
+            box.textContent = "載入全港站點資料…";
+            try {
+                const cached = localStorage.getItem("rmg-stop-index");
+                stopIndex = cached ? JSON.parse(cached)
+                    : await (await fetch("assets/stop-index.json")).json();
+            } catch (e) {
+                stopIndex = await (await fetch("assets/stop-index.json")).json();
+            }
+        }
+        const hits = stopIndex.filter(s =>
+            s.tc.toLowerCase().includes(q) ||
+            (s.en && s.en.toLowerCase().includes(q))).slice(0, 12);
+        box.innerHTML = "";
+        hits.forEach(s => {
+            const b = document.createElement("button");
+            b.className = "stop-result";
+            b.innerHTML = `${s.tc}${s.en ? " " + s.en : ""} ` +
+                `<small>${s.co} · ${s.lat}, ${s.long}</small>`;
+            b.addEventListener("click", () => {
+                uiToProject();
+                APP.project[APP.editTarget].push({ type: "stop",
+                    tc: s.tc, en: s.en || "", lat: s.lat, long: s.long,
+                    manual: true });
+                $("entryList").value =
+                    serializeEntries(APP.project[APP.editTarget]);
+                generatePreview();
+                if (!$("entryRows").hidden) renderEntryRows();
+                box.innerHTML = "";
+                e.target.value = "";
+            });
+            box.appendChild(b);
+        });
+        if (!hits.length) box.textContent = "找不到相符站點。";
+    });
     $("entryModeBtn").addEventListener("click", () => {
         const rows = $("entryRows"), ta = $("entryList");
         const showRows = rows.hidden;
