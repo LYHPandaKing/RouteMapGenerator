@@ -181,20 +181,18 @@ function parseEntries(text, existing) {
 
 /* ---------- 路線牌底色 ---------- */
 
-/* 過海隧道線紅底；西隧 9 字頭綠底；其餘黑底 */
+/* 按走線：西區海底隧道綠底；紅磡／東區海底隧道紅底；其餘黑底 */
 function resolveSignColor(project) {
     if (project.signColor && project.signColor !== "auto") {
         return project.signColor;
     }
-    const routeNo = String(project.routeNo || "").toUpperCase();
+    /* 按走線分析：西隧綠底，紅隧／東隧紅底，其餘黑底 */
     const all = (project.outbound || []).concat(project.inbound || []);
     const names = all.map(e => e.tc || "").join(" ");
-    const viaWestern = names.includes("西區海底隧道") || /^9\d\d/.test(routeNo);
-    const viaHarbour = viaWestern ||
-        names.includes("海底隧道") ||
-        names.includes("東區海底隧道");
-    if (viaWestern && /^9/.test(routeNo)) return "green";
-    if (viaHarbour) return "red";
+    if (names.includes("西區海底隧道")) return "green";
+    if (names.includes("紅磡海底隧道") ||
+        names.includes("東區海底隧道") ||
+        names.includes("海底隧道")) return "red";
     return "black";
 }
 
