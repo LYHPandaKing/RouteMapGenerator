@@ -769,6 +769,8 @@ function bindEvents() {
         uiToProject();
         APP.editTarget = e.target.value;
         $("entryList").value = serializeEntries(APP.project[APP.editTarget]);
+        if (!$("entryRows").hidden) renderEntryRows();
+        generatePreview();
     });
 
     document.querySelectorAll(".insert-btn").forEach(btn => {
