@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>動態顯示屏</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; }
+  body { font-family:"PingFang HK","Microsoft JhengHei","Noto Sans TC",sans-serif;
+    background:#1a1a1a; color:#eee; display:flex; flex-direction:column;
+    align-items:center; }
+  /* 近乎全螢幕直向顯示屏：黃色漸變底 + 黑色斜切頂牌 + 白色圓角框 */
+  .screen { width:min(100vw, calc(100dvh * 0.62), 560px); height:100dvh;
+    background:linear-gradient(180deg,#f7e8a0 0%,#f3d94e 55%,#eec93a 100%);
+    padding:14px 14px 64px; display:flex; flex-direction:column;
+    cursor:pointer; user-select:none; -webkit-user-select:none;
+    touch-action:pan-y; }
+  .header { background:#111; color:#fff; padding:14px 22px;
+    font-size:clamp(24px,6.5vw,38px); font-weight:600; letter-spacing:.04em;
+    clip-path:polygon(4% 0,100% 0,96% 100%,0 100%); white-space:nowrap;
+    overflow:hidden; }
+  .header .dest { margin-left:.5em; }
+  .panel { flex:1; background:linear-gradient(180deg,#fdfdf8,#f4f6ee);
+    border-radius:26px; margin-top:12px; padding:20px 22px; color:#222;
+    overflow:hidden; position:relative; }
+  .next-label { font-size:clamp(26px,7vw,42px); margin-top:6%; }
+  .next-name { font-size:clamp(30px,8.5vw,50px); font-weight:600; margin-top:2%; }
+  .next-en-label { font-size:clamp(18px,4.8vw,27px); margin-top:22%; }
+  .next-en { font-size:clamp(20px,5.4vw,32px); margin-top:2%;
+    text-transform:uppercase; }
+  .list { display:flex; flex-direction:column-reverse; height:100%; }
+  .list-row { display:flex; align-items:center; gap:16px; flex:1;
+    position:relative; }
+  .list-row::before { content:""; position:absolute; left:17px; top:0;
+    bottom:0; width:5px; background:#c8102e; }
+  .list-row:first-child::before { top:50%; }
+  .dot { width:34px; height:34px; border-radius:50%; flex:none; z-index:1;
+    margin-left:2px;
+    background:radial-gradient(circle at 35% 30%,#f2f2f2,#9aa0a6 70%); }
+  .list-row.current .dot { width:44px; height:44px; margin-left:-3px;
+    background:radial-gradient(circle at 35% 30%,#ff8a7a,#d21f26 70%); }
+  .list-row .tc { font-size:clamp(17px,4.6vw,25px); }
+  .list-row.current .tc { color:#c8102e; font-size:clamp(22px,6.2vw,34px);
+    font-weight:600; border-top:2px solid #c8102e; padding-top:6px; flex:1; }
+  .arrow-up { position:absolute; left:30px; top:8px; width:0; height:0;
+    border-left:13px solid transparent; border-right:13px solid transparent;
+    border-bottom:30px solid #d21f26; z-index:2; }
+  .band-wrap { margin-bottom:26px; }
+  .band { display:flex; align-items:center; background:#e58a96; height:26px;
+    padding:0 8px;
+    clip-path:polygon(0 0,calc(100% - 16px) 0,100% 50%,calc(100% - 16px) 100%,0 100%); }
+  .band .bdot { flex:1; display:flex; justify-content:center; }
+  .band .bdot i { width:11px; height:11px; border-radius:50%;
+    background:#fff; display:block; }
+  .band .bdot.here i { width:17px; height:17px; background:#fff;
+    border:4px solid #555; }
+  .band .bdot.passed i { background:#c9c9c9; }
+  .names { display:flex; margin-top:8px; }
+  .names span { flex:1; writing-mode:vertical-rl;
+    font-size:clamp(13px,3.8vw,20px); letter-spacing:.12em; line-height:1;
+    max-height:32dvh; overflow:hidden; }
+  .names span.welcome, .names span.passed { color:#8a8a8a; }
+  .names span.current { color:#c8102e; font-weight:700; }
+  .empty { font-size:20px; line-height:1.7; padding:24px 4px; }
+  /* 控制列（可收起） */
+  .controls { position:fixed; left:0; right:0; bottom:0; z-index:10;
+    background:rgba(20,20,20,.94); padding:8px 10px;
+    display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+    justify-content:center; font-size:14px; }
+  .controls.hidden .ctl-body { display:none; }
+  .ctl-body { display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+    justify-content:center; }
+  .controls button, .controls select { font:inherit; font-size:14px;
+    padding:8px 12px; border-radius:999px; border:1px solid #555;
+    background:#333; color:#eee; cursor:pointer; max-width:46vw; }
+  .controls button.active { background:#f3d94e; color:#222;
+    border-color:#f3d94e; }
+  .ctl-status { width:100%; text-align:center; color:#bbb; font-size:13px; }
+</style>
+</head>
+<body>
+<div class="screen" id="screen">
+  <div class="header" id="header"><span id="routeNo"></span><span class="dest" id="dest"></span></div>
+  <div class="panel" id="panel"><div class="empty">載入中</div></div>
+</div>
+
+<div class="controls" id="controls">
+  <button id="ctlToggle" type="button">收起控制列</button>
+  <div class="ctl-body">
+    <button id="dirBtn" type="button">方向：去程</button>
+    <button id="prevBtn" type="button">上一站</button>
+    <button id="nextBtn" type="button">下一站</button>
+    <select id="nearStation" aria-label="最近車站"></select>
+    <button id="followBtn" type="button">跟隨實時到站</button>
+  </div>
+  <div class="ctl-status" id="ctlStatus"></div>
+</div>
+
+<script src="js/eta.js"></script>
+<script>
+"use strict";
+var project = null;
+var dir = "outbound";
+var stops = [];
+var idx = 0;
+var view = "next";
+var views = ["next", "list", "full"];
+var follow = false;
+var followTimer = null;
+var tickTimer = null;
+var schedule = null; /* [{stopIdx, at: epoch ms}] 推算到站時刻 */
+var panel = document.getElementById("panel");
+var statusEl = document.getElementById("ctlStatus");
+
+function esc(s) {
+  return String(s || "").replace(/[&<>"]/g, function (c) {
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];
+  });
+}
+/* 與 js/app.js encodeShare 相同格式：g.<gzip base64url> / r.<raw base64url> */
+async function decodeShare(text) {
+  var kind = text.slice(0, 1), data = text.slice(2);
+  var bin = atob(data.replace(/-/g, "+").replace(/_/g, "/"));
+  var bytes = Uint8Array.from(bin, function (c) { return c.charCodeAt(0); });
+  if (kind === "g") {
+    var stream = new Blob([bytes]).stream()
+      .pipeThrough(new DecompressionStream("gzip"));
+    return JSON.parse(await new Response(stream).text());
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+function stopEntries(entries) {
+  return (entries || []).filter(function (e) {
+    return ["stop","bbi","hospital","hotel","mtr","kcr"].indexOf(e.type) >= 0;
+  });
+}
+function destName() {
+  if (!project) return "";
+  var t = dir === "outbound" ? project.terminusBottom : project.terminusTop;
+  if (t && t.tc) return t.tc;
+  return stops.length ? stops[stops.length - 1].tc : "";
+}
+function loadStops() {
+  stops = stopEntries(project[dir]);
+  idx = Math.min(idx, Math.max(0, stops.length - 1));
+  document.getElementById("routeNo").textContent = project.routeNo || "";
+  document.getElementById("dest").textContent = destName();
+  document.getElementById("dirBtn").textContent =
+    "方向：" + (dir === "outbound" ? "去程" : "回程");
+  var sel = document.getElementById("nearStation");
+  sel.innerHTML = stops.map(function (s, i) {
+    return '<option value="' + i + '">' + esc(s.tc) + "</option>";
+  }).join("");
+  sel.value = String(idx);
+}
+function renderNext() {
+  var s = stops[idx];
+  panel.innerHTML =
+    '<div class="next-label">下一站:</div>' +
+    '<div class="next-name">' + esc(s.tc) + "</div>" +
+    (s.en ? '<div class="next-en-label">Next Stop:</div>' +
+      '<div class="next-en">' + esc(s.en) + "</div>" : "");
+}
+function renderList() {
+  var rows = "";
+  for (var k = 0; k <= 5; k++) {
+    var j = idx + k;
+    if (j >= stops.length) break;
+    rows += '<div class="list-row' + (k === 0 ? " current" : "") +
+      '"><div class="dot"></div><div class="tc">' + esc(stops[j].tc) +
+      "</div></div>";
+  }
+  panel.innerHTML = '<div class="arrow-up"></div><div class="list">' +
+    rows + "</div>";
+}
+function renderFull() {
+  var welcome = project.welcomeTc || "歡迎乘坐九龍巴士";
+  var cells = [{tc: welcome, welcome: true}].concat(stops.map(function (s, i) {
+    return {tc: s.tc, state: i < idx ? "passed" : (i === idx ? "current" : "")};
+  }));
+  var split = Math.ceil(cells.length / 2);
+  var html = "";
+  [cells.slice(0, split), cells.slice(split)].forEach(function (row) {
+    html += '<div class="band-wrap"><div class="band">' + row.map(function (c) {
+      return '<div class="bdot' + (c.state === "current" ? " here" :
+        c.state === "passed" ? " passed" : "") + '"><i></i></div>';
+    }).join("") + '</div><div class="names">' + row.map(function (c) {
+      return '<span class="' + (c.welcome ? "welcome" : c.state || "") + '">' +
+        esc(c.tc) + "</span>";
+    }).join("") + "</div></div>";
+  });
+  panel.innerHTML = html;
+}
+function render() {
+  if (!stops.length) {
+    panel.innerHTML = '<div class="empty">此方向暫無站點資料。</div>';
+    return;
+  }
+  if (view === "next") renderNext();
+  else if (view === "list") renderList();
+  else renderFull();
+}
+function setIdx(i) {
+  idx = Math.max(0, Math.min(stops.length - 1, i));
+  document.getElementById("nearStation").value = String(idx);
+  render();
+}
+function step(d) { stopFollow(); setIdx(idx + d); }
+
+/* 自動輪換畫面，每 6 秒 */
+setInterval(function () {
+  view = views[(views.indexOf(view) + 1) % views.length];
+  render();
+}, 6000);
+
+/* 操作：鍵盤、點按左右半屏、左右掃 */
+document.addEventListener("keydown", function (e) {
+  if (e.key === "ArrowRight" || e.key === "ArrowDown") step(1);
+  else if (e.key === "ArrowLeft" || e.key === "ArrowUp") step(-1);
+  else if (e.key === "1" || e.key === "2" || e.key === "3") {
+    view = views[Number(e.key) - 1]; render();
+  }
+});
+var screen = document.getElementById("screen");
+var touchX = null;
+screen.addEventListener("touchstart", function (e) {
+  touchX = e.changedTouches[0].clientX;
+}, {passive: true});
+screen.addEventListener("touchend", function (e) {
+  if (touchX == null) return;
+  var dx = e.changedTouches[0].clientX - touchX;
+  touchX = null;
+  if (Math.abs(dx) > 50) { step(dx < 0 ? 1 : -1); e.preventDefault(); }
+}, {passive: false});
+screen.addEventListener("click", function (e) {
+  if (e.target.closest(".header")) {
+    view = views[(views.indexOf(view) + 1) % views.length]; render();
+    return;
+  }
+  step(e.clientX > window.innerWidth / 2 ? 1 : -1);
+});
+document.getElementById("prevBtn").addEventListener("click", function () { step(-1); });
+document.getElementById("nextBtn").addEventListener("click", function () { step(1); });
+document.getElementById("dirBtn").addEventListener("click", function () {
+  stopFollow();
+  dir = dir === "outbound" ? "inbound" : "outbound";
+  idx = 0; loadStops(); render();
+});
+document.getElementById("ctlToggle").addEventListener("click", function () {
+  var c = document.getElementById("controls");
+  c.classList.toggle("hidden");
+  this.textContent = c.classList.contains("hidden") ? "顯示控制列" : "收起控制列";
+});
+
+/* 實時模式：按最近車站到站分鐘推算該班車逐站到站時刻，自動推進 */
+async function calibrate() {
+  var anchor = Number(document.getElementById("nearStation").value || 0);
+  var data = await EtaApi.fetchEtas(project, null, null);
+  var etas = data[dir] || [];
+  /* 循環線：ETA 為全程站序，左欄（回程）取後半 */
+  if (project.layout === "circular" && dir === "inbound" &&
+      (data.outbound || []).length > stopEntries(project.outbound).length) {
+    etas = data.outbound.slice(stopEntries(project.outbound).length - 1);
+  }
+  var anchorEtas = (etas[anchor] || []).slice().sort(function (a, b) { return a - b; });
+  if (!anchorEtas.length) throw new Error("最近車站暫無到站資料");
+  var now = Date.now();
+  var firstAt = now + anchorEtas[0] * 60000;
+  /* 已上車後重新校準時，若最近車站首班已變成下一班（相差逾 5 分鐘），
+     保留原推算，避免畫面跳回 */
+  if (schedule && schedule.length && schedule[0].at < now &&
+      firstAt - schedule[0].at > 5 * 60000) return;
+  /* 由最近車站起，逐站挑選不早於上一站的到站時間，串連同一班車 */
+  var built = [{stopIdx: anchor, at: firstAt}];
+  var prevMin = anchorEtas[0];
+  for (var j = anchor + 1; j < stops.length; j++) {
+    var list = (etas[j] || []).slice().sort(function (a, b) { return a - b; });
+    var pick = null;
+    for (var k = 0; k < list.length; k++) {
+      if (list[k] >= prevMin - 0.5) { pick = list[k]; break; }
+    }
+    if (pick == null) pick = prevMin + 1.5; /* 無資料時以每站約 1.5 分鐘推算 */
+    built.push({stopIdx: j, at: now + pick * 60000});
+    prevMin = pick;
+  }
+  schedule = built;
+  statusEl.textContent = "跟隨實時到站中：巴士約 " +
+    Math.max(0, Math.round(anchorEtas[0])) + " 分鐘後到達" +
+    stops[anchor].tc + "，位置按到站資料推算，非 GPS。";
+}
+function tick() {
+  if (!schedule || !schedule.length) return;
+  var now = Date.now();
+  var cur = schedule[schedule.length - 1].stopIdx;
+  for (var i = 0; i < schedule.length; i++) {
+    if (schedule[i].at > now - 30000) { cur = schedule[i].stopIdx; break; }
+  }
+  if (cur !== idx) setIdx(cur);
+}
+async function startFollow() {
+  follow = true;
+  document.getElementById("followBtn").textContent = "停止跟隨";
+  document.getElementById("followBtn").classList.add("active");
+  try {
+    await calibrate();
+    tick();
+  } catch (err) {
+    statusEl.textContent = "實時到站載入失敗：" + err.message;
+    stopFollow();
+    return;
+  }
+  followTimer = setInterval(function () {
+    calibrate().then(tick).catch(function () {});
+  }, 15000);
+  tickTimer = setInterval(tick, 1000);
+}
+function stopFollow() {
+  if (!follow) return;
+  follow = false;
+  clearInterval(followTimer); clearInterval(tickTimer);
+  schedule = null;
+  document.getElementById("followBtn").textContent = "跟隨實時到站";
+  document.getElementById("followBtn").classList.remove("active");
+  statusEl.textContent = "";
+}
+document.getElementById("followBtn").addEventListener("click", function () {
+  if (follow) stopFollow(); else startFollow();
+});
+
+(async function init() {
+  try {
+    var m = location.hash.match(/#p=([gr]\.[A-Za-z0-9_-]+)/);
+    if (!m) throw new Error("no data");
+    project = await decodeShare(m[1]);
+    document.title = (project.routeNo || "") + " 動態顯示屏";
+    loadStops();
+    render();
+  } catch (e) {
+    panel.innerHTML = '<div class="empty">未有路線資料。請先在路線圖生成器搜尋路線，再按「動態顯示屏」開啟此頁。</div>';
+  }
+})();
+</script>
+</body>
+</html>

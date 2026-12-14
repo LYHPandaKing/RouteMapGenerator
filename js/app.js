@@ -567,6 +567,16 @@ function bindEvents() {
             return false;
         }
     };
+    $("displayBtn").addEventListener("click", async () => {
+        uiToProject();
+        if (!APP.project.routeNo || !APP.project.outbound.length) {
+            updateStatus("請先搜尋路線，才可開啟動態顯示屏。", "error");
+            return;
+        }
+        const url = "display.html#p=" +
+            await encodeShare(cloneProject(APP.project));
+        window.open(url, "_blank");
+    });
     $("etaRefreshBtn").addEventListener("click", async () => {
         if (!etaOn) { $("etaOverlayBtn").click(); return; }
         await refreshEta();
