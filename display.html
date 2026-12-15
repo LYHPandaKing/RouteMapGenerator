@@ -50,7 +50,7 @@
     font-weight:600; border-top:2px solid #c8102e; padding-top:6px; flex:1; }
   .arrow-up { position:absolute; left:8px; top:2px; width:44px; height:64px;
     z-index:2; pointer-events:none; }
-  .band-wrap { height:50%; overflow:hidden; }
+  .band-wrap { height:50%; overflow:visible; }
   .band-row { position:relative; height:26px; display:flex; }
   /* 尖角斜率同藍色 chevron 一致（半高13 × 7.5/12 ≈ 8.1px），貼合冇空隙 */
   .band-bg { position:absolute; top:0; bottom:0; background:#e58a96;
@@ -80,7 +80,10 @@
      與下一站點之間，尖端唔踏站點（JS 按站點半徑計 left） */
   .band-row .chev { position:absolute; top:0; width:16px; height:26px;
     background:#1d3f8f; z-index:2;
-    clip-path:polygon(50% 0,0 0,51% 50%,0 100%,50% 100%,100% 50%); }
+    clip-path:polygon(50% 0,0 0,51% 50%,0 100%,50% 100%,100% 50%);
+    animation:chevBlink 1s ease-in-out infinite; }
+  /* 兩條粉紅線（全線）模式藍色下一站箭嘴閃動 */
+  @keyframes chevBlink { 0%,100% { opacity:1; } 50% { opacity:.12; } }
   .names { display:flex; margin-top:8px; height:calc(100% - 40px);
     overflow:hidden; align-items:flex-start; }
   .names span { flex:1; min-width:0; height:100%; overflow:hidden;
@@ -154,7 +157,7 @@
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
 
-<script src="js/eta.js?v=233"></script>
+<script src="js/eta.js?v=234"></script>
 <script>
 "use strict";
 var project = null;
@@ -549,10 +552,12 @@ function renderFull(en) {
       /* 下一站藍箭嘴喺上一個已過站點與下一站點之間：
          尖端停喺下一站點左邊 3px，唔踏站點。
          初始未開車（idx 0）默認喺歡迎格，箭嘴喺歡迎點
-         與下一站之間。 */
+         與下一站之間。下一站剛好係第二行粉紅線開頭（k=0）
+         亦要顯示：箭嘴置於該站點前（左邊 padding 區），
+         尖端唔踏點。 */
       var isNext = (c.state === "current" && !c.welcome) ||
         (idx < 0 && c.firstStop);
-      if (!isNext || k === 0) return;
+      if (!isNext) return;
       var r = c.ring ? 11 : 5.5;
       chev = '<span class="chev" style="left:calc(' +
         ((k + 0.5) / row.cols * 100).toFixed(2) + '% - ' +
