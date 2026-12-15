@@ -61,8 +61,9 @@
     background:transparent; border:2px solid #e58a96; box-sizing:border-box; }
   .band-row .bdot.ring i::after { content:""; position:absolute;
     inset:3.8px; border-radius:50%; background:#e58a96; }
-  .band-row .bdot.ring.term i { background:#fff; border-color:#777; }
-  .band-row .bdot.ring.term i::after { inset:2px; background:#777; }
+  /* 總站點未到粉紅（同歡迎點邏輯），過後先轉灰 */
+  .band-row .bdot.ring.term i { background:#fff; border-color:#e58a96; }
+  .band-row .bdot.ring.term i::after { inset:2px; background:#e58a96; }
   .band-row .bdot.ring.passed i { border-color:#c9c9c9; }
   .band-row .bdot.ring.passed i::after { background:#c9c9c9; }
   /* 總站已過灰點（Lo 新版 SVG）：灰圈透明底＋細灰芯 */
@@ -138,7 +139,7 @@
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
 
-<script src="js/eta.js?v=220"></script>
+<script src="js/eta.js?v=221"></script>
 <script>
 "use strict";
 var project = null;
