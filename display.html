@@ -136,11 +136,12 @@
     <button id="followBtn" type="button">跟隨實時到站</button>
     <button id="prevBusBtn" type="button">上一班車</button>
     <button id="nextBusBtn" type="button">下一班車</button>
+    <button id="updateDataBtn" type="button">更新資料</button>
   </div>
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
 
-<script src="js/eta.js?v=224"></script>
+<script src="js/eta.js?v=225"></script>
 <script>
 "use strict";
 var project = null;
@@ -162,6 +163,13 @@ var lastFirsts = null, followHeadway = 0, followAnchorShift = 0;
 var preserveTiming = false; /* [{stopIdx, at: epoch ms}] 推算到站時刻 */
 var panel = document.getElementById("panel");
 var statusEl = document.getElementById("ctlStatus");
+/* 更新資料同步狀態：只記錄網站最新修改，按掣才套用 */
+var displaySessionId = null;
+var displayOpenedAt = Date.now();
+var appliedSavedAt = displayOpenedAt;
+var pendingSync = null;
+var displayChannel = null;
+try { displayChannel = new BroadcastChannel("rmg-display"); } catch (e) {}
 
 function esc(s) {
   return String(s || "").replace(/[&<>"]/g, function (c) {
@@ -235,6 +243,124 @@ function loadStops() {
     return '<option value="' + i + '">' + esc(dispStop(s).tc) + "</option>";
   }).join("");
   sel.value = String(idx);
+}
+
+/* 站序變動對應：優先 stopId，其次中英文站名（同名取最接近
+   原位置的一站）；站名被改或站被刪就保留原索引位置，
+   即指向同一位置的新站／下一站，唔跳回起點。 */
+function stopKey(s) {
+  if (!s) return "";
+  if (s.stopId) return "id:" + s.stopId;
+  return "name:" + (s.tc || "") + "|" + (s.en || "");
+}
+function mapOldIndex(oldStops, newStops, oldIdx) {
+  if (!newStops.length) return 0;
+  oldIdx = Math.max(0, Math.min(oldStops.length - 1, oldIdx || 0));
+  var key = stopKey(oldStops[oldIdx]);
+  var best = -1, bestDist = Infinity;
+  if (key && key !== "name:|") {
+    newStops.forEach(function (s, i) {
+      if (stopKey(s) === key && Math.abs(i - oldIdx) < bestDist) {
+        best = i; bestDist = Math.abs(i - oldIdx);
+      }
+    });
+    if (best >= 0) return best;
+    /* stopId 對唔到時再試站名（來源換了 ID 但站名相同） */
+    var tc = oldStops[oldIdx] && oldStops[oldIdx].tc;
+    if (tc) {
+      newStops.forEach(function (s, i) {
+        if (s.tc === tc && Math.abs(i - oldIdx) < bestDist) {
+          best = i; bestDist = Math.abs(i - oldIdx);
+        }
+      });
+      if (best >= 0) return best;
+    }
+  }
+  return Math.min(oldIdx, newStops.length - 1);
+}
+function remapArray(oldStops, newStops, arr, fill) {
+  if (!arr) return arr;
+  var out = newStops.map(function () { return fill; });
+  oldStops.forEach(function (s, i) {
+    if (arr[i] === undefined) return;
+    var j = mapOldIndex(oldStops, newStops, i);
+    if (out[j] === fill) out[j] = arr[i];
+  });
+  return out;
+}
+function syncCandidateOk(c) {
+  if (!c || !c.project || !c.savedAt || c.savedAt <= appliedSavedAt)
+    return false;
+  if (!c.project.outbound || !c.project.outbound.length) return false;
+  /* 同一動態屏 session 直接接受；其他來源（網站重開後
+     session 已失）只接受同一路線，避免誤套另一條路線草稿 */
+  if (displaySessionId && c.sessionId === displaySessionId) return true;
+  return String(c.project.routeNo || "").toUpperCase() ===
+    String((project && project.routeNo) || "").toUpperCase();
+}
+function readSyncCandidates() {
+  var out = [];
+  if (pendingSync) out.push(pendingSync);
+  try {
+    var raw = localStorage.getItem("rmg-display-latest-v1");
+    if (raw) out.push(JSON.parse(raw));
+  } catch (e) {}
+  try {
+    var draw = localStorage.getItem("rmg-draft-v1");
+    if (draw) out.push(JSON.parse(draw));
+  } catch (e) {}
+  return out.filter(syncCandidateOk)
+    .sort(function (a, b) { return b.savedAt - a.savedAt; });
+}
+function flashUpdateBtn(text) {
+  var btn = document.getElementById("updateDataBtn");
+  btn.textContent = text;
+  setTimeout(function () { btn.textContent = "更新資料"; }, 2000);
+}
+/* 套用網站最新修改：保留跟隨狀態、開始計時、錨站、
+   上一／下一班 shift 與推算時刻，只按新站序對應索引；
+   followTimer／tickTimer 不清除、不重啟。 */
+function applyDataUpdate() {
+  var cand = readSyncCandidates()[0];
+  if (!cand) { flashUpdateBtn("未有新修改"); return; }
+  var oldStops = stops.slice();
+  var oldIdx = idx, oldFollowIdx = followIdx;
+  var oldAnchorIdx = followAnchorIdx;
+  var oldSchedule = schedule, oldPrevFirst = prevFirst;
+  var oldLastFirsts = lastFirsts, oldSegMins = segMins;
+  project = cand.project;
+  appliedSavedAt = cand.savedAt;
+  document.title = (project.routeNo || "") + " 動態顯示屏";
+  loadStops();
+  idx = mapOldIndex(oldStops, stops, oldIdx);
+  followIdx = mapOldIndex(oldStops, stops, oldFollowIdx);
+  followAnchorIdx = mapOldIndex(oldStops, stops, oldAnchorIdx);
+  if (oldSchedule) {
+    var seen = {};
+    schedule = oldSchedule.map(function (e) {
+      return {stopIdx: mapOldIndex(oldStops, stops, e.stopIdx), at: e.at};
+    }).filter(function (e) {
+      if (seen[e.stopIdx]) return false;
+      seen[e.stopIdx] = true; return true;
+    }).sort(function (a, b) { return a.stopIdx - b.stopIdx; });
+  }
+  prevFirst = remapArray(oldStops, stops, oldPrevFirst, null);
+  lastFirsts = remapArray(oldStops, stops, oldLastFirsts, null);
+  segMins = remapArray(oldStops, stops, oldSegMins, 1.5);
+  document.getElementById("nearStation").value = String(idx);
+  render();
+  flashUpdateBtn("已更新");
+  if (follow) {
+    /* schedule 存在，calibrate 不會重置 followStartAt／錨定；
+       只按新站序重新讀 ETA 對齊 */
+    calibrate().then(tick).catch(function () {});
+  } else {
+    var d = new Date(cand.savedAt);
+    statusEl.textContent = "資料已更新 " +
+      String(d.getHours()).padStart(2, "0") + ":" +
+      String(d.getMinutes()).padStart(2, "0") + ":" +
+      String(d.getSeconds()).padStart(2, "0");
+  }
 }
 function renderNext() {
   panel.style.padding = "";
@@ -665,10 +791,33 @@ document.getElementById("followBtn").addEventListener("click", function () {
   if (follow) stopFollow(); else startFollow();
 });
 
+document.getElementById("updateDataBtn").addEventListener("click", applyDataUpdate);
+if (displayChannel) {
+  displayChannel.onmessage = function (e) {
+    if (e.data && e.data.savedAt &&
+        (!pendingSync || e.data.savedAt > pendingSync.savedAt))
+      pendingSync = e.data;
+  };
+}
+window.addEventListener("storage", function (e) {
+  if ((e.key === "rmg-display-latest-v1" || e.key === "rmg-draft-v1") &&
+      e.newValue) {
+    try {
+      var c = JSON.parse(e.newValue);
+      if (c.savedAt && (!pendingSync || c.savedAt > pendingSync.savedAt))
+        pendingSync = c;
+    } catch (err) {}
+  }
+});
+
 (async function init() {
   try {
     var m = location.hash.match(/#p=([gr]\.[A-Za-z0-9_-]+)/);
     if (!m) throw new Error("no data");
+    var dm = location.hash.match(/&d=([A-Za-z0-9-]+)/);
+    if (dm) displaySessionId = dm[1];
+    var am = location.hash.match(/&at=(\d+)/);
+    if (am) appliedSavedAt = Number(am[1]);
     project = await decodeShare(m[1]);
     document.title = (project.routeNo || "") + " 動態顯示屏";
     loadStops();

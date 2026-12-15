@@ -118,11 +118,37 @@ function generatePreview() {
     drawRouteMap(APP.ctx, APP.project);
     renderMissingList();
     scheduleDraftSave();
+    scheduleDisplaySync();
 }
 
 /* ---------- 草稿自動儲存／分享連結 ---------- */
 const DRAFT_KEY = "rmg-draft-v1";
 let draftTimer = null;
+/* 動態顯示屏同步：網站修改後寫入 localStorage 並經
+   BroadcastChannel 通知已開啟的動態屏分頁；動態屏按下
+   「更新資料」才套用，跟隨計時不重置。 */
+const DISPLAY_SYNC_KEY = "rmg-display-latest-v1";
+let displaySessionId = null;
+let displaySyncTimer = null;
+let displayChannel = null;
+try { displayChannel = new BroadcastChannel("rmg-display"); } catch (e) {}
+function publishDisplaySync(savedAt) {
+    if (!APP.project || !APP.project.routeNo) return null;
+    const payload = {
+        savedAt: savedAt || Date.now(),
+        sessionId: displaySessionId,
+        project: cloneProject(APP.project)
+    };
+    try { localStorage.setItem(DISPLAY_SYNC_KEY, JSON.stringify(payload)); }
+    catch (e) {}
+    try { if (displayChannel) displayChannel.postMessage(payload); } catch (e) {}
+    return payload;
+}
+function scheduleDisplaySync() {
+    if (APP.loading) return;
+    clearTimeout(displaySyncTimer);
+    displaySyncTimer = setTimeout(() => publishDisplaySync(), 400);
+}
 function scheduleDraftSave() {
     if (APP.loading) return;
     clearTimeout(draftTimer);
@@ -576,8 +602,13 @@ function bindEvents() {
         /* 先同步開新分頁再編碼：await 之後才 window.open，
            手機 Safari 會當彈出視窗封鎖 */
         const win = window.open("", "_blank");
+        displaySessionId = Date.now().toString(36) + "-" +
+            Math.random().toString(36).slice(2, 10);
+        const openedAt = Date.now();
+        publishDisplaySync(openedAt);
         const url = "display.html#p=" +
-            await encodeShare(cloneProject(APP.project));
+            await encodeShare(cloneProject(APP.project)) +
+            "&d=" + displaySessionId + "&at=" + openedAt;
         if (win) win.location.href = url;
         else updateStatus("瀏覽器封鎖了新分頁，請允許此網站開啟彈出視窗後再試。", "error");
     });
