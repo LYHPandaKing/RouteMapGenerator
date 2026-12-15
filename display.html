@@ -154,7 +154,7 @@
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
 
-<script src="js/eta.js?v=232"></script>
+<script src="js/eta.js?v=233"></script>
 <script>
 "use strict";
 var project = null;
@@ -668,14 +668,56 @@ function buildSchedule(etas, fromIdx, shift, now, total) {
         pick = list[Math.min(Math.max(0, shift), list.length - 1)];
     } else {
       for (var k = 0; k < list.length; k++) {
-        if (list[k] >= prevMin - 0.5) { pick = list[k]; break; }
+        if (list[k] >= prevMin - 1) { pick = list[k]; break; }
       }
     }
-    if (pick == null) pick = (prevMin == null ? 0 : prevMin + 1.5);
-    built.push({stopIdx: j, at: now + pick * 60000});
-    prevMin = pick;
+    /* 搵唔到同班次 ETA 就留 null，唔作假時刻 */
+    built.push({stopIdx: j, at: pick == null ? null : now + pick * 60000});
+    if (pick != null) prevMin = pick;
   }
   return built;
+}
+
+/* 跟隨跳站核心判斷（純函數，可模擬驗證）：
+   - ETA 0／負數／就到只係「就到」，唔等於已過站，永不因此跳站，
+     連續多站 0 分鐘亦唔連跳（城巴逐站 fetch 時間不一、下游站
+     ETA 同步偏細，舊 cluster 邏輯係跳太前主因之一）。
+   - 只有本站曾經 <=2 分鐘、之後回升（變下一班）或變 null
+     （往後無車）先確認已過站；大回升（>=8）亦要上次讀數 <=5，
+     20->31 呢類排班變動唔當過站。
+   - 每 poll 最多跳一站；下游站保留歷史低水位（watermark），
+     真係兩站都過咗，下個 poll 用低水位再判，唔會遺失轉換，
+     亦唔會一 poll 連跳多站。
+   - 防誤判 canReach 一律適用（大回升唔再繞過）；被擋時保留
+     低水位，下次再判，唔會永遠停留。 */
+function etaPassed(prev, cur) {
+  if (prev == null) return false;
+  if (prev <= 2 && cur == null) return true;
+  if (cur == null) return false;
+  if (prev <= 2 && cur > prev + 2 && cur >= 3) return true;
+  return prev <= 5 && cur - prev >= 8;
+}
+function advanceFollow(prevFirst, firsts, followIdx, canReach) {
+  var nextPrev = firsts.slice();
+  if (!prevFirst) return {idx: followIdx, prevFirst: nextPrev};
+  /* 下游未判站保留低水位：只記曾經見過嘅最細讀數 */
+  for (var i = followIdx; i < firsts.length; i++) {
+    if (prevFirst[i] != null &&
+        (nextPrev[i] == null || prevFirst[i] < nextPrev[i]))
+      nextPrev[i] = prevFirst[i];
+  }
+  var idx = followIdx;
+  if (idx < firsts.length - 1 &&
+      etaPassed(prevFirst[idx], firsts[idx]) &&
+      (!canReach || canReach(idx + 1))) {
+    idx++;
+    /* 已跳站嘅低水位唔再保留，避免返判；新站低水位保留待判 */
+  } else if (idx < firsts.length - 1 &&
+             etaPassed(prevFirst[idx], firsts[idx])) {
+    /* 被 canReach 擋：保留本站低水位，下 poll 再判 */
+    nextPrev[idx] = prevFirst[idx];
+  }
+  return {idx: idx, prevFirst: nextPrev};
 }
 
 /* 實時模式：按最近車站到站分鐘推算該班車逐站到站時刻，自動推進 */
@@ -736,6 +778,7 @@ async function calibrate() {
   /* 防誤判：由錨站上車計，elapsed 是否合理到達 target 站；
      每段最短約段差一半（至少 0.4 分鐘），太快唔跳等下次 poll */
   function canReach(target) {
+    if (target <= followAnchorIdx) return true;
     var need = followAnchorEta -
       (followAnchorShift - busShift) * followHeadway;
     for (var i = followAnchorIdx; i < target; i++)
@@ -746,40 +789,15 @@ async function calibrate() {
   /* 判斷過站：本站分鐘曾經好細（- 分鐘／就到），之後回升
      （變下一班）或者變 null（往後無車），即係巴士已過本站，
      自動跳下一站；連續多站 - 分鐘就跳到最後一個 - 站 */
-  var pendingPrev = null; /* 過站被防誤判擋住時保留舊值下次再判，
-     唔好覆寫後永遠判唔到（城巴 1 分鐘跳 31 分鐘仍停留） */
-  function isPassed(prev, cur) {
-    if (prev == null) return false;
-    if (prev <= 2 && (cur == null || cur > prev + 2)) return true;
-    /* 大回升（>=8 分鐘）即首班已換成下一班，巴士已過站，
-       即使上次讀數未跌到 2 分鐘內（poll 之間已過站） */
-    return cur != null && cur - prev >= 8;
-  }
-  if (prevFirst) {
-    var guard = 0;
-    while (followIdx < stops.length - 1 && guard++ < stops.length) {
-      var prev = prevFirst[followIdx], cur = firsts[followIdx];
-      if (!isPassed(prev, cur)) break;
-      /* 大回升係確定換班，唔受防誤判計時阻擋 */
-      var huge = cur != null && prev != null && cur - prev >= 8;
-      if (!huge && !canReach(followIdx + 1)) {
-        pendingPrev = {idx: followIdx, val: prev};
-        break;
-      }
-      followIdx++;
-    }
-    while (followIdx < stops.length - 1 &&
-        firsts[followIdx] != null && firsts[followIdx] < 1 &&
-        firsts[followIdx + 1] != null && firsts[followIdx + 1] < 1 &&
-        canReach(followIdx + 1))
-      followIdx++;
-  }
+  var adv = advanceFollow(prevFirst, firsts, followIdx, canReach);
+  followIdx = adv.idx;
+  var nextPrevFirst = adv.prevFirst;
   /* 總站特殊處理：跟到總站過站（- 分鐘後回升／null）＝班次完成，
      淡出 OLED 黑；總站開出前多於 3 分鐘亦黑屏，3 分鐘內先顯示 */
   var lastIdx = stops.length - 1;
   if (prevFirst && followIdx >= lastIdx) {
     var lp = prevFirst[lastIdx], lc = firsts[lastIdx];
-    if (isPassed(lp, lc)) followEnded = true;
+    if (etaPassed(lp, lc)) followEnded = true;
   }
     if (followEnded) {
     setBlackout(true);
@@ -797,8 +815,7 @@ async function calibrate() {
       ? "暫未有班次從" + depName + "開出"
       : "約 " + Math.ceil(depEta) + " 分鐘後從" + depName + "開出";
   } else { waitingDepart = false; setBlackout(false); }
-  prevFirst = firsts;
-  if (pendingPrev) prevFirst[pendingPrev.idx] = pendingPrev.val;
+  prevFirst = nextPrevFirst;
   if (firsts[followIdx] == null && !schedule && !waitingDepart)
     throw new Error("最近車站暫無到站資料");
   schedule = buildSchedule(etas, followIdx, busShift, Date.now(), stops.length);
@@ -807,22 +824,19 @@ async function calibrate() {
 function tick() {
   if (!schedule || !schedule.length) return;
   var now = Date.now();
-  /* 站序推進只由 calibrate 按分鐘回升／null 判斷，tick 唔跳站 */
-  /* 說明隨推算更新：約 x 分鐘後到達下一站 */
-  var next = null;
-  for (var j = 0; j < schedule.length; j++) {
-    if (schedule[j].at > now) { next = schedule[j]; break; }
-  }
+  /* tick 永不跳站：站序只由 calibrate 嘅 ETA 狀態轉換推進。
+     舊版 tick 搵第一個未來時刻跳去該站，下游 ETA 偏細／已過期
+     就連跳多站（城巴 20 未到九龍醫院已跳萬基大廈主因）。
+     說明永遠讀 followIdx 本站，同畫面下一站同步。 */
   if (followEnded || waitingDepart) return;
-  if (next) {
-    /* 畫面下一站同下方說明同步：說明讀緊邊站，畫面就跳邊站 */
-    if (idx !== next.stopIdx && next.stopIdx > idx &&
-        (!canReachFn || canReachFn(next.stopIdx))) {
-      followIdx = next.stopIdx; setIdx(idx = next.stopIdx);
-    }
+  var cur = null;
+  for (var j = 0; j < schedule.length; j++) {
+    if (schedule[j].stopIdx === followIdx) { cur = schedule[j]; break; }
+  }
+  if (cur && cur.at != null) {
     statusEl.textContent = "跟隨實時到站中：約 " +
-      Math.max(0, Math.ceil((next.at - now) / 60000)) + " 分鐘後到達" +
-      dispStop(stops[next.stopIdx]).tc;
+      Math.max(0, Math.ceil((cur.at - now) / 60000)) + " 分鐘後到達" +
+      dispStop(stops[followIdx]).tc;
   } else statusEl.textContent = "跟隨實時到站中";
 }
 async function startFollow() {
@@ -866,7 +880,7 @@ function saveBusSnapshot() {
 }
 function restoreBusSnapshot(snap) {
   followIdx = snap.followIdx;
-  schedule = snap.schedule; prevFirst = snap.prevFirst;
+  schedule = snap.schedule; prevFirst = null; /* 還原後舊讀數作廢，唔好同新 ETA 誤判過站 */
   waitingDepart = snap.waitingDepart; followEnded = snap.followEnded;
   followAnchorIdx = snap.anchorIdx; followAnchorEta = snap.anchorEta;
   followAnchorShift = snap.anchorShift; followStartAt = snap.startAt;
