@@ -143,13 +143,14 @@
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
 
-<script src="js/eta.js?v=226"></script>
+<script src="js/eta.js?v=227"></script>
 <script>
 "use strict";
 var project = null;
 var dir = "outbound";
 var stops = [];
-var idx = 0;
+/* idx -1 = 站序第一項「歡迎乘搭…」，0 起先係第一站 */
+var idx = -1;
 var view = "next";
 var views = ["next", "list", "full", "fullEn"];
 var follow = false;
@@ -234,6 +235,7 @@ function loadStops() {
     } else stops = all;
   } else stops = stopEntries(project[dir]);
   idx = Math.min(idx, Math.max(0, stops.length - 1));
+  if (idx < 0 && !(project.welcomeTc || project.welcomeEn)) idx = 0;
   document.getElementById("routeNo").textContent = project.routeNo || "";
   document.getElementById("dest").textContent = destName();
   var dirBtn = document.getElementById("dirBtn");
@@ -244,7 +246,7 @@ function loadStops() {
   sel.innerHTML = stops.map(function (s, i) {
     return '<option value="' + i + '">' + esc(dispStop(s).tc) + "</option>";
   }).join("");
-  sel.value = String(idx);
+  sel.value = String(Math.max(0, idx));
 }
 
 /* 站序變動對應：優先 stopId，其次中英文站名（同名取最接近
@@ -334,7 +336,7 @@ function applyDataUpdate() {
   appliedSavedAt = cand.savedAt;
   document.title = (project.routeNo || "") + " 動態顯示屏";
   loadStops();
-  idx = mapOldIndex(oldStops, stops, oldIdx);
+  idx = oldIdx < 0 ? -1 : mapOldIndex(oldStops, stops, oldIdx);
   followIdx = mapOldIndex(oldStops, stops, oldFollowIdx);
   followAnchorIdx = mapOldIndex(oldStops, stops, oldAnchorIdx);
   if (oldSchedule) {
@@ -349,7 +351,7 @@ function applyDataUpdate() {
   prevFirst = remapArray(oldStops, stops, oldPrevFirst, null);
   lastFirsts = remapArray(oldStops, stops, oldLastFirsts, null);
   segMins = remapArray(oldStops, stops, oldSegMins, 1.5);
-  document.getElementById("nearStation").value = String(idx);
+  document.getElementById("nearStation").value = String(Math.max(0, idx));
   render();
   flashUpdateBtn("已更新");
   if (follow) {
@@ -366,9 +368,9 @@ function applyDataUpdate() {
 }
 function renderNext() {
   panel.style.padding = "";
-  /* 未離開總站（idx 0，默認喺歡迎格）：大字畫面顯示
-     歡迎乘搭字眼，離開後（idx > 0）先顯示下一站 */
-  if (idx === 0 && (project.welcomeTc || project.welcomeEn)) {
+  /* 站序第一項係歡迎乘搭（idx -1）：大字畫面先顯示歡迎，
+     推進一項（idx 0）先顯示第一站，唔一來直接第一站 */
+  if (idx < 0 && (project.welcomeTc || project.welcomeEn)) {
     panel.innerHTML =
       '<div class="next-name" style="margin-top:6%">' +
       esc(project.welcomeTc || "") + "</div>" +
@@ -426,7 +428,10 @@ function renderList() {
       fit(s.en.toUpperCase(), sl.ex, 12, 0.62) + '>' +
       esc(s.en.toUpperCase()) + '</text>';
   }
-  var cur = dispStop(stops[idx]);
+  /* 清單同大字一致：idx -1 底行係歡迎乘搭，之後先第一站 */
+  var cur = idx < 0
+    ? {tc: project.welcomeTc || "", en: project.welcomeEn || ""}
+    : dispStop(stops[idx]);
   html += '<line x1="92" y1="575.5" x2="362" y2="575.5" stroke="#c8102e" stroke-width="4"/>' +
     '<text x="92" y="617" font-size="30" fill="#c8102e" font-family="' + ming + '"' +
     fit(cur.tc, 92, 30, 1) + '>' + esc(cur.tc) + '</text>';
@@ -454,10 +459,11 @@ function renderFull(en) {
   /* 空白歡迎牌保留空白，唔自行補字 */
   var welcome = en ? (project.welcomeEn || "") : (project.welcomeTc || "");
   var cells = [{tc: welcome, welcome: true, ring: true,
-      state: idx > 0 ? "passed" : ""}].concat(
+      state: idx < 0 ? "current" : "passed"}].concat(
     stops.map(function (s0, i) {
       var s = dispStop(s0);
-      return {tc: en ? (s.en || s.tc) : s.tc, ring: i === stops.length - 1,
+      return {tc: en ? (s.en || s.tc) : s.tc, firstStop: i === 0,
+        ring: i === stops.length - 1,
         state: i < idx ? "passed" : (i === idx ? "current" : "")};
     }));
   var pageSize = 23;
@@ -491,7 +497,8 @@ function renderFull(en) {
          尖端停喺下一站點左邊 3px，唔踏站點。
          初始未開車（idx 0）默認喺歡迎格，箭嘴喺歡迎點
          與下一站之間。 */
-      var isNext = c.state === "current" && !c.welcome;
+      var isNext = (c.state === "current" && !c.welcome) ||
+        (idx < 0 && c.firstStop);
       if (!isNext || k === 0) return;
       var r = c.ring ? 11 : 5.5;
       chev = '<span class="chev" style="left:calc(' +
@@ -528,8 +535,9 @@ function render() {
   else renderFull(view === "fullEn");
 }
 function setIdx(i) {
-  idx = Math.max(0, Math.min(stops.length - 1, i));
-  document.getElementById("nearStation").value = String(idx);
+  var minIdx = (project.welcomeTc || project.welcomeEn) ? -1 : 0;
+  idx = Math.max(minIdx, Math.min(stops.length - 1, i));
+  document.getElementById("nearStation").value = String(Math.max(0, idx));
   render();
 }
 /* 跟隨實時到站期間鎖定手動操作，直至喺控制列取消跟隨 */
@@ -573,7 +581,7 @@ document.getElementById("nextBtn").addEventListener("click", function () { step(
 document.getElementById("dirBtn").addEventListener("click", function () {
   if (follow) return;
   dir = dir === "outbound" ? "inbound" : "outbound";
-  idx = 0; loadStops(); render();
+  idx = -1; loadStops(); render();
 });
 document.getElementById("ctlToggle").addEventListener("click", function () {
   var c = document.getElementById("controls");
