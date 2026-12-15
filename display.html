@@ -43,9 +43,8 @@
   .list-row .tc { font-size:clamp(17px,4.6vw,25px); }
   .list-row.current .tc { color:#c8102e; font-size:clamp(22px,6.2vw,34px);
     font-weight:600; border-top:2px solid #c8102e; padding-top:6px; flex:1; }
-  .arrow-up { position:absolute; left:30px; top:8px; width:0; height:0;
-    border-left:13px solid transparent; border-right:13px solid transparent;
-    border-bottom:30px solid #d21f26; z-index:2; }
+  .arrow-up { position:absolute; left:8px; top:2px; width:44px; height:64px;
+    z-index:2; pointer-events:none; }
   .band-wrap { height:50%; overflow:hidden; }
   .band-row { position:relative; height:26px; display:flex; }
   .band-bg { position:absolute; top:0; bottom:0; background:#e58a96;
@@ -236,7 +235,12 @@ function renderList() {
       '"><div class="dot"></div><div class="tc">' + esc(dispStop(stops[j]).tc) +
       "</div></div>";
   }
-  panel.innerHTML = '<div class="arrow-up"></div><div class="list">' +
+  panel.innerHTML = '<svg class="arrow-up" viewBox="0 0 44 64">' +
+    '<defs><linearGradient id="arrG" x1="0" y1="1" x2="0" y2="0">' +
+    '<stop offset="0" stop-color="#8f0f1d"/><stop offset=".55" stop-color="#d21f26"/>' +
+    '<stop offset="1" stop-color="#ff5a3c"/></linearGradient></defs>' +
+    '<path d="M12 64 C10 44 16 30 26 18 L20 16 L34 2 L36 20 L30 16 ' +
+    'C22 28 18 44 19 64 Z" fill="url(#arrG)"/></svg><div class="list">' +
     rows + "</div>";
 }
 function renderFull(en) {
