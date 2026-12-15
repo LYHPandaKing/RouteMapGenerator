@@ -56,15 +56,19 @@
     background:#fff; display:block; flex:none; }
   .band-row .bdot.passed i { background:#c9c9c9; }
   /* 歡迎／總站點：粉紅帶外，外幼圈＋空間＋實心圓 */
-  .band-row .bdot.ring i { width:22px; height:22px; background:#fff;
-    border:2px solid #777; position:relative; }
+  /* Lo 設計 SVG：歡迎點粉紅圈+粉紅芯，總站點灰圈白底+灰芯 */
+  .band-row .bdot.ring i { width:22px; height:22px; position:relative;
+    background:transparent; border:2px solid #e58a96; box-sizing:border-box; }
   .band-row .bdot.ring i::after { content:""; position:absolute;
-    inset:4px; border-radius:50%; background:#e58a96; }
+    inset:3.8px; border-radius:50%; background:#e58a96; }
+  .band-row .bdot.ring.term i { background:#fff; border-color:#777; }
+  .band-row .bdot.ring.term i::after { inset:2px; background:#777; }
+  .band-row .bdot.ring.passed i { border-color:#c9c9c9; }
   .band-row .bdot.ring.passed i::after { background:#c9c9c9; }
   /* 下一站深藍粗 chevron，喺帶上已過站與下一站之間 */
   .band-row .chev { position:absolute; top:1px; width:15px; height:24px;
     transform:translateX(-50%); background:#1d3f8f; z-index:2;
-    clip-path:polygon(0 0,100% 50%,0 100%,38% 100%,88% 50%,38% 0); }
+    clip-path:polygon(50% 0,0 0,51% 50%,0 100%,50% 100%,100% 50%); }
   .names { display:flex; margin-top:8px; height:calc(100% - 40px);
     overflow:hidden; align-items:flex-start; }
   .names span { flex:1; min-width:0; height:100%; overflow:hidden;
@@ -287,7 +291,7 @@ function renderFull(en) {
           (k / row.cols * 100).toFixed(2) + '%"></span>';
     });
     var dots = row.cells.map(function (c) {
-      return '<div class="bdot' + (c.ring ? " ring" : "") +
+      return '<div class="bdot' + (c.ring ? " ring" + (c.welcome ? "" : " term") : "") +
         (c.state === "passed" ? " passed" : "") + '"><i></i></div>';
     }).join("");
     for (var p = row.cells.length; p < row.cols; p++)
