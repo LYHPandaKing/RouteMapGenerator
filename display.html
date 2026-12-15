@@ -47,34 +47,37 @@
     border-left:13px solid transparent; border-right:13px solid transparent;
     border-bottom:30px solid #d21f26; z-index:2; }
   .band-wrap { height:50%; overflow:hidden; }
-  .names { height:calc(100% - 40px); overflow:hidden; }
-  .band { display:flex; align-items:center; background:#e58a96; height:26px;
-    padding:0;
-    clip-path:polygon(0 0,calc(100% - 16px) 0,100% 50%,calc(100% - 16px) 100%,0 100%); }
-  .band .bdot { flex:1; display:flex; justify-content:center;
-    position:relative; }
-  .band .chev { position:absolute; left:-6px; top:50%; width:11px;
-    height:20px; transform:translateY(-50%); background:#2456a6;
-    clip-path:polygon(0 0,100% 50%,0 100%,38% 50%); z-index:2; }
-  .band .bdot.ring i { width:17px; height:17px; background:#e58a96;
-    border:2px solid #777; }
-  .band .bdot.ring.passed i { background:#c9c9c9; }
-  .band .bdot i { width:11px; height:11px; border-radius:50%;
-    background:#fff; display:block; }
-  .band .bdot.here i { width:17px; height:17px; background:#fff;
-    border:4px solid #555; }
-  .band .bdot.passed i { background:#c9c9c9; }
-  .names { display:flex; margin-top:8px; }
-  .names span { flex:1; writing-mode:vertical-rl; display:flex;
-    justify-content:center; text-align:center;
-    font-size:clamp(13px,3.8vw,20px); letter-spacing:.12em; line-height:1;
-    max-height:32dvh; overflow:hidden; }
+  .band-row { position:relative; height:26px; display:flex; }
+  .band-bg { position:absolute; top:0; bottom:0; background:#e58a96;
+    clip-path:polygon(0 0,calc(100% - 16px) 0,100% 50%,
+      calc(100% - 16px) 100%,0 100%,12px 50%); }
+  .band-row .bdot { flex:1; display:flex; justify-content:center;
+    align-items:center; position:relative; z-index:1; min-width:0; }
+  .band-row .bdot i { width:11px; height:11px; border-radius:50%;
+    background:#fff; display:block; flex:none; }
+  .band-row .bdot.passed i { background:#c9c9c9; }
+  /* 歡迎／總站點：粉紅帶外，外幼圈＋空間＋實心圓 */
+  .band-row .bdot.ring i { width:22px; height:22px; background:#fff;
+    border:2px solid #777; position:relative; }
+  .band-row .bdot.ring i::after { content:""; position:absolute;
+    inset:4px; border-radius:50%; background:#e58a96; }
+  .band-row .bdot.ring.passed i::after { background:#c9c9c9; }
+  /* 下一站深藍粗 chevron，喺帶上已過站與下一站之間 */
+  .band-row .chev { position:absolute; top:1px; width:15px; height:24px;
+    transform:translateX(-50%); background:#1d3f8f; z-index:2;
+    clip-path:polygon(0 0,100% 50%,0 100%,38% 100%,88% 50%,38% 0); }
+  .names { display:flex; margin-top:8px; height:calc(100% - 40px);
+    overflow:hidden; align-items:flex-start; }
+  .names span { flex:1; min-width:0; height:100%; overflow:hidden;
+    writing-mode:vertical-rl; display:flex; justify-content:flex-start;
+    align-items:center; text-align:left;
+    font-size:clamp(13px,3.8vw,20px); letter-spacing:.12em; line-height:1; }
   .names span.welcome, .names span.passed { color:#8a8a8a; }
-  .names.en { overflow:hidden; }
   .names.en span { writing-mode:horizontal-tb; white-space:nowrap;
-    font-size:13px; text-transform:uppercase; position:relative; }
-  .names.en span i { position:absolute; left:50%; top:0; font-style:normal;
-    transform-origin:left center; }
+    font-size:13px; text-transform:uppercase; position:relative;
+    display:block; }
+  .names.en span i { position:absolute; left:50%; top:2px;
+    font-style:normal; transform-origin:left center; }
   .names span.current { color:#222; font-weight:700; }
   .empty { font-size:20px; line-height:1.7; padding:24px 4px; }
   /* 控制列（可收起） */
@@ -234,39 +237,65 @@ function renderList() {
     rows + "</div>";
 }
 function renderFull(en) {
-  /* 現實版面：上行最多 12 格（連歡迎辭）、下行最多 11 格，
-     站多時以目前站為中心開窗顯示 */
+  /* 分頁：每頁上行 12 格（連歡迎辭）、下行 11 格，
+     上一頁最後一站緊接下一頁第一站；按目前站所在頁顯示 */
   var welcome = en ? (project.welcomeEn || "Welcome aboard")
                    : (project.welcomeTc || "歡迎乘坐九龍巴士");
-  var winSize = 22;
-  var start = Math.max(0, Math.min(idx - 5,
-    Math.max(0, stops.length - winSize)));
   var cells = [{tc: welcome, welcome: true, ring: true,
       state: idx > 0 ? "passed" : ""}].concat(
-    stops.slice(start, start + winSize).map(function (s0, k) {
-      var i = start + k, s = dispStop(s0);
+    stops.map(function (s0, i) {
+      var s = dispStop(s0);
       return {tc: en ? (s.en || s.tc) : s.tc, ring: i === stops.length - 1,
         state: i < idx ? "passed" : (i === idx ? "current" : "")};
     }));
-  var rows = [cells.slice(0, 12), cells.slice(12, 23)];
+  var pageSize = 23;
+  var page = Math.floor((idx + 1) / pageSize);
+  var pageCells = cells.slice(page * pageSize, page * pageSize + pageSize);
+  var rows = [
+    {cells: pageCells.slice(0, 12), cols: 12},
+    {cells: pageCells.slice(12, 23), cols: 11}
+  ];
   var html = "";
   rows.forEach(function (row) {
-    if (!row.length) return;
-    html += '<div class="band-wrap"><div class="band">' + row.map(function (c) {
+    if (!row.cells.length) {
+      html += '<div class="band-wrap"></div>';
+      return;
+    }
+    /* 粉紅帶只覆蓋非 ring 格：歡迎點喺帶左外、總站點喺帶右外 */
+    var firstBand = -1, lastBand = -1;
+    row.cells.forEach(function (c, k) {
+      if (!c.ring) { if (firstBand < 0) firstBand = k; lastBand = k; }
+    });
+    var bandBg = "";
+    if (firstBand >= 0) {
+      var left = firstBand / row.cols * 100;
+      var right = (row.cols - 1 - lastBand) / row.cols * 100;
+      bandBg = '<div class="band-bg" style="left:' + left.toFixed(2) +
+        '%;right:' + right.toFixed(2) + '%"></div>';
+    }
+    var chev = "";
+    row.cells.forEach(function (c, k) {
+      if (c.state === "current" && !c.welcome && idx > 0)
+        chev = '<span class="chev" style="left:' +
+          (k / row.cols * 100).toFixed(2) + '%"></span>';
+    });
+    var dots = row.cells.map(function (c) {
       return '<div class="bdot' + (c.ring ? " ring" : "") +
-        (c.state === "passed" ? " passed" : "") + '">' +
-        (c.state === "current" && !c.welcome && idx > 0
-          ? '<span class="chev"></span>' : "") + "<i></i></div>";
-    }).join("") + '</div><div class="names' + (en ? " en" : "") + '">' +
-      row.map(function (c) {
-        if (!en) return '<span class="' +
-          (c.welcome ? "welcome" : c.state || "") + '">' + esc(c.tc) + "</span>";
-        /* 英文頂朝右橫向旋轉，太長壓字唔超過下行粉紅帶 */
-        var scale = Math.min(1, 26 / Math.max(1, c.tc.length));
-        return '<span class="' + (c.welcome ? "welcome" : c.state || "") +
-          '"><i style="transform:rotate(90deg) scaleX(' + scale.toFixed(2) +
-          ')">' + esc(c.tc) + "</i></span>";
-      }).join("") + "</div></div>";
+        (c.state === "passed" ? " passed" : "") + '"><i></i></div>';
+    }).join("");
+    for (var p = row.cells.length; p < row.cols; p++)
+      dots += '<div class="bdot"></div>';
+    var names = row.cells.map(function (c) {
+      var cls = c.welcome ? "welcome" : c.state || "";
+      if (!en) return '<span class="' + cls + '">' + esc(c.tc) + "</span>";
+      var scale = Math.min(1, 24 / Math.max(1, c.tc.length));
+      return '<span class="' + cls + '"><i style="transform:rotate(90deg) ' +
+        'scaleX(' + scale.toFixed(2) + ')">' + esc(c.tc) + "</i></span>";
+    }).join("");
+    for (var q = row.cells.length; q < row.cols; q++) names += "<span></span>";
+    html += '<div class="band-wrap"><div class="band-row">' + bandBg + chev +
+      dots + '</div><div class="names' + (en ? " en" : "") + '">' + names +
+      "</div></div>";
   });
   panel.innerHTML = html;
 }
