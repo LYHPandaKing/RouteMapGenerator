@@ -68,8 +68,9 @@
   .band-row .bdot.ring i::after { content:""; position:absolute;
     inset:3.8px; border-radius:50%; background:#e58a96; }
   /* 總站點未到粉紅（同歡迎點邏輯），過後先轉灰 */
-  .band-row .bdot.ring.term i { background:#fff; border-color:#e58a96; }
-  .band-row .bdot.ring.term i::after { inset:2px; background:#e58a96; }
+  /* 總站圓同歡迎圓同款（Lo 2026-12-15），顏色邏輯不變 */
+  .band-row .bdot.ring.term i { background:transparent; border-color:#e58a96; }
+  .band-row .bdot.ring.term i::after { inset:3.8px; background:#e58a96; }
   .band-row .bdot.ring.passed i { border-color:#c9c9c9; }
   .band-row .bdot.ring.passed i::after { background:#c9c9c9; }
   /* 總站已過灰點（Lo 新版 SVG）：灰圈透明底＋細灰芯 */
