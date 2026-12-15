@@ -157,7 +157,7 @@
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
 
-<script src="js/eta.js?v=234"></script>
+<script src="js/eta.js?v=235"></script>
 <script>
 "use strict";
 var project = null;
@@ -445,12 +445,14 @@ function renderList() {
   /* Lo 設計 list-screen.svg 座標（viewBox 裁 panel 區 14,98.6,372,569.7）：
      目前站底紅點，之後 5 站固定槽位向上，近總站少站空槽位置不變；
      下一站總站即 final stop 版面（只剩目前站）。 */
+  /* 上方五站中英基線距統一 19.7（以第一槽行距為準）；
+     下方紅色當前下一站行距不改動 */
   var slots = [
     {cx:55, cy:538.2, r:22.7, tx:92.3, ty:536, ex:93.4, ey:555.7},
-    {cx:54.4, cy:459.7, r:19.3, tx:92.8, ty:460.8, ex:93, ey:479.2},
-    {cx:57.7, cy:380.9, r:17.7, tx:92.8, ty:383.7, ex:93, ey:401.9},
-    {cx:70.4, cy:306.4, r:17.7, tx:114.5, ty:309, ex:115, ey:328.3},
-    {cx:92.5, cy:240.9, r:17.7, tx:151.8, ty:243.4, ex:152.6, ey:264.3}
+    {cx:54.4, cy:459.7, r:19.3, tx:92.8, ty:460.8, ex:93, ey:480.5},
+    {cx:57.7, cy:380.9, r:17.7, tx:92.8, ty:383.7, ex:93, ey:403.4},
+    {cx:70.4, cy:306.4, r:17.7, tx:114.5, ty:309, ex:115, ey:328.7},
+    {cx:92.5, cy:240.9, r:17.7, tx:151.8, ty:243.4, ex:152.6, ey:263.1}
   ];
   /* 長名縮字體，唔用 textLength 拉伸／壓縮字形（會變形） */
   function fitSize(text, x, size, per) {
