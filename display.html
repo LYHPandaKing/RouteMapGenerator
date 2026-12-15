@@ -65,6 +65,9 @@
   .band-row .bdot.ring.term i::after { inset:2px; background:#777; }
   .band-row .bdot.ring.passed i { border-color:#c9c9c9; }
   .band-row .bdot.ring.passed i::after { background:#c9c9c9; }
+  /* 總站已過灰點（Lo 新版 SVG）：灰圈透明底＋細灰芯 */
+  .band-row .bdot.ring.term.passed i { background:transparent; border-color:#777; }
+  .band-row .bdot.ring.term.passed i::after { inset:3.8px; background:#777; }
   /* 下一站深藍粗 chevron，喺帶上已過站與下一站之間 */
   .band-row .chev { position:absolute; top:1px; width:15px; height:24px;
     transform:translateX(-50%); background:#1d3f8f; z-index:2;
