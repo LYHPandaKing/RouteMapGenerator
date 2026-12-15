@@ -117,57 +117,94 @@ const EtaApi = (() => {
         return kmb(project, outVariant, inVariant);
     }
 
-    /* 全線推算巴士位置：每站首班到站時間沿站序形成鋸齒段，
-       每段對應一輛車（該車係其前方一段站嘅首班）；
-       段首到站時間除以該段每站平均行車時間（中位數），
-       向後外推得巴士所在嘅小數站序位置。
-       位置 < 0 表示未開出（總站排班），eta 為開出倒數。 */
+    /* 全線推算巴士位置：套用動態顯示屏搵前／後車嘅分段定位法。
+       各站第一班 ETA 沿站序形成鋸齒分段，ETA 突然回落（>1 分鐘）
+       即另一班車嘅分段開始，分段起點就係嗰班車嘅真實下一站；
+       由分段起點向下游鏈式配對同一班車（取 >= 上站 -1 嘅最細 ETA），
+       用鏈式配對嘅相鄰站時間差估算逐段行車時間（長段用返實際時間）。
+       巴士位置喺分段起點同上一站之間，按到站分鐘佔該段行車時間
+       比例推算，唔再由段首向後外推多站（分段起點本身已係下一站，
+       外推會將車放得太後／同前車重疊）。
+       分段起點 0 即未從總站開出，位置為負、eta 為開出倒數。
+       eta null 係無預定班次，唔當 0、唔造假車；null 之後分段
+       如同前一分段鏈式配對吻合，係同一班車延續，唔重複計。 */
     function busPositions(etas) {
-        const first = (etas || []).map(a =>
-            a && a.length ? Math.min(...a) : null);
-        const segs = [];
-        let cur = null;
-        first.forEach((e, i) => {
-            if (e == null) { cur = null; return; }
-            if (!cur || (first[i - 1] != null && e < first[i - 1] - 1)) {
-                cur = { start: i, pts: [[i, e]] };
-                segs.push(cur);
-            } else cur.pts.push([i, e]);
+        const lists = (etas || []).map(a =>
+            (a || []).filter(m => m != null && isFinite(m))
+                .slice().sort((x, y) => x - y));
+        const first = lists.map(a => a.length ? a[0] : null);
+        /* 鋸齒分段起點（與 display.html segStartsOf 相同） */
+        const starts = [];
+        let lastVal = null;
+        first.forEach((cur, j) => {
+            if (cur == null) { lastVal = null; return; }
+            if (lastVal == null || cur < lastVal - 1) starts.push(j);
+            lastVal = cur;
         });
-        /* 每段站距行車時間：由各班次相鄰站到站時間差中位數估算，
-           長段（如美孚至紅隧）用返該段實際時間，唔用平均 */
-        const travel = [];
-        for (let i = 0; i + 1 < (etas || []).length; i++) {
-            const a = (etas[i] || []).slice().sort((x, y) => x - y);
-            const b = (etas[i + 1] || []).slice().sort((x, y) => x - y);
-            const diffs = [];
-            /* 配對同一班車：下一站時間減上一站時間，
-               巴士已過站時首班會跳去下一班，要跨班配對 */
-            b.forEach(bt => {
-                const cand = a.map(at => bt - at)
-                    .filter(d => d > 0.1 && d < 30)
-                    .sort((x, y) => x - y);
-                if (cand.length) diffs.push(cand[0]);
-            });
-            diffs.sort((x, y) => x - y);
-            travel[i] = diffs.length
-                ? diffs[Math.floor(diffs.length / 2)] : 1.5;
-        }
-        const buses = segs
-            .filter(sg => sg.pts.length >= 2 || sg.pts[0][1] < 1)
-            .map(sg => {
-                /* 由段首站向前逐段扣減行車時間，外推巴士位置 */
-                let pos = sg.start, remain = sg.pts[0][1];
-                while (remain > 0 && pos > 0) {
-                    const t = travel[pos - 1] || 1.5;
-                    if (remain <= t) { pos -= remain / t; remain = 0; }
-                    else { remain -= t; pos -= 1; }
+        /* 鏈式配對同一班車（與 display.html busEtasChain 相同） */
+        const chainOf = from => {
+            const out = new Array(lists.length).fill(null);
+            let prevMin = null;
+            for (let i = from; i < lists.length; i++) {
+                let pick = null;
+                if (i === from) pick = first[from];
+                else if (prevMin == null)
+                    pick = lists[i].length ? lists[i][0] : null;
+                else pick = lists[i].find(m => m >= prevMin - 1) ?? null;
+                out[i] = pick;
+                if (pick != null) prevMin = pick;
+            }
+            return out;
+        };
+        const chains = starts.map(chainOf);
+        /* 逐段行車時間：各班鏈式配對相鄰站差嘅中位數 */
+        const gapDiffs = lists.map(() => []);
+        chains.forEach(ch => {
+            for (let i = 0; i + 1 < ch.length; i++) {
+                if (ch[i] == null || ch[i + 1] == null) continue;
+                const d = ch[i + 1] - ch[i];
+                if (d > 0.1 && d < 30) gapDiffs[i].push(d);
+            }
+        });
+        const median = arr => {
+            if (!arr.length) return null;
+            const a = arr.slice().sort((x, y) => x - y);
+            return a[Math.floor(a.length / 2)];
+        };
+        const fallback = median(gapDiffs.flat()) || 1.5;
+        const travel = gapDiffs.map(d => median(d) || fallback);
+        const buses = [];
+        starts.forEach((s, si) => {
+            const eta = first[s];
+            /* null 間隔後嘅分段：前一班鏈式配對到本站嘅時間
+               同本站首班吻合（相差 <=1 分鐘）即同一班車，唔重複 */
+            if (si > 0 && s > 0 && first[s - 1] == null) {
+                const pred = chains[si - 1][s];
+                if (pred != null && Math.abs(pred - eta) <= 1) return;
+            }
+            let pos;
+            if (s === 0) {
+                /* 未開出：負位置，eta 為開出倒數（空心圈顯示） */
+                pos = eta <= 0 ? 0 : -eta / (travel[0] || 1.5);
+            } else if (eta <= 0) {
+                pos = s; /* 就到／已到下一站 */
+            } else {
+                /* 喺上一站同分段起點之間；上一站無數據（null）
+                   先容許按行車時間逐站向後推，唔跨有數據嘅站 */
+                let remain = eta, p = s;
+                while (remain > 0 && p > 0) {
+                    const t = travel[p - 1] || fallback;
+                    if (remain <= t) { p -= remain / t; remain = 0; }
+                    else if (first[p - 1] == null) { remain -= t; p -= 1; }
+                    else { p -= 1; remain = 0; } /* 停喺上一站（停站／等候） */
                 }
-                if (remain > 0) pos -= remain / 1.5;
-                return { pos, eta: sg.pts[0][1], nextStop: sg.start };
-            })
-            .filter((b, i, arr) => i === 0 || b.pos - arr[i - 1].pos > 0.4);
-        return buses;
+                pos = p;
+            }
+            buses.push({ pos, eta, nextStop: s });
+        });
+        /* 去除位置太接近嘅重複推算（數據噪聲分段） */
+        return buses.filter((b, i, arr) =>
+            i === 0 || b.pos - arr[i - 1].pos > 0.4);
     }
 
     return { fetchEtas, stopEntries, busPositions };
