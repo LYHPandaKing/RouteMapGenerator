@@ -19,7 +19,7 @@
   .header { background:#111; color:#fff; padding:10px 22px;
     font-size:clamp(24px,6.5vw,38px); font-weight:600; letter-spacing:.04em;
     clip-path:polygon(4% 0,100% 0,100% 100%,0 100%); white-space:nowrap;
-    overflow:hidden; display:flex; align-items:center; height:92px; box-sizing:border-box; flex:none; }
+    overflow:hidden; display:flex; align-items:center; box-sizing:border-box; flex:none; }
   .header #routeNo { flex:none; }
   .header .dest { margin-left:.5em; min-width:0; }
   /* 全英畫面：總站名同步全英，最多兩行，長名縮字／壓字唔爆牌 */
@@ -249,6 +249,33 @@ function destName(en) {
 /* 標題牌語言：全線中文畫面中文、全線英文畫面英文；
    下一站大字／清單畫面每 6 秒輪換期間，前半中文、後半英文總站，
    同全英畫面一樣最多兩行、長名縮字壓字唔爆牌（路線號保留） */
+var headerLockKey = "";
+function lockHeaderHeight() {
+  var header = document.getElementById("header");
+  var dest = document.getElementById("dest");
+  if (!header || !dest || !project) return;
+  var key = dir + "|" + destName(false) + "|" + destName(true) +
+    "|" + window.innerWidth;
+  if (key === headerLockKey && header.style.height) return;
+  headerLockKey = key;
+  var prevEn = headerEn;
+  header.style.height = "auto";
+  var heights = [];
+  [false, true].forEach(function (en) {
+    var name = en ? destName(true) : destName(false);
+    if (!name) return;
+    dest.textContent = name;
+    dest.classList.toggle("en", en);
+    dest.style.transform = "";
+    dest.style.fontSize = en
+      ? (name.length > 34 ? "clamp(15px,4vw,22px)"
+        : name.length > 22 ? "clamp(17px,4.6vw,27px)"
+        : name.length > 14 ? "clamp(20px,5.4vw,32px)" : "") : "";
+    heights.push(header.offsetHeight);
+  });
+  header.style.height = Math.max.apply(null, heights.concat([56])) + "px";
+  headerEn = prevEn;
+}
 function updateHeader() {
   if (!project) return;
   var key = view + "|" + dir;
@@ -264,6 +291,7 @@ function updateHeader() {
       }, 3000);
     }
   }
+  lockHeaderHeight();
   document.getElementById("routeNo").textContent = project.routeNo || "";
   var dest = document.getElementById("dest");
   var showEn = view === "fullEn" ||
@@ -670,6 +698,8 @@ screen.addEventListener("click", function (e) {
 });
 document.getElementById("prevBtn").addEventListener("click", function () { step(-1); });
 document.getElementById("nextBtn").addEventListener("click", function () { step(1); });
+window.addEventListener("resize", function () {
+  headerLockKey = ""; updateHeader(); });
 document.getElementById("dirBtn").addEventListener("click", function () {
   if (follow) return;
   dir = dir === "outbound" ? "inbound" : "outbound";
@@ -744,9 +774,12 @@ function buildSchedule(busEtas, fromIdx, now) {
      或曾經 <=2 且大回升（排班變動 20->31 唔跳）。
    - 連續多站 - 分鐘：跳到最後一個 - 站；中間站已回升
      即已過埋，繼續跳。 */
-function etaPassed(minEta, cur, segPassed, isTerminus) {
+function etaPassed(minEta, cur, segPassed, isTerminus, downstreamHas) {
   if (minEta == null || minEta > 2) return false;
-  if (cur == null) return minEta <= 1 || !!segPassed;
+  /* 尾班車：本站曾 <=2 後變 null（poll 之間可能跳過 -／0，
+     minEta 停喺 2），下游仍有 ETA 即車已過本站去緊下游，
+     要跳；下游全 null 先係無車，唔作假車（總站除外=完成） */
+  if (cur == null) return !!segPassed || !!downstreamHas || !!isTerminus;
   if (cur <= minEta + 0.5) return false;
   if (segPassed) return true;
   if (isTerminus) return minEta <= 0.5 && cur >= 2;
@@ -760,7 +793,9 @@ function advanceFollow(prevFirst, firsts, idx, minEta, canReach,
   var newMin = minEta;
   if (cur != null) newMin = newMin == null ? cur : Math.min(newMin, cur);
   var isTerm = idx >= lastIdx;
-  if (!etaPassed(minEta, cur, segPassed, isTerm))
+  var downstreamHas = firsts.slice(idx + 1).some(function (v) {
+    return v != null; });
+  if (!etaPassed(minEta, cur, segPassed, isTerm, downstreamHas))
     return {idx: idx, minEta: newMin, prevFirst: nextPrev, ended: false};
   if (isTerm)
     return {idx: idx, minEta: newMin, prevFirst: nextPrev, ended: true};
@@ -775,7 +810,8 @@ function advanceFollow(prevFirst, firsts, idx, minEta, canReach,
            (firsts[target] == null || firsts[target] > 1.5))
       target++;
   }
-  if (canReach && !canReach(target)) {
+  /* 尾班 null＋下游有車係實證，唔俾 canReach 估算擋住 */
+  if (canReach && !(cur == null && downstreamHas) && !canReach(target)) {
     /* 被防誤判擋：保留本站低水位同上一 poll 讀數，下次再判 */
     nextPrev[idx] = prevFirst ? prevFirst[idx] : cur;
     return {idx: idx, minEta: minEta, prevFirst: nextPrev,
