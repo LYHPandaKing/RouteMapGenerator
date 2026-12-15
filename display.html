@@ -167,6 +167,7 @@ var stops = [];
 var idx = -1;
 var view = "next";
 var views = ["next", "list", "full", "fullEn"];
+var headerEn = false, headerTimer = null, headerView = "";
 var follow = false;
 var followTimer = null;
 var tickTimer = null;
@@ -244,14 +245,29 @@ function destName(en) {
   if (t && t.tc) return t.tc;
   return stops.length ? dispStop(stops[stops.length - 1]).tc : "";
 }
-/* 標題牌跟畫面語言：全英畫面總站名全英（路線號保留），
-   最多兩行，長名按長度縮字，仍爆就壓字（scaleX），唔爆牌；
-   中文畫面維持中文一行 */
+/* 標題牌語言：全線中文畫面中文、全線英文畫面英文；
+   下一站大字／清單畫面每 6 秒輪換期間，前半中文、後半英文總站，
+   同全英畫面一樣最多兩行、長名縮字壓字唔爆牌（路線號保留） */
 function updateHeader() {
   if (!project) return;
+  var key = view + "|" + dir;
+  if (key !== headerView) {
+    headerView = key;
+    headerEn = false;
+    if (headerTimer) { clearTimeout(headerTimer); headerTimer = null; }
+    if (view === "next" || view === "list") {
+      headerTimer = setTimeout(function () {
+        headerTimer = null;
+        headerEn = true;
+        updateHeader();
+      }, 3000);
+    }
+  }
   document.getElementById("routeNo").textContent = project.routeNo || "";
   var dest = document.getElementById("dest");
-  var en = view === "fullEn" ? destName(true) : "";
+  var showEn = view === "fullEn" ||
+    ((view === "next" || view === "list") && headerEn);
+  var en = showEn ? destName(true) : "";
   dest.style.transform = "";
   if (en) {
     dest.textContent = en;
