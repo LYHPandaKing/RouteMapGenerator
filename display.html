@@ -167,6 +167,7 @@ var stops = [];
 var idx = -1;
 var view = "next";
 var views = ["next", "list", "full", "fullEn"];
+var fullPage = 0; /* 粉紅線目前顯示頁（可係未來頁預覽） */
 var headerEn = false, headerTimer = null, headerView = "";
 var follow = false;
 var followTimer = null;
@@ -181,6 +182,8 @@ var lastFirsts = null, followHeadway = 0, followAnchorShift = 0;
 var preserveTiming = false;
 var busSnapshots = {}; /* shift -> 切換前保存嘅班次狀態，前車／後車來回即時還原 */
 var followMinEta = null; /* 本站見過嘅最細 ETA（只記本站，唔記下游前車低分鐘） */
+var followNullStreak = 0; /* 無接近證據時連續 null＋下游有車嘅 poll 數 */
+var lastUnknownStops = []; /* 逐站載入失敗＝未知，唔當 null */
 var lastEtas = null, lastSegStarts = [], lastDepList = [];
 var departRank = 0, departAt = 0, waitingDepName = "";
 var busSegStart = null; /* 跟隨班次所屬 ETA 分段嘅起點（該班真實下一站） */
@@ -435,6 +438,7 @@ function applyDataUpdate() {
   var oldLastFirsts = lastFirsts, oldSegMins = segMins;
   project = cand.project;
   busSnapshots = {}; /* 站序已變，舊班次快照索引作廢 */
+  followNullStreak = 0; /* 更新資料唔當第二次 poll 確認 */
   appliedSavedAt = cand.savedAt;
   document.title = (project.routeNo || "") + " 動態顯示屏";
   loadStops();
@@ -563,10 +567,36 @@ function renderList() {
   html += '<circle cx="55" cy="620.3" r="30.1" fill="url(#redG)"/></svg>';
   panel.innerHTML = html;
 }
+function fullPageCount() {
+  return Math.max(1, Math.ceil((stops.length + 1) / 23));
+}
+function currentFullPage() {
+  return Math.min(fullPageCount() - 1,
+    Math.max(0, Math.floor((idx + 1) / 23)));
+}
+/* 粉紅線輪換：目前頁起逐頁中英，未來頁預覽照顯示，
+   已完成頁唔再顯示。例兩頁、車喺第一頁：
+   next -> list -> 第一頁中文 -> 第一頁英文 ->
+   第二頁中文 -> 第二頁英文 -> next；
+   車已到第二頁：next -> list -> 第二頁中文 -> 第二頁英文 -> next */
+function advanceView() {
+  var cur = currentFullPage(), total = fullPageCount();
+  if (view === "next") { view = "list"; return; }
+  if (view === "list") { view = "full"; fullPage = cur; return; }
+  if (view === "full") {
+    if (fullPage < cur) { fullPage = cur; return; }
+    view = "fullEn"; return;
+  }
+  /* fullEn：下一頁；若車已跳過下一頁，直接去目前頁中文 */
+  if (cur > fullPage + 1) { view = "full"; fullPage = cur; return; }
+  if (fullPage + 1 < total) { view = "full"; fullPage++; return; }
+  view = "next";
+}
 function renderFull(en) {
   panel.style.padding = "";
   /* 分頁：每頁上行 12 格（連歡迎辭）、下行 11 格，
-     上一頁最後一站緊接下一頁第一站；按目前站所在頁顯示 */
+     上一頁最後一站緊接下一頁第一站；顯示 fullPage
+     （可係未來頁預覽），已完成頁即時跳去目前頁 */
   /* 空白歡迎牌保留空白，唔自行補字 */
   var welcome = en ? (project.welcomeEn || "") : (project.welcomeTc || "");
   var cells = [{tc: welcome, welcome: true, ring: true,
@@ -578,7 +608,9 @@ function renderFull(en) {
         state: i < idx ? "passed" : (i === idx ? "current" : "")};
     }));
   var pageSize = 23;
-  var page = Math.floor((idx + 1) / pageSize);
+  if (fullPage < currentFullPage()) fullPage = currentFullPage();
+  fullPage = Math.min(fullPage, fullPageCount() - 1);
+  var page = fullPage;
   var pageCells = cells.slice(page * pageSize, page * pageSize + pageSize);
   var rows = [
     {cells: pageCells.slice(0, 12), cols: 12},
@@ -664,7 +696,7 @@ function step(d) { if (follow) return; setIdx(idx + d); }
 
 /* 自動輪換畫面，每 6 秒 */
 setInterval(function () {
-  view = views[(views.indexOf(view) + 1) % views.length];
+  advanceView();
   render();
 }, 6000);
 
@@ -673,7 +705,9 @@ document.addEventListener("keydown", function (e) {
   if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); step(1); }
   else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); step(-1); }
   else if (!follow && (e.key === "1" || e.key === "2" || e.key === "3")) {
-    view = views[Number(e.key) - 1]; render();
+    view = views[Number(e.key) - 1];
+    if (view === "full") fullPage = currentFullPage();
+    render();
   }
 });
 var screen = document.getElementById("screen");
@@ -690,7 +724,7 @@ screen.addEventListener("touchend", function (e) {
 screen.addEventListener("click", function (e) {
   if (follow) return;
   if (e.target.closest(".header")) {
-    view = views[(views.indexOf(view) + 1) % views.length]; render();
+    advanceView(); render();
     return;
   }
   step(e.clientX > window.innerWidth / 2 ? 1 : -1);
@@ -702,7 +736,7 @@ window.addEventListener("resize", function () {
 document.getElementById("dirBtn").addEventListener("click", function () {
   if (follow) return;
   dir = dir === "outbound" ? "inbound" : "outbound";
-  idx = -1; loadStops(); render();
+  idx = -1; fullPage = 0; loadStops(); render();
 });
 document.getElementById("ctlToggle").addEventListener("click", function () {
   var c = document.getElementById("controls");
@@ -773,14 +807,17 @@ function buildSchedule(busEtas, fromIdx, now) {
      或曾經 <=2 且大回升（排班變動 20->31 唔跳）。
    - 連續多站 - 分鐘：跳到最後一個 - 站；中間站已回升
      即已過埋，繼續跳。 */
-function etaPassed(minEta, cur, segPassed, isTerminus, downstreamHas) {
-  /* 尾班車：本站變 null、下游仍有 ETA，即車已過本站去緊下游，
-     要跳。唔可以要求 minEta <=2：開始跟隨時本站可能已 null，
-     或 ETA 由 >2 分鐘直接消失（poll 之間跳過 -／0），
-     minEta 從未 <=2 就永遠卡住（N42A 實測）。
-     下游全 null 先係無車，唔作假車（總站除外=完成） */
-  if (cur == null) return !!segPassed || !!downstreamHas ||
-    (!!isTerminus && minEta != null && minEta <= 2);
+function etaPassed(minEta, cur, segPassed, isTerminus, downstreamHas,
+                   nullConfirmed) {
+  /* 尾班車：本站變 null、下游仍有 ETA，即車已過本站去緊下游。
+     防誤跳（v246）：曾經 <=2 分鐘（接近證據）變 null 即跳；
+     無接近證據（>2 或開始已 null）要連續兩次 poll 都係
+     null＋下游有車先確認（nullConfirmed），避免城巴等逐站
+     載入失敗留空被當 null 誤跳。下游全 null 先係無車，
+     唔作假車（總站曾 <=2 變 null 除外＝完成） */
+  if (cur == null) return !!nullConfirmed &&
+    (!!segPassed || !!downstreamHas ||
+     (!!isTerminus && minEta != null && minEta <= 2));
   if (minEta == null || minEta > 2) return false;
   if (cur <= minEta + 0.5) return false;
   if (segPassed) return true;
@@ -789,21 +826,33 @@ function etaPassed(minEta, cur, segPassed, isTerminus, downstreamHas) {
   return minEta <= 2 && cur - minEta >= 8 && minEta <= 5;
 }
 function advanceFollow(prevFirst, firsts, idx, minEta, canReach,
-                       segPassed, nextSegStart, lastIdx, rawFirsts) {
+                       segPassed, nextSegStart, lastIdx, rawFirsts,
+                       unknownStops, nullStreak) {
   var nextPrev = firsts.slice();
   var cur = firsts[idx];
   var newMin = minEta;
   if (cur != null) newMin = newMin == null ? cur : Math.min(newMin, cur);
   var isTerm = idx >= lastIdx;
   /* 下游證據用原始 first ETA，唔用鏈式配對結果：
-     鏈式配對可能因分鐘唔吻合將下游配成 null，誤判無車 */
+     鏈式配對可能因分鐘唔吻合將下游配成 null，誤判無車。
+     載入失敗站係未知，唔當 null、唔做下游證據 */
   var raw = rawFirsts || firsts;
-  var downstreamHas = raw.slice(idx + 1).some(function (v) {
-    return v != null; });
-  if (!etaPassed(minEta, cur, segPassed, isTerm, downstreamHas))
-    return {idx: idx, minEta: newMin, prevFirst: nextPrev, ended: false};
+  var unknown = unknownStops || [];
+  var curUnknown = !!unknown[idx];
+  var downstreamHas = raw.slice(idx + 1).some(function (v, k) {
+    return v != null && !unknown[idx + 1 + k]; });
+  var closeEvidence = minEta != null && minEta <= 2;
+  var nextStreak = 0;
+  if (cur == null && !curUnknown && !closeEvidence && downstreamHas)
+    nextStreak = (nullStreak || 0) + 1;
+  var nullConfirmed = closeEvidence || nextStreak >= 2;
+  if (curUnknown || !etaPassed(minEta, cur, segPassed, isTerm,
+                                downstreamHas, nullConfirmed))
+    return {idx: idx, minEta: newMin, prevFirst: nextPrev, ended: false,
+            nullStreak: nextStreak};
   if (isTerm)
-    return {idx: idx, minEta: newMin, prevFirst: nextPrev, ended: true};
+    return {idx: idx, minEta: newMin, prevFirst: nextPrev, ended: true,
+            nullStreak: 0};
   var target = idx + 1;
   if (cur == null && downstreamHas &&
       (minEta == null || minEta > 2)) {
@@ -811,7 +860,8 @@ function advanceFollow(prevFirst, firsts, idx, minEta, canReach,
        跳去下游第一個有 ETA 嘅站（分段起點＝真實下一站），
        中間 null 站已過；有接近證據就只跳下一站，
        下一站 ETA null 都照顯示，唔跳過佢 */
-    while (target < lastIdx && raw[target] == null) target++;
+    while (target < lastIdx && raw[target] == null &&
+           !unknown[target]) target++;
   } else if (segPassed && nextSegStart != null && nextSegStart > idx)
     target = Math.min(nextSegStart, lastIdx);
   else if (prevFirst) {
@@ -827,10 +877,65 @@ function advanceFollow(prevFirst, firsts, idx, minEta, canReach,
     /* 被防誤判擋：保留本站低水位同上一 poll 讀數，下次再判 */
     nextPrev[idx] = prevFirst ? prevFirst[idx] : cur;
     return {idx: idx, minEta: minEta, prevFirst: nextPrev,
-            ended: false, blocked: true};
+            ended: false, blocked: true, nullStreak: 0};
   }
   return {idx: target, minEta: firsts[target], prevFirst: nextPrev,
-          ended: false};
+          ended: false, nullStreak: 0};
+}
+
+/* 逐站載入失敗分辨（display 層，唔改 eta.js）：
+   城巴等 perStop fetch 失敗留空，同真無班次 null 分唔開。
+   calibrate 期間記錄失敗／HTTP 錯誤／JSON 解析失敗嘅 URL，
+   對應站標記未知，唔當 null 計入跳站判斷 */
+var etaFetchFailures = null;
+(function () {
+  var origFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    var url = typeof input === "string" ? input
+      : ((input && input.url) || "");
+    var failures = etaFetchFailures;
+    var p = origFetch(input, init);
+    if (!failures) return p;
+    return p.then(function (resp) {
+      if (resp && !resp.ok) failures.add(url);
+      if (resp && resp.json) {
+        var origJson = resp.json.bind(resp);
+        try {
+          resp.json = function () {
+            return origJson().catch(function (e) {
+              failures.add(url); throw e;
+            });
+          };
+        } catch (e) {}
+      }
+      return resp;
+    }, function (e) { failures.add(url); throw e; });
+  };
+})();
+function unknownStopsFromFailures(failures) {
+  var unknown = stops.map(function () { return false; });
+  /* 逐站公司無 stopId／無 variant 即無 fetch 嘗試，屬未知 */
+  var company = (project && project.company) || "KMB";
+  if (company === "CTB" || company === "NLB" || company === "GMB")
+    stops.forEach(function (st, i) {
+      if (company !== "GMB" && !st.stopId) unknown[i] = true;
+      if (company !== "CTB") unknown[i] = true; /* display 無 variant */
+    });
+  if (!failures) return unknown;
+  failures.forEach(function (url) {
+    stops.forEach(function (st, i) {
+      if (!st.stopId) return;
+      var id = encodeURIComponent(st.stopId);
+      if (url.indexOf("/" + id + "/") >= 0 ||
+          url.indexOf("stopId=" + id) >= 0) unknown[i] = true;
+    });
+    var m = url.match(/\/eta\/route-stop\/[^/]+\/[^/]+\/(\d+)(?:\?|$)/);
+    if (m) {
+      var gi = Number(m[1]) - 1;
+      if (gi >= 0 && gi < unknown.length) unknown[gi] = true;
+    }
+  });
+  return unknown;
 }
 
 /* 實時模式：跟隨班次以 ETA 分段定位真實下一站，
@@ -838,7 +943,14 @@ function advanceFollow(prevFirst, firsts, idx, minEta, canReach,
 async function calibrate() {
   var gen = ++calibrateGen;
   var anchor = Number(document.getElementById("nearStation").value || 0);
-  var data = await EtaApi.fetchEtas(project, null, null);
+  var failures = new Set();
+  etaFetchFailures = failures;
+  var data;
+  try {
+    data = await EtaApi.fetchEtas(project, null, null);
+  } finally {
+    if (etaFetchFailures === failures) etaFetchFailures = null;
+  }
   if (gen !== calibrateGen) return; /* 已切換班次／有更新嘅 calibrate，舊結果作廢 */
   var etas = project.layout === "circular"
     ? (data.outbound || []) : (data[dir] || []);
@@ -859,6 +971,7 @@ async function calibrate() {
     return a.length ? a[0] : null;
   });
   lastFirsts = rawFirsts;
+  lastUnknownStops = unknownStopsFromFailures(failures);
   lastSegStarts = segStartsOf(rawFirsts);
   var headwayList = depList.length > 1 ? depList
     : (etas[followIdx] || []).slice().sort(function (x, y) { return x - y; });
@@ -867,6 +980,7 @@ async function calibrate() {
   var isInit = !schedule;
   if (isInit) {
     followIdx = anchor; prevFirst = null; departRank = 0; departAt = 0;
+    followNullStreak = 0;
     busSegStart = segContaining(lastSegStarts, anchor);
     followMinEta = rawFirsts[anchor];
     if (!preserveTiming) {
@@ -945,7 +1059,8 @@ async function calibrate() {
   if (departRank > 0) busEtas[0] = departEta;
   var adv = advanceFollow(prevFirst, busEtas, followIdx, followMinEta,
                           canReach, segPassed, nextSegStart, lastIdx,
-                          rawFirsts);
+                          rawFirsts, lastUnknownStops, followNullStreak);
+  followNullStreak = adv.nullStreak || 0;
   if (adv.ended) followEnded = true;
   if (adv.idx !== followIdx) {
     followIdx = adv.idx;
@@ -983,7 +1098,10 @@ async function calibrate() {
       : "約 " + Math.ceil(departEta) + " 分鐘後從" +
         waitingDepName + "開出";
   } else { waitingDepart = false; setBlackout(false); }
-  if (isInit && rawFirsts[followIdx] == null && !waitingDepart)
+  if (isInit && rawFirsts[followIdx] == null && !waitingDepart &&
+      (lastUnknownStops[followIdx] ||
+       !rawFirsts.slice(followIdx + 1).some(function (v, k) {
+         return v != null && !lastUnknownStops[followIdx + 1 + k]; })))
     throw new Error("最近車站暫無到站資料");
   schedule = buildSchedule(busEtas, followIdx, Date.now());
   if (idx !== followIdx) setIdx(followIdx);
@@ -1012,7 +1130,8 @@ function tick() {
     statusEl.textContent = "跟隨實時到站中：約 " +
       Math.max(0, Math.ceil((cur.at - now) / 60000)) + " 分鐘後到達" +
       dispStop(stops[followIdx]).tc;
-  } else statusEl.textContent = "跟隨實時到站中";
+  } else statusEl.textContent = "跟隨實時到站中：" +
+    dispStop(stops[followIdx]).tc + "到站資料確認中";
 }
 async function startFollow() {
   follow = true;
@@ -1038,6 +1157,7 @@ function stopFollow() {
   schedule = null; prevFirst = null; followEnded = false;
   waitingDepart = false; busShift = 0; busSnapshots = {};
   followMinEta = null; departRank = 0; departAt = 0; busSegStart = null;
+  followNullStreak = 0; lastUnknownStops = [];
   setBlackout(false);
   document.getElementById("followBtn").textContent = "跟隨實時到站";
   document.getElementById("followBtn").classList.remove("active");
@@ -1053,7 +1173,8 @@ function saveBusSnapshot() {
     followEnded: followEnded, status: statusEl.textContent,
     anchorIdx: followAnchorIdx, anchorEta: followAnchorEta,
     anchorShift: followAnchorShift, startAt: followStartAt,
-    followMinEta: followMinEta, departRank: departRank,
+    followMinEta: followMinEta, nullStreak: followNullStreak,
+    departRank: departRank,
     departAt: departAt, busSegStart: busSegStart,
     waitingDepName: waitingDepName, savedAt: Date.now()
   };
@@ -1064,7 +1185,9 @@ function restoreBusSnapshot(snap) {
   waitingDepart = snap.waitingDepart; followEnded = snap.followEnded;
   followAnchorIdx = snap.anchorIdx; followAnchorEta = snap.anchorEta;
   followAnchorShift = snap.anchorShift; followStartAt = snap.startAt;
-  followMinEta = snap.followMinEta; departRank = snap.departRank || 0;
+  followMinEta = snap.followMinEta;
+  followNullStreak = snap.nullStreak || 0;
+  departRank = snap.departRank || 0;
   departAt = snap.departAt || 0; busSegStart = snap.busSegStart;
   waitingDepName = snap.waitingDepName || "";
   setBlackout(waitingDepart || followEnded);
@@ -1129,6 +1252,7 @@ function shiftBus(d) {
   }
   busShift = target;
   followIdx = j;
+  followNullStreak = 0;
   departRank = newDepartRank;
   busSegStart = newDepartRank > 0 ? null : j;
   schedule = []; prevFirst = null;
