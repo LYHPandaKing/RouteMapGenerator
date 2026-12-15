@@ -71,7 +71,8 @@
   .names span { flex:1; min-width:0; height:100%; overflow:hidden;
     writing-mode:vertical-rl; display:flex; justify-content:flex-start;
     align-items:center; text-align:left;
-    font-size:clamp(13px,3.8vw,20px); letter-spacing:.12em; line-height:1; }
+    font-size:min(20px,3.8vw,calc((50dvh - 90px)/8.6));
+    letter-spacing:.08em; line-height:1.08; }
   .names span.welcome, .names span.passed { color:#8a8a8a; }
   .names.en span { writing-mode:horizontal-tb; white-space:nowrap;
     font-size:13px; text-transform:uppercase; position:relative;
