@@ -223,6 +223,7 @@ function loadStops() {
   sel.value = String(idx);
 }
 function renderNext() {
+  panel.style.padding = "";
   var s = dispStop(stops[idx]);
   panel.innerHTML =
     '<div class="next-label">下一站:</div>' +
@@ -231,23 +232,69 @@ function renderNext() {
       '<div class="next-en">' + esc(s.en) + "</div>" : "");
 }
 function renderList() {
-  var rows = "";
-  for (var k = 0; k <= 5; k++) {
+  panel.style.padding = "0";
+  /* Lo 設計 list-screen.svg 座標（viewBox 裁 panel 區 14,98.6,372,569.7）：
+     目前站底紅點，之後 5 站固定槽位向上，近總站少站空槽位置不變；
+     下一站總站即 final stop 版面（只剩目前站）。 */
+  var slots = [
+    {cx:55, cy:538.2, r:22.7, tx:92.3, ty:536, ex:93.4, ey:555.7},
+    {cx:54.4, cy:459.7, r:19.3, tx:92.8, ty:460.8, ex:93, ey:479.2},
+    {cx:57.7, cy:380.9, r:17.7, tx:92.8, ty:383.7, ex:93, ey:401.9},
+    {cx:70.4, cy:306.4, r:17.7, tx:114.5, ty:309, ex:115, ey:328.3},
+    {cx:92.5, cy:240.9, r:17.7, tx:151.8, ty:243.4, ex:152.6, ey:264.3}
+  ];
+  function fit(text, x, size, per) {
+    var w = text.length * size * per, avail = 378 - x;
+    return w > avail ? ' textLength="' + avail.toFixed(1) +
+      '" lengthAdjust="spacingAndGlyphs"' : "";
+  }
+  var ming = "'Adobe Ming Std','Noto Serif TC',PMingLiU,serif";
+  var html = '<svg viewBox="14 98.6 372 569.7" preserveAspectRatio="xMidYMid meet" ' +
+    'style="width:100%;height:100%;display:block"><defs>' +
+    '<linearGradient id="arrG" x1="0" y1="1" x2="0" y2="0">' +
+    '<stop offset="0" stop-color="#171018"/><stop offset=".1" stop-color="#26091a"/>' +
+    '<stop offset=".3" stop-color="#78001f"/><stop offset=".3" stop-color="#c90025"/>' +
+    '<stop offset="1" stop-color="#ed092b"/></linearGradient>' +
+    '<radialGradient id="greyG" cx=".35" cy=".3" r=".8">' +
+    '<stop offset="0" stop-color="#f2f2f2"/><stop offset=".7" stop-color="#9aa0a6"/>' +
+    '</radialGradient>' +
+    '<radialGradient id="redG" cx=".35" cy=".3" r=".8">' +
+    '<stop offset="0" stop-color="#ff8a7a"/><stop offset=".7" stop-color="#d21f26"/>' +
+    '</radialGradient></defs>';
+  for (var k = 1; k <= 5; k++) {
     var j = idx + k;
     if (j >= stops.length) break;
-    rows += '<div class="list-row' + (k === 0 ? " current" : "") +
-      '"><div class="dot"></div><div class="tc">' + esc(dispStop(stops[j]).tc) +
-      "</div></div>";
+    var s = dispStop(stops[j]), sl = slots[k - 1];
+    html += '<text x="' + sl.tx + '" y="' + sl.ty + '" font-size="24" fill="#222" ' +
+      'font-family="' + ming + '"' + fit(s.tc, sl.tx, 24, 1) + '>' + esc(s.tc) + '</text>';
+    if (s.en) html += '<text x="' + sl.ex + '" y="' + sl.ey + '" font-size="12" ' +
+      'fill="#231815" font-family="' + ming + '"' +
+      fit(s.en.toUpperCase(), sl.ex, 12, 0.62) + '>' +
+      esc(s.en.toUpperCase()) + '</text>';
   }
-  panel.innerHTML = '<svg class="arrow-up" viewBox="0 0 44 64">' +
-    '<defs><linearGradient id="arrG" x1="0" y1="1" x2="0" y2="0">' +
-    '<stop offset="0" stop-color="#8f0f1d"/><stop offset=".55" stop-color="#d21f26"/>' +
-    '<stop offset="1" stop-color="#ff5a3c"/></linearGradient></defs>' +
-    '<path d="M12 64 C10 44 16 30 26 18 L20 16 L34 2 L36 20 L30 16 ' +
-    'C22 28 18 44 19 64 Z" fill="url(#arrG)"/></svg><div class="list">' +
-    rows + "</div>";
+  var cur = dispStop(stops[idx]);
+  html += '<line x1="92" y1="575.5" x2="362" y2="575.5" stroke="#c8102e" stroke-width="4"/>' +
+    '<text x="92" y="617" font-size="30" fill="#c8102e" font-family="' + ming + '"' +
+    fit(cur.tc, 92, 30, 1) + '>' + esc(cur.tc) + '</text>';
+  if (cur.en) html += '<text x="93.4" y="640.6" font-size="14" fill="#c8102e" ' +
+    'font-family="' + ming + '"' + fit(cur.en.toUpperCase(), 93.4, 14, 0.62) + '>' +
+    esc(cur.en.toUpperCase()) + '</text>';
+  /* route_arrow_new.svg 大彎曲漸變箭嘴（Lo 設計 path） */
+  html += '<path fill="url(#arrG)" d="M44.3,605.9c-1-76-1-137.5,4-203.8,' +
+    '4.3-56.6,13.4-107.1,29-148.8,10.3-28.1,12.4-33.9,29.4-57.4l-15.1-12.1,' +
+    '74.8-48.4-32.5,83.1-11.9-9.8c-15.4,22.3-30.4,59.8-38.2,89.9-10.1,38.5,' +
+    '-16.9,74.2-18.7,124.4.5,61.8.8,124.2,1,184.1l-21.7-1.1Z"/>';
+  for (var k2 = 1; k2 <= 5; k2++) {
+    if (idx + k2 >= stops.length) break;
+    var sl2 = slots[k2 - 1];
+    html += '<circle cx="' + sl2.cx + '" cy="' + sl2.cy + '" r="' + sl2.r +
+      '" fill="url(#greyG)"/>';
+  }
+  html += '<circle cx="55" cy="620.3" r="30.1" fill="url(#redG)"/></svg>';
+  panel.innerHTML = html;
 }
 function renderFull(en) {
+  panel.style.padding = "";
   /* 分頁：每頁上行 12 格（連歡迎辭）、下行 11 格，
      上一頁最後一站緊接下一頁第一站；按目前站所在頁顯示 */
   /* 空白歡迎牌保留空白，唔自行補字 */
