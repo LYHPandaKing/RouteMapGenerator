@@ -138,7 +138,7 @@
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
 
-<script src="js/eta.js?v=199"></script>
+<script src="js/eta.js?v=218"></script>
 <script>
 "use strict";
 var project = null;
@@ -211,6 +211,14 @@ function loadStops() {
     if (inn.length && out.length && inn[0].tc === out[out.length - 1].tc)
       inn = inn.slice(1);
     stops = out.concat(inn);
+    /* 分欄時尾站重複總站已被剔除（路線圖白框代替）；
+       動態屏全程尾站要顯示總站名，補回首站作尾站 */
+    var norm = function (t) {
+      return String(t || "").replace(/[\s（）()・·\-－—]/g, "");
+    };
+    if (stops.length > 2 &&
+        norm(stops[stops.length - 1].tc) !== norm(stops[0].tc))
+      stops.push(Object.assign({}, stops[0]));
   } else stops = stopEntries(project[dir]);
   idx = Math.min(idx, Math.max(0, stops.length - 1));
   document.getElementById("routeNo").textContent = project.routeNo || "";
