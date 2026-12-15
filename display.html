@@ -71,8 +71,10 @@
   .band-row .bdot.ring.term.passed i { background:transparent; border-color:#777; }
   .band-row .bdot.ring.term.passed i::after { inset:3.8px; background:#777; }
   /* 下一站深藍粗 chevron，喺帶上已過站與下一站之間 */
-  .band-row .chev { position:absolute; top:1px; width:15px; height:24px;
-    transform:translateX(-50%); background:#1d3f8f; z-index:2;
+  /* 藍箭嘴上下拉伸至粉紅帶一致高度（26px），位置喺已過站點
+     與下一站點之間，尖端唔踏站點（JS 按站點半徑計 left） */
+  .band-row .chev { position:absolute; top:0; width:16px; height:26px;
+    background:#1d3f8f; z-index:2;
     clip-path:polygon(50% 0,0 0,51% 50%,0 100%,50% 100%,100% 50%); }
   .names { display:flex; margin-top:8px; height:calc(100% - 40px);
     overflow:hidden; align-items:flex-start; }
@@ -141,7 +143,7 @@
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
 
-<script src="js/eta.js?v=225"></script>
+<script src="js/eta.js?v=226"></script>
 <script>
 "use strict";
 var project = null;
@@ -364,6 +366,17 @@ function applyDataUpdate() {
 }
 function renderNext() {
   panel.style.padding = "";
+  /* 未離開總站（idx 0，默認喺歡迎格）：大字畫面顯示
+     歡迎乘搭字眼，離開後（idx > 0）先顯示下一站 */
+  if (idx === 0 && (project.welcomeTc || project.welcomeEn)) {
+    panel.innerHTML =
+      '<div class="next-name" style="margin-top:6%">' +
+      esc(project.welcomeTc || "") + "</div>" +
+      (project.welcomeEn
+        ? '<div class="next-en" style="margin-top:22%">' +
+          esc(project.welcomeEn) + "</div>" : "");
+    return;
+  }
   var s = dispStop(stops[idx]);
   panel.innerHTML =
     '<div class="next-label">下一站:</div>' +
@@ -474,9 +487,16 @@ function renderFull(en) {
     }
     var chev = "";
     row.cells.forEach(function (c, k) {
-      if (c.state === "current" && !c.welcome && idx > 0)
-        chev = '<span class="chev" style="left:' +
-          (k / row.cols * 100).toFixed(2) + '%"></span>';
+      /* 下一站藍箭嘴喺上一個已過站點與下一站點之間：
+         尖端停喺下一站點左邊 3px，唔踏站點。
+         初始未開車（idx 0）默認喺歡迎格，箭嘴喺歡迎點
+         與下一站之間。 */
+      var isNext = c.state === "current" && !c.welcome;
+      if (!isNext || k === 0) return;
+      var r = c.ring ? 11 : 5.5;
+      chev = '<span class="chev" style="left:calc(' +
+        ((k + 0.5) / row.cols * 100).toFixed(2) + '% - ' +
+        (r + 3 + 16) + 'px)"></span>';
     });
     var dots = row.cells.map(function (c) {
       return '<div class="bdot' + (c.ring ? " ring" + (c.welcome ? "" : " term") : "") +
