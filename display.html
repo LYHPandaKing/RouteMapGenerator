@@ -154,7 +154,7 @@
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
 
-<script src="js/eta.js?v=231"></script>
+<script src="js/eta.js?v=232"></script>
 <script>
 "use strict";
 var project = null;
@@ -174,7 +174,9 @@ var followIdx = 0;
 var followStartAt = 0, followAnchorIdx = 0, followAnchorEta = 0;
 var busShift = 0, waitingDepart = false, segMins = [], canReachFn = null;
 var lastFirsts = null, followHeadway = 0, followAnchorShift = 0;
-var preserveTiming = false; /* [{stopIdx, at: epoch ms}] 推算到站時刻 */
+var preserveTiming = false;
+var busSnapshots = {}; /* shift -> 切換前保存嘅班次狀態，前車／後車來回即時還原 */
+var calibrateGen = 0; /* 只接受最後一次 calibrate，舊 fetch 唔覆寫新班次 */ /* [{stopIdx, at: epoch ms}] 推算到站時刻 */
 var panel = document.getElementById("panel");
 var statusEl = document.getElementById("ctlStatus");
 function setBlackout(on) {
@@ -381,6 +383,7 @@ function applyDataUpdate() {
   var oldSchedule = schedule, oldPrevFirst = prevFirst;
   var oldLastFirsts = lastFirsts, oldSegMins = segMins;
   project = cand.project;
+  busSnapshots = {}; /* 站序已變，舊班次快照索引作廢 */
   appliedSavedAt = cand.savedAt;
   document.title = (project.routeNo || "") + " 動態顯示屏";
   loadStops();
@@ -677,8 +680,10 @@ function buildSchedule(etas, fromIdx, shift, now, total) {
 
 /* 實時模式：按最近車站到站分鐘推算該班車逐站到站時刻，自動推進 */
 async function calibrate() {
+  var gen = ++calibrateGen;
   var anchor = Number(document.getElementById("nearStation").value || 0);
   var data = await EtaApi.fetchEtas(project, null, null);
+  if (gen !== calibrateGen) return; /* 已切換班次／有更新嘅 calibrate，舊結果作廢 */
   var etas = project.layout === "circular"
     ? (data.outbound || []) : (data[dir] || []);
   /* 循環線 ETA 按原始全程站序（首站總站開出、尾站總站到達），
@@ -694,7 +699,9 @@ async function calibrate() {
   var firsts = stops.map(function (_, i) {
     var a = (etas[i] || []).slice().sort(function (x, y) { return x - y; });
     var k = Math.max(0, busShift);
-    return a.length > k ? a[k] : null;
+    if (!a.length) return null;
+    return a[Math.min(k, a.length - 1)] +
+      Math.max(0, k - (a.length - 1)) * (followHeadway || 15);
   });
   lastFirsts = stops.map(function (_, i) {
     var a = (etas[i] || []).slice().sort(function (x, y) { return x - y; });
@@ -839,16 +846,49 @@ function stopFollow() {
   if (!follow) return;
   follow = false;
   clearInterval(followTimer); clearInterval(tickTimer);
-  schedule = null; prevFirst = null; followEnded = false; waitingDepart = false; busShift = 0;
+  schedule = null; prevFirst = null; followEnded = false; waitingDepart = false; busShift = 0; busSnapshots = {};
   setBlackout(false);
   document.getElementById("followBtn").textContent = "跟隨實時到站";
   document.getElementById("followBtn").classList.remove("active");
   statusEl.textContent = "";
 }
+/* 保存／還原某一班次嘅跟隨狀態：㩒前車／後車即時還原畫面
+   同說明，唔使等城巴逐站 ETA 全部 fetch 完先有反應；
+   之後 calibrate 背景校準位置。來回切換唔會單向卡住。 */
+function saveBusSnapshot() {
+  busSnapshots[busShift] = {
+    followIdx: followIdx, idx: idx, schedule: schedule,
+    prevFirst: prevFirst, waitingDepart: waitingDepart,
+    followEnded: followEnded, status: statusEl.textContent,
+    anchorIdx: followAnchorIdx, anchorEta: followAnchorEta,
+    anchorShift: followAnchorShift, startAt: followStartAt
+  };
+}
+function restoreBusSnapshot(snap) {
+  followIdx = snap.followIdx;
+  schedule = snap.schedule; prevFirst = snap.prevFirst;
+  waitingDepart = snap.waitingDepart; followEnded = snap.followEnded;
+  followAnchorIdx = snap.anchorIdx; followAnchorEta = snap.anchorEta;
+  followAnchorShift = snap.anchorShift; followStartAt = snap.startAt;
+  setBlackout(waitingDepart || followEnded);
+  setIdx(snap.idx);
+  document.getElementById("nearStation").value =
+    String(Math.max(0, snap.anchorIdx));
+  statusEl.textContent = snap.status;
+}
 function shiftBus(d) {
   if (!follow) return;
   var target = Math.max(-2, Math.min(2, busShift + d));
   if (target === busShift) return;
+  saveBusSnapshot();
+  var snap = busSnapshots[target];
+  if (snap) {
+    /* 返回之前睇過嘅班次：即時還原，再背景校準 */
+    busShift = target;
+    restoreBusSnapshot(snap);
+    calibrate().then(tick).catch(function () {});
+    return;
+  }
   if (d < 0) {
     /* 前車：用下游第一班 ETA 鋸齒分段推算已過錨站
        嗰班嘅下一站，向前推 followIdx；唔重置跟隨計時
@@ -863,18 +903,21 @@ function shiftBus(d) {
     followIdx = j; prevFirst = null;
     followEnded = false; waitingDepart = false;
     setBlackout(false);
+    setIdx(j);
+    statusEl.textContent = "切換至前車…";
     calibrate().then(tick).catch(function () {});
     return;
   }
-  /* 後車：重新錨定。由前車㩒返嚟（變回預設班次）
-     就返去原錨站並保留跟隨計時；其餘由最近車站重新判斷 */
-  if (busShift < 0 && target === 0) {
-    document.getElementById("nearStation").value = String(followAnchorIdx);
-    preserveTiming = true;
-  }
+  /* 後車（未睇過）：重新錨定由最近車站判斷下一班；
+     即時顯示切換中，唔好等 fetch 完先有反應 */
   busShift = target;
-  schedule = null; prevFirst = null; followEnded = false;
-  calibrate().then(tick).catch(function () {});
+  schedule = null; prevFirst = null;
+  followEnded = false; waitingDepart = false;
+  setBlackout(false);
+  statusEl.textContent = "切換至後車…";
+  calibrate().then(tick).catch(function (err) {
+    statusEl.textContent = "後車資料載入失敗：" + err.message;
+  });
 }
 document.getElementById("prevBusBtn").addEventListener("click", function () { shiftBus(-1); });
 document.getElementById("nextBusBtn").addEventListener("click", function () { shiftBus(1); });
