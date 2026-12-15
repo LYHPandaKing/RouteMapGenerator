@@ -137,7 +137,8 @@ const EtaApi = (() => {
         const starts = [];
         let lastVal = null;
         first.forEach((cur, j) => {
-            if (cur == null) { lastVal = null; return; }
+            /* null 跳站唔重置：下一站唔自動當新分段（假車） */
+            if (cur == null) return;
             if (lastVal == null || cur < lastVal - 1) starts.push(j);
             lastVal = cur;
         });

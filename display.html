@@ -157,7 +157,7 @@
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
 
-<script src="js/eta.js?v=237"></script>
+<script src="js/eta.js?v=238"></script>
 <script>
 "use strict";
 var project = null;
@@ -672,7 +672,10 @@ function segStartsOf(firsts) {
   var starts = [], lastVal = null;
   for (var j = 0; j < firsts.length; j++) {
     var cur = firsts[j];
-    if (cur == null) { lastVal = null; continue; }
+    /* null 係跳站／無班次（如晚間班次不停廣東道），唔重置
+       lastVal：null 之後下一站唔自動當新分段（假前車），
+       要 ETA 真係回落先係另一班車分段開始 */
+    if (cur == null) continue;
     if (lastVal == null || cur < lastVal - 1) starts.push(j);
     lastVal = cur;
   }
@@ -986,7 +989,7 @@ function saveBusSnapshot() {
     anchorShift: followAnchorShift, startAt: followStartAt,
     followMinEta: followMinEta, departRank: departRank,
     departAt: departAt, busSegStart: busSegStart,
-    waitingDepName: waitingDepName
+    waitingDepName: waitingDepName, savedAt: Date.now()
   };
 }
 function restoreBusSnapshot(snap) {
@@ -1014,6 +1017,11 @@ function shiftBus(d) {
   if (target === busShift) return;
   saveBusSnapshot();
   var snap = busSnapshots[target];
+  /* 快照太舊（班次已行遠／已完成）唔還原，重新用分段搵，
+     避免㩒前車返去一班已經唔存在嘅車、睇落搵唔到前車 */
+  if (snap && Date.now() - (snap.savedAt || 0) > 90000) {
+    delete busSnapshots[target]; snap = null;
+  }
   if (snap) {
     busShift = target;
     restoreBusSnapshot(snap);
@@ -1039,8 +1047,13 @@ function shiftBus(d) {
     if (departRank > 0) {
       newDepartRank = departRank - 1; j = 0;
     } else {
+      /* 前車以跟隨班次分段起點（真實下一站）為基準搵下游
+         分段，唔以錨站 followIdx 為基準：錨站可以喺跟隨車
+         下游好多站，前車下一站可能喺錨站或之前，用 followIdx
+         會漏咗嗰班前車、誤報已完成行程 */
+      var baseSeg = busSegStart != null ? busSegStart : followIdx;
       starts.forEach(function (st) {
-        if (st > followIdx && j == null) j = st;
+        if (st > baseSeg && j == null) j = st;
       });
       if (j == null) {
         statusEl.textContent = "前車已完成行程";
