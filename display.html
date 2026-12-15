@@ -774,11 +774,14 @@ function buildSchedule(busEtas, fromIdx, now) {
    - 連續多站 - 分鐘：跳到最後一個 - 站；中間站已回升
      即已過埋，繼續跳。 */
 function etaPassed(minEta, cur, segPassed, isTerminus, downstreamHas) {
+  /* 尾班車：本站變 null、下游仍有 ETA，即車已過本站去緊下游，
+     要跳。唔可以要求 minEta <=2：開始跟隨時本站可能已 null，
+     或 ETA 由 >2 分鐘直接消失（poll 之間跳過 -／0），
+     minEta 從未 <=2 就永遠卡住（N42A 實測）。
+     下游全 null 先係無車，唔作假車（總站除外=完成） */
+  if (cur == null) return !!segPassed || !!downstreamHas ||
+    (!!isTerminus && minEta != null && minEta <= 2);
   if (minEta == null || minEta > 2) return false;
-  /* 尾班車：本站曾 <=2 後變 null（poll 之間可能跳過 -／0，
-     minEta 停喺 2），下游仍有 ETA 即車已過本站去緊下游，
-     要跳；下游全 null 先係無車，唔作假車（總站除外=完成） */
-  if (cur == null) return !!segPassed || !!downstreamHas || !!isTerminus;
   if (cur <= minEta + 0.5) return false;
   if (segPassed) return true;
   if (isTerminus) return minEta <= 0.5 && cur >= 2;
@@ -786,20 +789,30 @@ function etaPassed(minEta, cur, segPassed, isTerminus, downstreamHas) {
   return minEta <= 2 && cur - minEta >= 8 && minEta <= 5;
 }
 function advanceFollow(prevFirst, firsts, idx, minEta, canReach,
-                       segPassed, nextSegStart, lastIdx) {
+                       segPassed, nextSegStart, lastIdx, rawFirsts) {
   var nextPrev = firsts.slice();
   var cur = firsts[idx];
   var newMin = minEta;
   if (cur != null) newMin = newMin == null ? cur : Math.min(newMin, cur);
   var isTerm = idx >= lastIdx;
-  var downstreamHas = firsts.slice(idx + 1).some(function (v) {
+  /* 下游證據用原始 first ETA，唔用鏈式配對結果：
+     鏈式配對可能因分鐘唔吻合將下游配成 null，誤判無車 */
+  var raw = rawFirsts || firsts;
+  var downstreamHas = raw.slice(idx + 1).some(function (v) {
     return v != null; });
   if (!etaPassed(minEta, cur, segPassed, isTerm, downstreamHas))
     return {idx: idx, minEta: newMin, prevFirst: nextPrev, ended: false};
   if (isTerm)
     return {idx: idx, minEta: newMin, prevFirst: nextPrev, ended: true};
   var target = idx + 1;
-  if (segPassed && nextSegStart != null && nextSegStart > idx)
+  if (cur == null && downstreamHas &&
+      (minEta == null || minEta > 2)) {
+    /* 無接近證據（開始跟隨已 null／ETA 直接消失）：
+       跳去下游第一個有 ETA 嘅站（分段起點＝真實下一站），
+       中間 null 站已過；有接近證據就只跳下一站，
+       下一站 ETA null 都照顯示，唔跳過佢 */
+    while (target < lastIdx && raw[target] == null) target++;
+  } else if (segPassed && nextSegStart != null && nextSegStart > idx)
     target = Math.min(nextSegStart, lastIdx);
   else if (prevFirst) {
     /* 連續 - 站：上一 poll 連續 <=1 分鐘嘅站，
@@ -931,7 +944,8 @@ async function calibrate() {
   if (segPassed) busEtas[followIdx] = rawFirsts[followIdx];
   if (departRank > 0) busEtas[0] = departEta;
   var adv = advanceFollow(prevFirst, busEtas, followIdx, followMinEta,
-                          canReach, segPassed, nextSegStart, lastIdx);
+                          canReach, segPassed, nextSegStart, lastIdx,
+                          rawFirsts);
   if (adv.ended) followEnded = true;
   if (adv.idx !== followIdx) {
     followIdx = adv.idx;
