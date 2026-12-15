@@ -140,7 +140,7 @@
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
 
-<script src="js/eta.js?v=222"></script>
+<script src="js/eta.js?v=223"></script>
 <script>
 "use strict";
 var project = null;
@@ -207,12 +207,21 @@ function destName() {
 }
 function loadStops() {
   if (project.layout === "circular") {
-    /* 循環線同一線路全程站序，唔分去回程 */
+    /* 循環線同一線路全程站序，唔分去回程。
+       總站只喺末端出現：歡迎格之後直接第一個中途站，
+       開頭總站（開出站）搬去尾做終點站；
+       站序本身首尾同站（尾站重複總站）就只剔走開頭嗰個。 */
     var out = stopEntries(project.outbound);
     var inn = stopEntries(project.inbound);
     if (inn.length && out.length && inn[0].tc === out[out.length - 1].tc)
       inn = inn.slice(1);
-    stops = out.concat(inn);
+    var all = out.concat(inn);
+    if (all.length > 1) {
+      var first = all[0], last = all[all.length - 1];
+      stops = (first.tc === last.tc ||
+          (first.stopId && first.stopId === last.stopId))
+        ? all.slice(1) : all.slice(1).concat([first]);
+    } else stops = all;
   } else stops = stopEntries(project[dir]);
   idx = Math.min(idx, Math.max(0, stops.length - 1));
   document.getElementById("routeNo").textContent = project.routeNo || "";
@@ -467,6 +476,16 @@ async function calibrate() {
   var data = await EtaApi.fetchEtas(project, null, null);
   var etas = project.layout === "circular"
     ? (data.outbound || []) : (data[dir] || []);
+  /* 循環線 ETA 按原始全程站序（首站總站開出、尾站總站到達），
+     顯示站序已將總站搬去尾，ETA 要移一位先對齊；
+     首站 ETA 即總站開出倒數，留起做開出黑屏判斷 */
+  var departEta = null, etaShifted = false;
+  if (project.layout === "circular" && etas.length > stops.length) {
+    etaShifted = true;
+    var dep = (etas[0] || []).slice().sort(function (x, y) { return x - y; });
+    departEta = dep.length ? dep[0] : null;
+    etas = etas.slice(1);
+  }
   var firsts = stops.map(function (_, i) {
     var a = (etas[i] || []).slice().sort(function (x, y) { return x - y; });
     var k = Math.max(0, busShift);
@@ -543,13 +562,17 @@ async function calibrate() {
     blackout.classList.add("on");
     statusEl.textContent = "實時跟隨到站已結束";
   } else if (anchor === 0 && followIdx === 0 &&
-      (firsts[0] == null || firsts[0] > 3)) {
+      ((etaShifted ? departEta : firsts[0]) == null ||
+       (etaShifted ? departEta : firsts[0]) > 3)) {
+    /* 循環線錨站 0 係總站後第一站，開出倒數同站名用末端總站 */
+    var depEta = etaShifted ? departEta : firsts[0];
+    var depName = dispStop(project.layout === "circular"
+      ? stops[stops.length - 1] : stops[0]).tc;
     waitingDepart = true;
     blackout.classList.add("on");
-    statusEl.textContent = firsts[0] == null
-      ? "暫未有班次從" + dispStop(stops[0]).tc + "開出"
-      : "約 " + Math.ceil(firsts[0]) + " 分鐘後從" +
-        dispStop(stops[0]).tc + "開出";
+    statusEl.textContent = depEta == null
+      ? "暫未有班次從" + depName + "開出"
+      : "約 " + Math.ceil(depEta) + " 分鐘後從" + depName + "開出";
   } else { waitingDepart = false; blackout.classList.remove("on"); }
   prevFirst = firsts;
   if (firsts[followIdx] == null && !schedule && !waitingDepart)
