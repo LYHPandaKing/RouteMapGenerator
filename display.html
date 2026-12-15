@@ -117,9 +117,15 @@
     background:#333; color:#eee; cursor:pointer; max-width:46vw; }
   .controls button.active { background:#f3d94e; color:#222;
     border-color:#f3d94e; }
-  .ctl-status { position:fixed; left:0; right:52px; bottom:4px;
+  .ctl-status { position:fixed; left:0; right:52px; bottom:4px; z-index:12;
     text-align:center; color:rgba(0,0,0,.55); font-size:11px;
     white-space:nowrap; overflow:hidden; pointer-events:none; }
+  /* OLED 黑屏：說明轉淺色對比，唔好黑字黑底 */
+  body.blackout-on .ctl-status { color:#f2f2f2;
+    text-shadow:0 1px 3px rgba(0,0,0,.9); }
+  /* 控制列打開時說明排喺控制列頂行，唔俾按鈕遮住 */
+  .controls:not(.hidden) .ctl-status { position:static; order:-1;
+    width:100%; color:#ddd; font-size:12px; padding:2px 44px 0 0; }
   html, body { overflow:hidden; height:100%; }
   .blackout { position:fixed; inset:0; background:#000; z-index:5;
     opacity:0; pointer-events:none; transition:opacity .8s ease; }
@@ -148,7 +154,7 @@
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
 
-<script src="js/eta.js?v=230"></script>
+<script src="js/eta.js?v=231"></script>
 <script>
 "use strict";
 var project = null;
@@ -171,6 +177,10 @@ var lastFirsts = null, followHeadway = 0, followAnchorShift = 0;
 var preserveTiming = false; /* [{stopIdx, at: epoch ms}] 推算到站時刻 */
 var panel = document.getElementById("panel");
 var statusEl = document.getElementById("ctlStatus");
+function setBlackout(on) {
+  document.getElementById("blackout").classList.toggle("on", !!on);
+  document.body.classList.toggle("blackout-on", !!on);
+}
 /* 更新資料同步狀態：只記錄網站最新修改，按掣才套用 */
 var displaySessionId = null;
 var displayOpenedAt = Date.now();
@@ -764,9 +774,8 @@ async function calibrate() {
     var lp = prevFirst[lastIdx], lc = firsts[lastIdx];
     if (isPassed(lp, lc)) followEnded = true;
   }
-  var blackout = document.getElementById("blackout");
-  if (followEnded) {
-    blackout.classList.add("on");
+    if (followEnded) {
+    setBlackout(true);
     statusEl.textContent = "實時跟隨到站已結束";
   } else if (anchor === 0 && followIdx === 0 &&
       ((etaShifted ? departEta : firsts[0]) == null ||
@@ -776,11 +785,11 @@ async function calibrate() {
     var depName = dispStop(project.layout === "circular"
       ? stops[stops.length - 1] : stops[0]).tc;
     waitingDepart = true;
-    blackout.classList.add("on");
+    setBlackout(true);
     statusEl.textContent = depEta == null
       ? "暫未有班次從" + depName + "開出"
       : "約 " + Math.ceil(depEta) + " 分鐘後從" + depName + "開出";
-  } else { waitingDepart = false; blackout.classList.remove("on"); }
+  } else { waitingDepart = false; setBlackout(false); }
   prevFirst = firsts;
   if (pendingPrev) prevFirst[pendingPrev.idx] = pendingPrev.val;
   if (firsts[followIdx] == null && !schedule && !waitingDepart)
@@ -831,7 +840,7 @@ function stopFollow() {
   follow = false;
   clearInterval(followTimer); clearInterval(tickTimer);
   schedule = null; prevFirst = null; followEnded = false; waitingDepart = false; busShift = 0;
-  document.getElementById("blackout").classList.remove("on");
+  setBlackout(false);
   document.getElementById("followBtn").textContent = "跟隨實時到站";
   document.getElementById("followBtn").classList.remove("active");
   statusEl.textContent = "";
@@ -853,7 +862,7 @@ function shiftBus(d) {
     busShift = target;
     followIdx = j; prevFirst = null;
     followEnded = false; waitingDepart = false;
-    document.getElementById("blackout").classList.remove("on");
+    setBlackout(false);
     calibrate().then(tick).catch(function () {});
     return;
   }
