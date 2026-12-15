@@ -136,14 +136,14 @@
     <button id="nextBtn" type="button">下一站</button>
     <select id="nearStation" aria-label="最近車站"></select>
     <button id="followBtn" type="button">跟隨實時到站</button>
-    <button id="prevBusBtn" type="button">上一班車</button>
-    <button id="nextBusBtn" type="button">下一班車</button>
+    <button id="prevBusBtn" type="button">前車</button>
+    <button id="nextBusBtn" type="button">後車</button>
     <button id="updateDataBtn" type="button">更新資料</button>
   </div>
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
 
-<script src="js/eta.js?v=227"></script>
+<script src="js/eta.js?v=228"></script>
 <script>
 "use strict";
 var project = null;
@@ -322,7 +322,7 @@ function flashUpdateBtn(text) {
   setTimeout(function () { btn.textContent = "更新資料"; }, 2000);
 }
 /* 套用網站最新修改：保留跟隨狀態、開始計時、錨站、
-   上一／下一班 shift 與推算時刻，只按新站序對應索引；
+   前車／後車 shift 與推算時刻，只按新站序對應索引；
    followTimer／tickTimer 不清除、不重啟。 */
 function applyDataUpdate() {
   var cand = readSyncCandidates()[0];
@@ -398,10 +398,10 @@ function renderList() {
     {cx:70.4, cy:306.4, r:17.7, tx:114.5, ty:309, ex:115, ey:328.3},
     {cx:92.5, cy:240.9, r:17.7, tx:151.8, ty:243.4, ex:152.6, ey:264.3}
   ];
-  function fit(text, x, size, per) {
-    var w = text.length * size * per, avail = 378 - x;
-    return w > avail ? ' textLength="' + avail.toFixed(1) +
-      '" lengthAdjust="spacingAndGlyphs"' : "";
+  /* 長名縮字體，唔用 textLength 拉伸／壓縮字形（會變形） */
+  function fitSize(text, x, size, per) {
+    var avail = 378 - x, w = text.length * size * per;
+    return w > avail ? Math.max(10, size * avail / w) : size;
   }
   var ming = "'PingFang HK','Microsoft JhengHei','Noto Sans TC',sans-serif";
   var html = '<svg viewBox="14 98.6 372 569.7" preserveAspectRatio="xMidYMid meet" ' +
@@ -421,11 +421,12 @@ function renderList() {
     var j = idx + k;
     if (j >= stops.length) break;
     var s = dispStop(stops[j]), sl = slots[k - 1];
-    html += '<text x="' + sl.tx + '" y="' + sl.ty + '" font-size="24" fill="#222" ' +
-      'font-family="' + ming + '"' + fit(s.tc, sl.tx, 24, 1) + '>' + esc(s.tc) + '</text>';
-    if (s.en) html += '<text x="' + sl.ex + '" y="' + sl.ey + '" font-size="12" ' +
-      'fill="#231815" font-family="' + ming + '"' +
-      fit(s.en.toUpperCase(), sl.ex, 12, 0.62) + '>' +
+    html += '<text x="' + sl.tx + '" y="' + sl.ty + '" font-size="' +
+      fitSize(s.tc, sl.tx, 24, 1).toFixed(1) + '" fill="#222" ' +
+      'font-family="' + ming + '">' + esc(s.tc) + '</text>';
+    if (s.en) html += '<text x="' + sl.ex + '" y="' + sl.ey + '" font-size="' +
+      fitSize(s.en.toUpperCase(), sl.ex, 12, 0.62).toFixed(1) + '" ' +
+      'fill="#231815" font-family="' + ming + '">' +
       esc(s.en.toUpperCase()) + '</text>';
   }
   /* 清單同大字一致：idx -1 底行係歡迎乘搭，之後先第一站 */
@@ -433,10 +434,11 @@ function renderList() {
     ? {tc: project.welcomeTc || "", en: project.welcomeEn || ""}
     : dispStop(stops[idx]);
   html += '<line x1="92" y1="575.5" x2="362" y2="575.5" stroke="#c8102e" stroke-width="4"/>' +
-    '<text x="92" y="617" font-size="30" fill="#c8102e" font-family="' + ming + '"' +
-    fit(cur.tc, 92, 30, 1) + '>' + esc(cur.tc) + '</text>';
-  if (cur.en) html += '<text x="93.4" y="640.6" font-size="14" fill="#c8102e" ' +
-    'font-family="' + ming + '"' + fit(cur.en.toUpperCase(), 93.4, 14, 0.62) + '>' +
+    '<text x="92" y="617" font-size="' + fitSize(cur.tc, 92, 30, 1).toFixed(1) +
+    '" fill="#c8102e" font-family="' + ming + '">' + esc(cur.tc) + '</text>';
+  if (cur.en) html += '<text x="93.4" y="640.6" font-size="' +
+    fitSize(cur.en.toUpperCase(), 93.4, 14, 0.62).toFixed(1) + '" fill="#c8102e" ' +
+    'font-family="' + ming + '">' +
     esc(cur.en.toUpperCase()) + '</text>';
   /* route_arrow_new.svg 大彎曲漸變箭嘴（Lo 設計 path） */
   html += '<path fill="url(#arrG)" d="M44.3,605.9c-1-76-1-137.5,4-203.8,' +
@@ -588,7 +590,7 @@ document.getElementById("ctlToggle").addEventListener("click", function () {
   c.classList.toggle("hidden");
 });
 
-/* 上一班車位置：下游各站第一班 ETA 形成鋸齒分段，
+/* 前車位置：下游各站第一班 ETA 形成鋸齒分段，
    ETA 突然回落（>1 分鐘）即係前一班車嘅分段開始，
    該站就係上一班車嘅下一站；搵唔到回落＝上一班已完成，
    唔可以作假車。null 係無班次，唔當 0。 */
@@ -688,13 +690,26 @@ async function calibrate() {
   /* 判斷過站：本站分鐘曾經好細（- 分鐘／就到），之後回升
      （變下一班）或者變 null（往後無車），即係巴士已過本站，
      自動跳下一站；連續多站 - 分鐘就跳到最後一個 - 站 */
+  var pendingPrev = null; /* 過站被防誤判擋住時保留舊值下次再判，
+     唔好覆寫後永遠判唔到（城巴 1 分鐘跳 31 分鐘仍停留） */
+  function isPassed(prev, cur) {
+    if (prev == null) return false;
+    if (prev <= 2 && (cur == null || cur > prev + 2)) return true;
+    /* 大回升（>=8 分鐘）即首班已換成下一班，巴士已過站，
+       即使上次讀數未跌到 2 分鐘內（poll 之間已過站） */
+    return cur != null && cur - prev >= 8;
+  }
   if (prevFirst) {
     var guard = 0;
     while (followIdx < stops.length - 1 && guard++ < stops.length) {
       var prev = prevFirst[followIdx], cur = firsts[followIdx];
-      var passed = prev != null && prev <= 2 &&
-        (cur == null || cur > prev + 2);
-      if (!passed || !canReach(followIdx + 1)) break;
+      if (!isPassed(prev, cur)) break;
+      /* 大回升係確定換班，唔受防誤判計時阻擋 */
+      var huge = cur != null && prev != null && cur - prev >= 8;
+      if (!huge && !canReach(followIdx + 1)) {
+        pendingPrev = {idx: followIdx, val: prev};
+        break;
+      }
       followIdx++;
     }
     while (followIdx < stops.length - 1 &&
@@ -708,8 +723,7 @@ async function calibrate() {
   var lastIdx = stops.length - 1;
   if (prevFirst && followIdx >= lastIdx) {
     var lp = prevFirst[lastIdx], lc = firsts[lastIdx];
-    if (lp != null && lp <= 2 && (lc == null || lc > lp + 2))
-      followEnded = true;
+    if (isPassed(lp, lc)) followEnded = true;
   }
   var blackout = document.getElementById("blackout");
   if (followEnded) {
@@ -729,6 +743,7 @@ async function calibrate() {
       : "約 " + Math.ceil(depEta) + " 分鐘後從" + depName + "開出";
   } else { waitingDepart = false; blackout.classList.remove("on"); }
   prevFirst = firsts;
+  if (pendingPrev) prevFirst[pendingPrev.idx] = pendingPrev.val;
   if (firsts[followIdx] == null && !schedule && !waitingDepart)
     throw new Error("最近車站暫無到站資料");
   schedule = buildSchedule(etas, followIdx, busShift, Date.now(), stops.length);
@@ -787,13 +802,13 @@ function shiftBus(d) {
   var target = Math.max(-2, Math.min(2, busShift + d));
   if (target === busShift) return;
   if (d < 0) {
-    /* 上一班車：用下游第一班 ETA 鋸齒分段推算已過錨站
+    /* 前車：用下游第一班 ETA 鋸齒分段推算已過錨站
        嗰班嘅下一站，向前推 followIdx；唔重置跟隨計時
        同錨站 ETA，canReach 按班距抵銷。搵唔到分段即
        上一班已完成行程，保持原班次，唔作假車。 */
     var j = lastFirsts ? prevBusNextStop(lastFirsts, followIdx) : -1;
     if (j < 0) {
-      statusEl.textContent = "上一班車已完成行程";
+      statusEl.textContent = "前車已完成行程";
       return;
     }
     busShift = target;
@@ -803,7 +818,7 @@ function shiftBus(d) {
     calibrate().then(tick).catch(function () {});
     return;
   }
-  /* 下一班車：重新錨定。由上一班㩒返嚟（變回預設班次）
+  /* 後車：重新錨定。由前車㩒返嚟（變回預設班次）
      就返去原錨站並保留跟隨計時；其餘由最近車站重新判斷 */
   if (busShift < 0 && target === 0) {
     document.getElementById("nearStation").value = String(followAnchorIdx);

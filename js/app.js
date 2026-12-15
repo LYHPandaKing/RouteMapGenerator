@@ -1107,6 +1107,25 @@ async function searchRoute() {
         APP.project = defaultProject();
         APP.project.routeNo = routeNo;
         APP.project.company = company;
+        /* 歡迎牌／熱線／logo 跟搜尋公司預設，唔好留九巴預設
+           （城巴路線曾顯示「歡迎乘搭九龍巴士」）；無預設公司
+           （小巴／愉景灣）歡迎牌留空，唔自行補九巴字眼 */
+        const presetKey = { KMB: "kmb", CTB: "ctb", NLB: "nlb",
+            MTR: "mtr" }[company];
+        const preset = COMPANY_PRESETS[presetKey];
+        if (preset) {
+            APP.project.companyPreset = presetKey;
+            APP.project.welcomeTc = preset.welcomeTc;
+            APP.project.welcomeEn = preset.welcomeEn;
+            APP.project.hotlineNumber = preset.hotlineNumber;
+            APP.project.websiteText = preset.websiteText;
+            APP.project.logoBlank = false;
+        } else {
+            APP.project.companyPreset = "";
+            APP.project.welcomeTc = ""; APP.project.welcomeEn = "";
+            APP.project.hotlineNumber = ""; APP.project.websiteText = "";
+            APP.project.logoBlank = true;
+        }
         syncInboundSelection();
         APP.circularStops = null;
         /* 新路線清除舊時間表／車費，避免撈錯上一條 */
@@ -1123,6 +1142,7 @@ async function searchRoute() {
         if (APP.project.layout === "dual") await loadInbound();
         APP.loading = false;
         projectToUI();
+        loadPresetLogo();
         generatePreview();
         if (APP.refreshEtaIfOn) APP.refreshEtaIfOn();
         const outCount = APP.project.outbound.filter(e => e.type !== "section").length;
