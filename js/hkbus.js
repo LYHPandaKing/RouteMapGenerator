@@ -498,6 +498,15 @@ const HkbusImport = (() => {
             title.replace(/^(九巴|城巴|新巴|龍運|嶼巴|中巴)/, "")
                 .replace(/線.*$/, "")).trim();
         const cancelled = /已取消巴士路線資訊/.test(txt);
+        /* 營運公司代碼：data 欄首字（如 CTB 22S），後備內文「由[[城巴]]營辦」 */
+        let operatorCode = (dataField.trim().split(/\s+/)[0] || "")
+            .toUpperCase();
+        if (!/^[A-Z]+$/.test(operatorCode)) {
+            const op = (txt.match(/由\[\[([^\]|]+)(?:\|[^\]]*)?\]\]營辦/) || [])[1] || "";
+            operatorCode = { "九巴": "KMB", "龍運巴士": "LWB", "龍運": "LWB",
+                "城巴": "CTB", "新巴": "NWFB", "新大嶼山巴士": "NLB",
+                "嶼巴": "NLB", "港鐵": "MTR", "九廣鐵路": "KCR" }[op] || "";
+        }
         const routeSection = (txt.split(/==行車路線==/)[1] || "")
             .split(/\n==[^=]/)[0];
         const routeVersions = parseRouteVersions(routeSection, cancelled);
@@ -714,7 +723,7 @@ const HkbusImport = (() => {
                 }
             }
         } catch (e) {}
-        return { title, routeNo, routeVersions, timetableVersions,
+        return { title, routeNo, operatorCode, routeVersions, timetableVersions,
             fareVersions, dateOf, interchangeText,
             defaults: {
                 route: histRouteStart >= 0 && !cancelled ? histRouteStart : 0,

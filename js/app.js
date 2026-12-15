@@ -37,6 +37,33 @@ const COMPANY_PRESETS = {
         logo: "assets/kcr-logo.svg" }
 };
 
+/* 套用公司預設：吻合公司填歡迎牌/logo/熱線/網址；
+   讀唔到公司（key 無效）轉空白，唔留九巴 */
+function applyCompanyPreset(p, key) {
+    const preset = COMPANY_PRESETS[key];
+    if (!preset) {
+        p.companyPreset = "blank";
+        p.welcomeTc = ""; p.welcomeEn = "";
+        p.hotlineTc = ""; p.hotlineEn = "";
+        p.hotlineNumber = ""; p.websiteText = "";
+        p.logoBlank = true;
+        return;
+    }
+    p.companyPreset = key;
+    p.welcomeTc = preset.welcomeTc; p.welcomeEn = preset.welcomeEn;
+    p.hotlineTc = "乘客諮詢熱線";
+    p.hotlineEn = "Passenger Enquiry Hotline";
+    p.hotlineNumber = preset.hotlineNumber;
+    p.websiteText = preset.websiteText;
+    p.logoBlank = false;
+}
+/* 九巴開放數據合併龍運：龍運機場／北大嶼山路線編號特徵 */
+function isLwbRoute(routeNo) {
+    return /^(A|E|NA)\d/.test(routeNo) ||
+        /^S(1|64)/.test(routeNo) || /^R(8|33|42)$/.test(routeNo) ||
+        /^X(1|33|36|40|42|43|47)/.test(routeNo) ||
+        /^N(42|64)/.test(routeNo);
+}
 
 window.addEventListener("DOMContentLoaded", () => {
     APP.canvas = $("routeCanvas");
@@ -266,7 +293,7 @@ function projectToUI() {
     $("leftSign").value = p.leftSign || "";
     $("welcomeTc").value = p.welcomeTc != null ? p.welcomeTc : "歡迎乘搭九龍巴士";
     $("welcomeEn").value = p.welcomeEn != null ? p.welcomeEn : "Welcome aboard";
-    $("companyPreset").value = p.companyPreset || "kmb";
+    $("companyPreset").value = p.companyPreset || "blank";
     $("hotlineTc").value = p.hotlineTc != null ? p.hotlineTc : "乘客諮詢熱線";
     $("hotlineEn").value = p.hotlineEn != null ? p.hotlineEn : "Passenger Enquiry Hotline";
     $("hotlineNumber").value = p.hotlineNumber != null ? p.hotlineNumber : "2745 4466";
@@ -497,17 +524,19 @@ function bindEvents() {
             APP.hkbusData = data;
             const p = defaultProject();
             p.routeNo = data.routeNo;
-            const presetKey = /龍運/.test(data.title) ? "lwb" :
-                /城巴/.test(data.title) ? "ctb" :
-                /新巴/.test(data.title) ? "nwfb" :
-                /嶼巴|新大嶼山/.test(data.title) ? "nlb" :
-                /港鐵/.test(data.title) ? "mtr" :
-                /九廣/.test(data.title) ? "kcr" : "kmb";
-            const preset = COMPANY_PRESETS[presetKey];
-            p.companyPreset = presetKey;
-            p.welcomeTc = preset.welcomeTc; p.welcomeEn = preset.welcomeEn;
-            p.hotlineNumber = preset.hotlineNumber;
-            p.websiteText = preset.websiteText;
+            /* 營運公司：hkbus data 代碼優先，其次標題／內文；
+               唔吻合網站預設（中巴等）轉空白，唔預設九巴 */
+            const codeMap = { KMB: "kmb", LWB: "lwb", CTB: "ctb",
+                NWFB: "nwfb", NLB: "nlb", MTR: "mtr", KCR: "kcr" };
+            const presetKey = codeMap[data.operatorCode] ||
+                (/龍運/.test(data.title) ? "lwb" :
+                 /城巴/.test(data.title) ? "ctb" :
+                 /新巴/.test(data.title) ? "nwfb" :
+                 /嶼巴|新大嶼山/.test(data.title) ? "nlb" :
+                 /港鐵/.test(data.title) ? "mtr" :
+                 /九廣/.test(data.title) ? "kcr" :
+                 /九巴/.test(data.title) ? "kmb" : "blank");
+            applyCompanyPreset(p, presetKey);
             APP.project = p;
             APP.circularStops = null;
             APP.editTarget = "outbound";
@@ -916,26 +945,9 @@ function bindEvents() {
         generatePreview();
     });
     $("companyPreset").addEventListener("change", e => {
-        const p = APP.project;
-        const preset = COMPANY_PRESETS[e.target.value];
-        if (!preset) {
-            p.welcomeTc = ""; p.welcomeEn = "";
-            p.hotlineTc = ""; p.hotlineEn = "";
-            p.hotlineNumber = ""; p.websiteText = "";
-            p.logoBlank = true;
-        } else {
-            p.welcomeTc = preset.welcomeTc; p.welcomeEn = preset.welcomeEn;
-            p.hotlineTc = "乘客諮詢熱線";
-            p.hotlineEn = "Passenger Enquiry Hotline";
-            p.hotlineNumber = preset.hotlineNumber;
-            p.websiteText = preset.websiteText;
-            p.logoBlank = false;
-            const img = new Image();
-            img.onload = () => { setLogoImage(img); generatePreview(); };
-            img.src = preset.logo;
-        }
-        p.companyPreset = e.target.value;
+        applyCompanyPreset(APP.project, e.target.value);
         projectToUI();
+        loadPresetLogo();
         generatePreview();
     });
     $("logoUpload").addEventListener("change", e => {
@@ -1107,25 +1119,11 @@ async function searchRoute() {
         APP.project = defaultProject();
         APP.project.routeNo = routeNo;
         APP.project.company = company;
-        /* 歡迎牌／熱線／logo 跟搜尋公司預設，唔好留九巴預設
-           （城巴路線曾顯示「歡迎乘搭九龍巴士」）；無預設公司
-           （小巴／愉景灣）歡迎牌留空，唔自行補九巴字眼 */
-        const presetKey = { KMB: "kmb", CTB: "ctb", NLB: "nlb",
-            MTR: "mtr" }[company];
-        const preset = COMPANY_PRESETS[presetKey];
-        if (preset) {
-            APP.project.companyPreset = presetKey;
-            APP.project.welcomeTc = preset.welcomeTc;
-            APP.project.welcomeEn = preset.welcomeEn;
-            APP.project.hotlineNumber = preset.hotlineNumber;
-            APP.project.websiteText = preset.websiteText;
-            APP.project.logoBlank = false;
-        } else {
-            APP.project.companyPreset = "";
-            APP.project.welcomeTc = ""; APP.project.welcomeEn = "";
-            APP.project.hotlineNumber = ""; APP.project.websiteText = "";
-            APP.project.logoBlank = true;
-        }
+        /* 公司資料跟 open data 來源公司自動套用：九巴數據合併
+           龍運按編號特徵分辨；小巴／愉景灣無預設轉空白 */
+        applyCompanyPreset(APP.project,
+            company === "KMB" ? (isLwbRoute(routeNo) ? "lwb" : "kmb") :
+            { CTB: "ctb", NLB: "nlb", MTR: "mtr" }[company] || "blank");
         syncInboundSelection();
         APP.circularStops = null;
         /* 新路線清除舊時間表／車費，避免撈錯上一條 */
