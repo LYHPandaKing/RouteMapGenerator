@@ -153,6 +153,7 @@
     <button id="prevBusBtn" type="button">前車</button>
     <button id="nextBusBtn" type="button">後車</button>
     <button id="updateDataBtn" type="button">更新資料</button>
+    <button id="gpsBtn" type="button">GPS 跟隨：關</button>
   </div>
   <div class="ctl-status" id="ctlStatus"></div>
 </div>
@@ -187,7 +188,13 @@ var lastUnknownStops = []; /* 逐站載入失敗＝未知，唔當 null */
 var lastEtas = null, lastSegStarts = [], lastDepList = [];
 var departRank = 0, departAt = 0, waitingDepName = "";
 var busSegStart = null; /* 跟隨班次所屬 ETA 分段嘅起點（該班真實下一站） */
-var calibrateGen = 0; /* 只接受最後一次 calibrate，舊 fetch 唔覆寫新班次 */ /* [{stopIdx, at: epoch ms}] 推算到站時刻 */
+var calibrateGen = 0;
+var nearStationChosen = false; /* 用家親自揀咗最近車站先可開 GPS */
+var gpsMode = false, gpsWatchId = null, gpsFallbackEta = false;
+var gpsLastProcessAt = 0, gpsLastPos = null, gpsLastDist = null;
+var gpsState = null; /* {target, entered, minDist, lastDist, outCount} */
+var gpsDepartDone = false; /* 總站開出前 3 分鐘後轉 GPS 判斷離站 */
+var gpsDeniedHandled = false; /* 只接受最後一次 calibrate，舊 fetch 唔覆寫新班次 */ /* [{stopIdx, at: epoch ms}] 推算到站時刻 */
 var panel = document.getElementById("panel");
 var statusEl = document.getElementById("ctlStatus");
 function setBlackout(on) {
@@ -439,6 +446,7 @@ function applyDataUpdate() {
   project = cand.project;
   busSnapshots = {}; /* 站序已變，舊班次快照索引作廢 */
   followNullStreak = 0; /* 更新資料唔當第二次 poll 確認 */
+  gpsState = null; gpsLastDist = null; /* 站序已變，GPS 參考重計 */
   appliedSavedAt = cand.savedAt;
   document.title = (project.routeNo || "") + " 動態顯示屏";
   loadStops();
@@ -675,6 +683,12 @@ function renderFull(en) {
   });
   panel.innerHTML = html;
 }
+/* 前車／後車切換後粉紅線重置目前頁、由中文開始，
+   唔停留未來預覽頁跳過目前頁成個輪換周期 */
+function resetFullToCurrent() {
+  fullPage = currentFullPage();
+  if (view === "full" || view === "fullEn") view = "full";
+}
 function render() {
   updateHeader();
   if (!stops.length) {
@@ -687,7 +701,14 @@ function render() {
 }
 function setIdx(i) {
   var minIdx = (project.welcomeTc || project.welcomeEn) ? -1 : 0;
+  var oldPage = currentFullPage();
   idx = Math.max(minIdx, Math.min(stops.length - 1, i));
+  /* 跨頁（包括後車跨返上一頁）：粉紅線重置目前頁，
+     由中文版開始，唔跳過新頁中文、唔停留未來預覽頁 */
+  if (currentFullPage() !== oldPage &&
+      (view === "full" || view === "fullEn")) {
+    fullPage = currentFullPage(); view = "full";
+  }
   document.getElementById("nearStation").value = String(Math.max(0, idx));
   render();
 }
@@ -736,6 +757,7 @@ window.addEventListener("resize", function () {
 document.getElementById("dirBtn").addEventListener("click", function () {
   if (follow) return;
   dir = dir === "outbound" ? "inbound" : "outbound";
+  nearStationChosen = false;
   idx = -1; fullPage = 0; loadStops(); render();
 });
 document.getElementById("ctlToggle").addEventListener("click", function () {
@@ -815,9 +837,11 @@ function etaPassed(minEta, cur, segPassed, isTerminus, downstreamHas,
      null＋下游有車先確認（nullConfirmed），避免城巴等逐站
      載入失敗留空被當 null 誤跳。下游全 null 先係無車，
      唔作假車（總站曾 <=2 變 null 除外＝完成） */
+  /* 總站無下游：曾 <=2 即確認完成；無接近證據（尾班 ETA
+     由 >2 直接消失）連續兩次已知 null（nullConfirmed）亦
+     確認結束，唔再永遠等唔到黑屏 */
   if (cur == null) return !!nullConfirmed &&
-    (!!segPassed || !!downstreamHas ||
-     (!!isTerminus && minEta != null && minEta <= 2));
+    (!!segPassed || !!downstreamHas || !!isTerminus);
   if (minEta == null || minEta > 2) return false;
   if (cur <= minEta + 0.5) return false;
   if (segPassed) return true;
@@ -842,9 +866,18 @@ function advanceFollow(prevFirst, firsts, idx, minEta, canReach,
   var downstreamHas = raw.slice(idx + 1).some(function (v, k) {
     return v != null && !unknown[idx + 1 + k]; });
   var closeEvidence = minEta != null && minEta <= 2;
-  var nextStreak = 0;
-  if (cur == null && !curUnknown && !closeEvidence && downstreamHas)
-    nextStreak = (nullStreak || 0) + 1;
+  /* 未知只係今次無證據，唔清零已累積確認：本站載入失敗，
+     或下游唯一有車站載入失敗令下游證據暫缺，都保留 streak，
+     等下一次已知讀數再判（連續兩次已知 null 先跳）。
+     本站已知 null 而下游證據存在（或本站係總站）先累積。 */
+  var downstreamUnknown = raw.slice(idx + 1).some(function (v, k) {
+    return !!unknown[idx + 1 + k]; });
+  var nextStreak = nullStreak || 0;
+  if (cur != null) nextStreak = 0;
+  else if (!curUnknown && !closeEvidence &&
+           (downstreamHas || isTerm)) nextStreak = (nullStreak || 0) + 1;
+  else if (!curUnknown && !closeEvidence && !downstreamUnknown)
+    nextStreak = 0; /* 已知全下游無車：唔累積、唔作假車 */
   var nullConfirmed = closeEvidence || nextStreak >= 2;
   if (curUnknown || !etaPassed(minEta, cur, segPassed, isTerm,
                                 downstreamHas, nullConfirmed))
@@ -887,29 +920,53 @@ function advanceFollow(prevFirst, firsts, idx, minEta, canReach,
    城巴等 perStop fetch 失敗留空，同真無班次 null 分唔開。
    calibrate 期間記錄失敗／HTTP 錯誤／JSON 解析失敗嘅 URL，
    對應站標記未知，唔當 null 計入跳站判斷 */
-var etaFetchFailures = null;
+var etaFetchFailures = null; /* Set<"outbound:3"> 失敗嘅方向＋站序 */
+var etaFetchQueue = null; /* Map url -> [{dir, idx}] 按 eta.js 發出次序 */
+/* 預先按 eta.js perStop 次序（去程站序、再回程站序）排隊，
+   同一 stopId 去回程共用同一 URL 都分得開邊個方向失敗，
+   唔再靠 URL 反推誤標另一方向目前站未知 */
+function buildEtaFetchQueue() {
+  var queue = new Map();
+  var company = (project && project.company) || "KMB";
+  if (company !== "CTB") return queue; /* 其餘公司單一 fetch 或無 variant */
+  [["outbound", project.outbound], ["inbound", project.inbound]]
+    .forEach(function (pair) {
+      stopEntries(pair[1]).forEach(function (entry, i) {
+        if (!entry.stopId) return;
+        var url = "https://rt.data.gov.hk/v2/transport/citybus/eta/CTB/" +
+          entry.stopId + "/" + encodeURIComponent(project.routeNo);
+        if (!queue.has(url)) queue.set(url, []);
+        queue.get(url).push({dir: pair[0], idx: i});
+      });
+    });
+  return queue;
+}
 (function () {
   var origFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
     var url = typeof input === "string" ? input
       : ((input && input.url) || "");
-    var failures = etaFetchFailures;
+    var failures = etaFetchFailures, queue = etaFetchQueue;
+    var slot = null;
+    if (queue && queue.has(url) && queue.get(url).length)
+      slot = queue.get(url).shift();
     var p = origFetch(input, init);
-    if (!failures) return p;
+    if (!failures || !slot) return p;
+    var key = slot.dir + ":" + slot.idx;
     return p.then(function (resp) {
-      if (resp && !resp.ok) failures.add(url);
+      if (resp && !resp.ok) failures.add(key);
       if (resp && resp.json) {
         var origJson = resp.json.bind(resp);
         try {
           resp.json = function () {
             return origJson().catch(function (e) {
-              failures.add(url); throw e;
+              failures.add(key); throw e;
             });
           };
         } catch (e) {}
       }
       return resp;
-    }, function (e) { failures.add(url); throw e; });
+    }, function (e) { failures.add(key); throw e; });
   };
 })();
 function unknownStopsFromFailures(failures) {
@@ -922,34 +979,46 @@ function unknownStopsFromFailures(failures) {
       if (company !== "CTB") unknown[i] = true; /* display 無 variant */
     });
   if (!failures) return unknown;
-  failures.forEach(function (url) {
-    stops.forEach(function (st, i) {
-      if (!st.stopId) return;
-      var id = encodeURIComponent(st.stopId);
-      if (url.indexOf("/" + id + "/") >= 0 ||
-          url.indexOf("stopId=" + id) >= 0) unknown[i] = true;
-    });
-    var m = url.match(/\/eta\/route-stop\/[^/]+\/[^/]+\/(\d+)(?:\?|$)/);
-    if (m) {
-      var gi = Number(m[1]) - 1;
-      if (gi >= 0 && gi < unknown.length) unknown[gi] = true;
-    }
+  /* 只標目前顯示方向嘅失敗站；循環線 ETA 站序首站係總站
+     開出，顯示站序總站搬去尾，索引移一位對齊 */
+  var wantDir = project.layout === "circular" ? "outbound" : dir;
+  failures.forEach(function (key) {
+    var m = String(key).match(/^(outbound|inbound):(\d+)$/);
+    if (!m || m[1] !== wantDir) return;
+    var i = Number(m[2]);
+    if (project.layout === "circular")
+      i = i === 0 ? stops.length - 1 : i - 1;
+    if (i >= 0 && i < unknown.length) unknown[i] = true;
   });
   return unknown;
 }
 
 /* 實時模式：跟隨班次以 ETA 分段定位真實下一站，
    按本站 ETA 狀態轉換自動推進 */
+function gpsEtaPhase() {
+  if (!gpsMode || gpsFallbackEta) return true;
+  if (waitingDepart || followEnded) return true;
+  if (followIdx >= stops.length - 1) return true; /* 到總站用返到站推算 */
+  if (followIdx === 0 && project.layout !== "circular" &&
+      !gpsDepartDone) return true; /* 總站未開出用開車時間 */
+  return false;
+}
 async function calibrate() {
+  /* GPS 跟隨中途停用到站推算：唔 fetch、唔跳站，慳電慳數據。
+     總站開出前／到達總站先用返到站時間（見 gpsEtaPhase） */
+  if (gpsMode && follow && !gpsEtaPhase()) return;
   var gen = ++calibrateGen;
   var anchor = Number(document.getElementById("nearStation").value || 0);
   var failures = new Set();
   etaFetchFailures = failures;
+  etaFetchQueue = buildEtaFetchQueue();
   var data;
   try {
     data = await EtaApi.fetchEtas(project, null, null);
   } finally {
-    if (etaFetchFailures === failures) etaFetchFailures = null;
+    if (etaFetchFailures === failures) {
+      etaFetchFailures = null; etaFetchQueue = null;
+    }
   }
   if (gen !== calibrateGen) return; /* 已切換班次／有更新嘅 calibrate，舊結果作廢 */
   var etas = project.layout === "circular"
@@ -1057,7 +1126,10 @@ async function calibrate() {
   var busEtas = busEtasChain(etas, chainStart, startEta, stops.length);
   if (segPassed) busEtas[followIdx] = rawFirsts[followIdx];
   if (departRank > 0) busEtas[0] = departEta;
-  var adv = advanceFollow(prevFirst, busEtas, followIdx, followMinEta,
+  var adv = (gpsMode && !gpsFallbackEta && followIdx < lastIdx)
+    ? {idx: followIdx, minEta: followMinEta, prevFirst: prevFirst,
+       ended: false, nullStreak: followNullStreak}
+    : advanceFollow(prevFirst, busEtas, followIdx, followMinEta,
                           canReach, segPassed, nextSegStart, lastIdx,
                           rawFirsts, lastUnknownStops, followNullStreak);
   followNullStreak = adv.nullStreak || 0;
@@ -1098,13 +1170,21 @@ async function calibrate() {
       : "約 " + Math.ceil(departEta) + " 分鐘後從" +
         waitingDepName + "開出";
   } else { waitingDepart = false; setBlackout(false); }
-  if (isInit && rawFirsts[followIdx] == null && !waitingDepart &&
+  if (isInit && !gpsMode && rawFirsts[followIdx] == null && !waitingDepart &&
       (lastUnknownStops[followIdx] ||
        !rawFirsts.slice(followIdx + 1).some(function (v, k) {
          return v != null && !lastUnknownStops[followIdx + 1 + k]; })))
     throw new Error("最近車站暫無到站資料");
   schedule = buildSchedule(busEtas, followIdx, Date.now());
   if (idx !== followIdx) setIdx(followIdx);
+  if (gpsMode) {
+    if (waitingDepart || followEnded) stopGpsWatch();
+    else {
+      if (followIdx === 0 && project.layout !== "circular")
+        gpsDepartDone = true;
+      maybeStartGpsWatch();
+    }
+  }
 }
 function tick() {
   var now = Date.now();
@@ -1113,6 +1193,7 @@ function tick() {
   if (waitingDepart) {
     if (departAt && departAt - now <= 180000 && departAt - now > -60000) {
       waitingDepart = false; setBlackout(false);
+      if (gpsMode) { gpsDepartDone = true; maybeStartGpsWatch(); }
     } else {
       statusEl.textContent = departAt
         ? "約 " + Math.max(1, Math.ceil((departAt - now) / 60000)) +
@@ -1121,17 +1202,238 @@ function tick() {
       return;
     }
   }
+  if (gpsMode && !gpsFallbackEta && !waitingDepart && !followEnded &&
+      followIdx < stops.length - 1) {
+    var ref = gpsRefIdx();
+    if (ref == null) {
+      statusEl.textContent = "GPS 跟隨中：餘下站點缺座標，改用到站時間推算";
+    } else if (gpsLastDist == null) {
+      statusEl.textContent = "GPS 跟隨中：定位中，下一站" +
+        dispStop(stops[followIdx]).tc;
+    } else {
+      statusEl.textContent = "GPS 跟隨中：下一站" +
+        dispStop(stops[followIdx]).tc + "（約 " +
+        Math.round(gpsLastDist) + " 米）" +
+        (ref > followIdx
+          ? "，本站缺座標，以" + dispStop(stops[ref]).tc + "定位" : "");
+    }
+    return;
+  }
   if (!schedule || !schedule.length || followEnded) return;
   var cur = null;
   for (var j = 0; j < schedule.length; j++) {
     if (schedule[j].stopIdx === followIdx) { cur = schedule[j]; break; }
   }
   if (cur && cur.at != null) {
-    statusEl.textContent = "跟隨實時到站中：約 " +
+    statusEl.textContent = (gpsMode
+        ? "GPS 跟隨中（總站以到站時間確認）：約 "
+        : "跟隨實時到站中：約 ") +
       Math.max(0, Math.ceil((cur.at - now) / 60000)) + " 分鐘後到達" +
       dispStop(stops[followIdx]).tc;
   } else statusEl.textContent = "跟隨實時到站中：" +
     dispStop(stops[followIdx]).tc + "到站資料確認中";
+}
+
+/* ===== GPS 跟隨（預設關，用家喺設定開啟）=====
+   開啟必須先揀最近車站；開啟後停用到站推算跳站，改用
+   裝置 GPS 同下一站座標比對：進入約 30 米開始記錄，
+   離開 30 米外而且距離連續增加（趨勢向外）先跳下一站，
+   市區飄移左右跳動但最終返回原位唔會誤跳。
+   總站開出用開車時間（未到開車前 3 分鐘黑屏、唔開 GPS），
+   到達總站用返到站推算確認班次完成先黑屏。
+   減耗電：只跟隨中開、取消／關頁／背景停、黑屏等開車
+   唔開、取樣節流（近站 100 米內 2 秒、其餘 5 秒）、
+   移動少於 10 米唔重算、位置唔上傳。 */
+function haversineM(lat1, long1, lat2, long2) {
+  var rad = Math.PI / 180, dLat = (lat2 - lat1) * rad,
+      dLong = (long2 - long1) * rad;
+  var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) *
+    Math.sin(dLong / 2) * Math.sin(dLong / 2);
+  return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+/* 純判斷：state {entered,minDist,lastDist,outCount}＋新距離
+   -> {state, advance}。入 30 米記錄；出 30 米外連續兩次
+   距離增加（每次至少 +2 米，濾飄移）先確認離站跳站。
+   未入到 30 米但曾接近 50 米內、之後遠離最接近點 25 米
+   以上且趨勢向外，亦確認已過站（GPS 漏採樣補救）。 */
+function gpsStep(state, dist) {
+  var st = {entered: !!(state && state.entered),
+    minDist: state && state.minDist != null ? state.minDist : Infinity,
+    lastDist: state ? state.lastDist : null,
+    outCount: (state && state.outCount) || 0};
+  st.minDist = Math.min(st.minDist, dist);
+  if (dist <= 30) {
+    st.entered = true; st.outCount = 0; st.lastDist = dist;
+    return {state: st, advance: false};
+  }
+  if (st.lastDist != null && dist > st.lastDist + 2) st.outCount++;
+  else if (st.lastDist != null && dist < st.lastDist - 2) st.outCount = 0;
+  st.lastDist = dist;
+  /* 距離要去到 45 米外先確認：35->42 米呢類飄移出返
+     唔跳，真離站好快就過 45 米 */
+  var advance = st.outCount >= 2 && dist >= 45 &&
+    (st.entered || (st.minDist <= 50 && dist >= st.minDist + 25));
+  return {state: st, advance: advance};
+}
+/* 純節流判斷：近站加密、遠站放疏、移動太少唔重算 */
+function gpsShouldProcess(now, lastAt, distToRef, movedM, entered) {
+  var interval = (distToRef != null && distToRef < 100) ? 2000 : 5000;
+  if (lastAt && now - lastAt < interval) return false;
+  if (movedM != null && movedM < 10 && !entered) return false;
+  return true;
+}
+/* 下一站缺座標：用之後第一個有座標站做定位參考，
+   說明會講明；餘下全缺座標就退回到站推算 */
+function gpsRefIdx() {
+  for (var i = followIdx; i < stops.length; i++)
+    if (stops[i].lat != null && stops[i].long != null) return i;
+  return null;
+}
+function updateGpsBtn() {
+  var b = document.getElementById("gpsBtn");
+  b.textContent = "GPS 跟隨：" + (gpsMode ? "開" : "關");
+  b.classList.toggle("active", gpsMode);
+}
+function stopGpsWatch() {
+  if (gpsWatchId != null && navigator.geolocation)
+    navigator.geolocation.clearWatch(gpsWatchId);
+  gpsWatchId = null;
+}
+function gpsAdvance(ref) {
+  var newIdx = ref + 1;
+  gpsState = null; gpsLastDist = null;
+  followMinEta = null; followNullStreak = 0; prevFirst = null;
+  if (newIdx >= stops.length) {
+    followIdx = stops.length - 1; setIdx(followIdx);
+    followEnded = true; waitingDepart = false;
+    stopGpsWatch(); setBlackout(true);
+    statusEl.textContent = "實時跟隨到站已結束";
+    return;
+  }
+  followIdx = newIdx;
+  setIdx(newIdx);
+  if (newIdx >= stops.length - 1) {
+    /* 下一站係總站：用返到站推算確認班次完成 */
+    preserveTiming = true; schedule = [];
+    calibrate().then(tick).catch(function () {});
+  }
+  tick();
+}
+function gpsProcess(pos) {
+  if (!gpsMode || !follow || waitingDepart || followEnded) return;
+  if (followIdx >= stops.length - 1) return; /* 總站用推算 */
+  var ref = gpsRefIdx();
+  if (ref == null) {
+    if (!gpsFallbackEta) {
+      gpsFallbackEta = true; stopGpsWatch();
+      statusEl.textContent =
+        "GPS 跟隨中：餘下站點缺座標，改用到站時間推算";
+      preserveTiming = true; schedule = null;
+      calibrate().then(tick).catch(function () {});
+    }
+    return;
+  }
+  var c = pos.coords;
+  var dist = haversineM(c.latitude, c.longitude,
+                        stops[ref].lat, stops[ref].long);
+  var moved = gpsLastPos
+    ? haversineM(c.latitude, c.longitude,
+                 gpsLastPos.lat, gpsLastPos.long) : null;
+  var entered = !!(gpsState && gpsState.entered);
+  if (!gpsShouldProcess(Date.now(), gpsLastProcessAt, dist,
+                        moved, entered)) return;
+  gpsLastProcessAt = Date.now();
+  gpsLastPos = {lat: c.latitude, long: c.longitude};
+  gpsLastDist = dist;
+  if (c.accuracy != null && c.accuracy > 65) {
+    statusEl.textContent = "GPS 跟隨中：訊號較弱，下一站" +
+      dispStop(stops[followIdx]).tc;
+    return; /* 精度太差唔用嚟跳站 */
+  }
+  if (!gpsState || gpsState.target !== ref)
+    gpsState = {target: ref, entered: false, minDist: Infinity,
+                lastDist: null, outCount: 0};
+  var r = gpsStep(gpsState, dist);
+  gpsState = r.state; gpsState.target = ref;
+  if (r.advance) gpsAdvance(ref); else tick();
+}
+function gpsError(err) {
+  if (err && err.code === 1) { /* 權限拒絕：退回推算唔卡死 */
+    if (gpsDeniedHandled) return;
+    gpsDeniedHandled = true;
+    gpsMode = false; stopGpsWatch(); updateGpsBtn();
+    statusEl.textContent = "GPS 權限被拒，已退回實時到站推算";
+    if (follow) {
+      preserveTiming = true; schedule = null;
+      calibrate().then(tick).catch(function () {});
+    }
+    return;
+  }
+  statusEl.textContent = "GPS 跟隨中：暫時未能定位，下一站" +
+    dispStop(stops[Math.min(followIdx, stops.length - 1)]).tc;
+}
+function maybeStartGpsWatch() {
+  if (!gpsMode || !follow || waitingDepart || followEnded ||
+      gpsFallbackEta || gpsWatchId != null) return;
+  if (followIdx >= stops.length - 1) return;
+  if (!navigator.geolocation) { gpsError({code: 1}); return; }
+  /* 開啟瞬間即讀一次，之後 watch 持續取樣（處理端節流） */
+  navigator.geolocation.getCurrentPosition(gpsProcess, gpsError,
+    {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
+  gpsWatchId = navigator.geolocation.watchPosition(
+    gpsProcess, gpsError,
+    {enableHighAccuracy: true, maximumAge: 3000, timeout: 20000});
+}
+function ensureFollowTimers() {
+  if (!followTimer) followTimer = setInterval(function () {
+    calibrate().then(tick).catch(function () {});
+  }, 15000);
+  if (!tickTimer) tickTimer = setInterval(tick, 1000);
+}
+function toggleGps() {
+  if (gpsMode) {
+    gpsMode = false; gpsFallbackEta = false; gpsState = null;
+    gpsLastDist = null; stopGpsWatch(); updateGpsBtn();
+    if (follow) {
+      preserveTiming = true; schedule = null;
+      calibrate().then(tick).catch(function () {});
+    } else statusEl.textContent = "";
+    return;
+  }
+  if (!follow && !nearStationChosen) {
+    statusEl.textContent = "請先選擇最接近車站，再開啟 GPS 跟隨";
+    return;
+  }
+  if (!navigator.geolocation) {
+    statusEl.textContent = "此裝置不支援 GPS，改用實時到站推算";
+    if (!follow) startFollow();
+    return;
+  }
+  gpsMode = true; gpsFallbackEta = false; gpsState = null;
+  gpsLastDist = null; gpsLastPos = null; gpsLastProcessAt = 0;
+  gpsDepartDone = false; gpsDeniedHandled = false;
+  updateGpsBtn();
+  if (!follow) {
+    follow = true;
+    followIdx = Number(
+      document.getElementById("nearStation").value || 0);
+    followAnchorIdx = followIdx; followStartAt = Date.now();
+    followEnded = false; waitingDepart = false;
+    schedule = []; prevFirst = null; followMinEta = null;
+    followNullStreak = 0; busShift = 0; departRank = 0;
+    document.getElementById("followBtn").textContent = "停止跟隨";
+    document.getElementById("followBtn").classList.add("active");
+    setIdx(followIdx);
+    ensureFollowTimers();
+  }
+  statusEl.textContent = "GPS 跟隨中：定位中，下一站" +
+    dispStop(stops[followIdx]).tc;
+  /* 總站開出／到達總站先 calibrate 用開車／到站時間，
+     中途 calibrate 會即刻返回唔 fetch */
+  calibrate().then(function () {
+    tick(); maybeStartGpsWatch();
+  }).catch(function () { maybeStartGpsWatch(); });
 }
 async function startFollow() {
   follow = true;
@@ -1145,15 +1447,16 @@ async function startFollow() {
     stopFollow();
     return;
   }
-  followTimer = setInterval(function () {
-    calibrate().then(tick).catch(function () {});
-  }, 15000);
-  tickTimer = setInterval(tick, 1000);
+  ensureFollowTimers();
 }
 function stopFollow() {
   if (!follow) return;
   follow = false;
+  gpsMode = false; gpsFallbackEta = false; gpsState = null;
+  gpsLastDist = null; gpsDepartDone = false;
+  stopGpsWatch(); updateGpsBtn();
   clearInterval(followTimer); clearInterval(tickTimer);
+  followTimer = null; tickTimer = null;
   schedule = null; prevFirst = null; followEnded = false;
   waitingDepart = false; busShift = 0; busSnapshots = {};
   followMinEta = null; departRank = 0; departAt = 0; busSegStart = null;
@@ -1202,6 +1505,10 @@ function restoreBusSnapshot(snap) {
    即未開出，按總站原則黑屏至開出前 3 分鐘先顯示。 */
 function shiftBus(d) {
   if (!follow) return;
+  if (gpsMode) {
+    statusEl.textContent = "GPS 跟隨中：按裝置位置跳站，前車／後車不適用";
+    return;
+  }
   var target = Math.max(-2, Math.min(2, busShift + d));
   if (target === busShift) return;
   saveBusSnapshot();
@@ -1214,6 +1521,7 @@ function shiftBus(d) {
   if (snap) {
     busShift = target;
     restoreBusSnapshot(snap);
+    resetFullToCurrent(); render();
     calibrate().then(tick).catch(function () {});
     return;
   }
@@ -1281,6 +1589,7 @@ function shiftBus(d) {
   waitingDepart = j === 0 && (depEtaNow == null || depEtaNow > 3);
   setBlackout(waitingDepart);
   setIdx(j);
+  resetFullToCurrent(); render();
   document.getElementById("nearStation").value = String(j);
   statusEl.textContent = waitingDepart
     ? (depEtaNow == null
@@ -1297,6 +1606,18 @@ document.getElementById("nextBusBtn").addEventListener("click", function () { sh
 document.getElementById("followBtn").addEventListener("click", function () {
   if (follow) stopFollow(); else startFollow();
 });
+document.getElementById("gpsBtn").addEventListener("click", toggleGps);
+document.getElementById("nearStation").addEventListener("change",
+  function () {
+    nearStationChosen = true;
+    if (!follow) setIdx(Number(this.value || 0));
+  });
+/* 背景暫停 GPS 慳電，返前景先續；關頁即停 */
+document.addEventListener("visibilitychange", function () {
+  if (document.hidden) stopGpsWatch();
+  else maybeStartGpsWatch();
+});
+window.addEventListener("pagehide", stopGpsWatch);
 
 document.getElementById("updateDataBtn").addEventListener("click", applyDataUpdate);
 if (displayChannel) {
