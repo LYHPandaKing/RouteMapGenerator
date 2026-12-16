@@ -42,6 +42,8 @@ button:disabled { opacity: .5; cursor: wait; }
 .status { font-size: 13.5px; color: var(--muted); margin-top: 8px; min-height: 18px; }
 .status-success { color: #1c7a2e; }
 .status-error { color: #b02a2a; }
+.storage-status { border: 1px solid currentColor; border-radius: 6px; padding: 8px 10px; background: rgba(176,42,42,.08); line-height: 1.6; }
+.storage-status[hidden] { display: none; }
 .hint { font-size: 13px; color: var(--muted); line-height: 1.6; margin: 6px 0 10px; }
 .hint code { background: var(--code-bg); padding: 0 4px; border-radius: 3px; font-size: 12.5px; }
 .db-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; font-size: 14px; color: var(--muted); }

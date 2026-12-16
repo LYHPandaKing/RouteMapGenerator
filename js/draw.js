@@ -19,6 +19,26 @@ const COL = {
     signGreen: "#009a44"
 };
 
+/* 繪圖警告機制：內容因空間不足未能完整顯示時不可靜默遺失。
+   警告同時（1）畫在圖上（見 drawFareTable 警告條）、
+   （2）存入 lastDrawWarnings 供介面讀取 getDrawWarnings()、
+   （3）如 ctx 提供 onWarning 回呼即時通知、（4）寫入 console。
+   每次 drawRouteMap 開始時清空，反映最近一次繪圖。 */
+let lastDrawWarnings = [];
+function getDrawWarnings() {
+    return lastDrawWarnings.slice();
+}
+function reportDrawWarning(ctx, warning) {
+    if (lastDrawWarnings.some(w => w.type === warning.type &&
+        w.message === warning.message)) return;
+    lastDrawWarnings.push(warning);
+    if (ctx && typeof ctx.onWarning === "function") {
+        try { ctx.onWarning(warning); } catch (e) { /* 回呼失敗不阻擋繪圖 */ }
+    }
+    if (typeof console !== "undefined" && console.warn)
+        console.warn("[路線圖] " + warning.message);
+}
+
 function setFont(ctx, size, weight, ming) {
     ctx.font = `${weight || ""} ${size}px ${ming ? FONT_MING : FONT}`.trim();
 }
@@ -888,24 +908,71 @@ function packedTimes(sec) {
     return { left, right, cols };
 }
 
-function measureTimetable(project) {
-    const sections = parseTimetable(project.timetableText);
-    let h = 46 + 42;
+/* 時間表行高（未縮放）：packed 逐班時間與一般行同用此行高繪畫，
+   量度與繪畫必須共用同一計算，否則 packed 高度會被低估而溢出框外。
+   （舊版量度以每 packed 行 15px 計、繪畫卻以 21px 行高排，
+   行數愈多低估愈嚴重，scale 亦因此計錯。） */
+const TIMETABLE_ROW_H = 21;
+function packedRowCount(packed, dual) {
+    const n = dual
+        ? Math.max(packed.left.length, packed.right.length)
+        : packed.left.length;
+    return Math.ceil(n / packed.cols);
+}
+/* 回傳 { height, titles }：height 為未縮放內容高度；
+   每個標題繪畫時另有 2px 固定間距（不隨 scale 縮放），
+   故 titles 另計，供量度與 scale 計算扣除。 */
+function timetableSectionsHeight(sections, dual) {
+    let height = 0, titles = 0;
     sections.forEach(sec => {
-        if (sec.title) h += 25;
+        if (sec.title) { height += 25; titles++; }
         const packed = packedTimes(sec);
         if (packed) {
-            h += Math.ceil(Math.max(packed.left.length,
-                packed.right.length) / packed.cols) * 15;
+            height += packedRowCount(packed, dual) * TIMETABLE_ROW_H;
             sec.rows.filter(r => r.kind !== "row").forEach(r => {
-                h += r.kind === "notice" ? 34 : 20;
+                height += r.kind === "notice" ? 34 : 20;
             });
         } else sec.rows.forEach(r => {
-            h += r.kind === "notice" ? 34 : r.kind === "remark" ? 20 : 21;
+            height += r.kind === "notice" ? 34
+                : r.kind === "remark" ? 20 : TIMETABLE_ROW_H;
         });
-        h += 6;
+        height += 6;
     });
-    return Math.max(240, Math.min(640, h + 12));
+    return { height, titles };
+}
+function timetableIsDual(project) {
+    return project.layout === "dual" || project.layout === "special";
+}
+/* 總站名太長會撞「班次」：跟官方做法將「班次」移上（raised），
+   標題區由 42px 增至 64px；量度與繪畫共用此判斷。 */
+function timetableOriginRaised(ctx, project, w) {
+    if (!ctx || project.showFreq === false) return false;
+    const colW = w / 2;
+    const originLong = terminus => {
+        if (!terminus) return false;
+        setFont(ctx, 15, "bold");
+        const tcW = ctx.measureText(`${terminus.tc || ""}開`).width;
+        setFont(ctx, 11.5);
+        const enW = ctx.measureText(
+            `From ${(terminus.en || "").toUpperCase()}`).width;
+        /* 撞到先移：中文放不下、或英文縮到最細都放不下才移上 */
+        return tcW > colW - 86 || enW > (colW - 76) * 11.5 / 7;
+    };
+    if (originLong(project.terminusTop)) return true;
+    if (!timetableIsDual(project)) return false;
+    return originLong(project.layout === "special"
+        ? (project.terminusBottomLeft || project.terminusBottom)
+        : project.terminusBottom);
+}
+
+function measureTimetable(project, ctx, w) {
+    const sections = parseTimetable(project.timetableText);
+    const { height, titles } =
+        timetableSectionsHeight(sections, timetableIsDual(project));
+    const originH = timetableOriginRaised(ctx, project, w || 390) ? 64 : 42;
+    /* 46 標題列 + 總站區 + 內容 + 每標題 2px 固定間距 + 8 底部留白 */
+    const h = 46 + originH + height + titles * 2 + 8;
+    return Math.max(240, Math.min(640, h));
 }
 
 function drawTimetable(ctx, project, x, y, w, h) {
@@ -939,26 +1006,14 @@ function drawTimetable(ctx, project, x, y, w, h) {
         ctx.fillText(line, x + 124, y + 13 + i * 13);
     });
 
-    const dual = project.layout === "dual" || project.layout === "special";
+    const dual = timetableIsDual(project);
     /* 單向／循環都只用左半欄，唔溢出右邊（跟官方） */
     const colW = w / 2;
     let cy = y + 46;
 
     ctx.fillStyle = "#000";
-    /* 站名太長會撞「班次」：跟官方做法將「班次」移上，騰出全欄闊畀站名；
-       仍然超出先壓縮字體 */
-    const originLong = terminus => {
-        setFont(ctx, 15, "bold");
-        const tcW = ctx.measureText(`${terminus.tc || ""}開`).width;
-        setFont(ctx, 11.5);
-        const enW = ctx.measureText(
-            `From ${(terminus.en || "").toUpperCase()}`).width;
-        /* 撞到先移：中文放唔落、或英文縮到最細都放唔落先移上 */
-        return tcW > colW - 86 || enW > (colW - 76) * 11.5 / 7;
-    };
     const showFreq = project.showFreq !== false;
-    const raised = showFreq && (originLong(project.terminusTop) ||
-        (dual && originLong(project.terminusBottom)));
+    const raised = timetableOriginRaised(ctx, project, w);
     const drawOrigin = (ox, terminus) => {
         const nameW = (raised || !showFreq) ? colW - 20 : colW - 76;
         const tcY = raised ? cy + 37 : cy + 13;
@@ -993,24 +1048,15 @@ function drawTimetable(ctx, project, x, y, w, h) {
         return;
     }
 
-    let needed = 0;
-    sections.forEach(sec => {
-        if (sec.title) needed += 25;
-        const packed = packedTimes(sec);
-        if (packed) {
-            needed += Math.ceil(Math.max(packed.left.length,
-                packed.right.length) / packed.cols) * 15;
-            sec.rows.filter(r => r.kind !== "row").forEach(r => {
-                needed += r.kind === "notice" ? 34 : 20;
-            });
-        } else sec.rows.forEach(r => {
-            needed += r.kind === "notice" ? 34 : r.kind === "remark" ? 20 : 21;
-        });
-        needed += 6;
-    });
+    /* 與 measureTimetable 共用同一高度計算（packed 行高同為 21px）；
+       標題另有每題 2px 固定間距不隨 scale 縮放，計算 scale 時先扣除，
+       確保縮放後內容不超出框底。 */
+    const { height: needed, titles } =
+        timetableSectionsHeight(sections, dual);
     const avail = y + h - cy - 8;
-    const scale = Math.min(1, avail / Math.max(needed, 1));
-    const rowH = 21 * scale;
+    const scale = Math.min(1,
+        Math.max(0, avail - titles * 2) / Math.max(needed, 1));
+    const rowH = TIMETABLE_ROW_H * scale;
 
     sections.forEach(sec => {
         if (sec.title) {
@@ -1039,8 +1085,7 @@ function drawTimetable(ctx, project, x, y, w, h) {
             };
             drawPacked(x, packed.left);
             if (dual) {
-                const rowsN = Math.ceil(Math.max(packed.left.length,
-                    packed.right.length) / packed.cols);
+                const rowsN = packedRowCount(packed, dual);
                 ctx.strokeStyle = "#bbb";
                 ctx.lineWidth = 1;
                 ctx.beginPath();
@@ -1049,8 +1094,7 @@ function drawTimetable(ctx, project, x, y, w, h) {
                 ctx.stroke();
                 drawPacked(x + colW, packed.right);
             }
-            cy += Math.ceil(Math.max(packed.left.length,
-                packed.right.length) / packed.cols) * rowH;
+            cy += packedRowCount(packed, dual) * rowH;
         }
         sec.rows.forEach(row => {
             if (packed && row.kind === "row") return;
@@ -1170,14 +1214,41 @@ function drawFareTable(ctx, project, x, y, w, h) {
         setFont(ctx, 15);
         ctx.fillText("（收費表未填寫）", x + w / 2, cy + 34);
     }
-    /* 行高按可用空間縮放，確保所有收費行都顯示到 */
+    /* 行高按可用空間縮放；若縮至最細行高仍放不下所有收費行，
+       不可靜默不畫：預留警告條位置，只畫放得下的行，
+       其餘行數在圖上警告條寫明，並經 reportDrawWarning 通知
+       （getDrawWarnings()／ctx.onWarning／console）。
+       可用高度先扣除轉乘說明預留，避免收費行佔用其位置。 */
     const interchangeReserve = project.interchangeText &&
         project.interchangeText.trim() ? 90 : 8;
-    const rowH = fares.length
-        ? Math.max(36, Math.min(52, (h - 54 - fareNoteH - noticeH - interchangeReserve) / fares.length))
-        : 52;
-    fares.forEach((fare, i) => {
-        if (cy + rowH > y + h - 4) return;
+    const FARE_MIN_ROW_H = 36, FARE_MAX_ROW_H = 52, FARE_WARN_H = 24;
+    const headerOverflow = cy > y + h - 4;
+    const rowsAvail = (y + h - 4 - interchangeReserve) - cy;
+    let rowH = fares.length
+        ? Math.min(FARE_MAX_ROW_H, rowsAvail / fares.length)
+        : FARE_MAX_ROW_H;
+    let visibleFares = fares.length;
+    if (fares.length && rowH < FARE_MIN_ROW_H) {
+        rowH = FARE_MIN_ROW_H;
+        visibleFares = Math.max(0, Math.min(fares.length,
+            Math.floor((rowsAvail - FARE_WARN_H) / rowH)));
+    }
+    const hiddenFares = fares.length - visibleFares;
+    const drawFareWarning = message => {
+        const warnY = Math.max(y + 4,
+            Math.min(cy, y + h - FARE_WARN_H - 4));
+        ctx.fillStyle = COL.signRed;
+        ctx.fillRect(x + 3, warnY, w - 6, FARE_WARN_H);
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        setFont(ctx, fitFontSize(ctx, message, w - 24, 15, "bold", 10, true),
+            "bold", true);
+        ctx.fillText(message, x + w / 2, warnY + FARE_WARN_H / 2 + 1);
+        cy = Math.max(cy, warnY + FARE_WARN_H);
+    };
+    let truncatedEn = 0;
+    fares.slice(0, visibleFares).forEach((fare, i) => {
         const palette = project.sectionColors && project.sectionColors.length
             ? project.sectionColors : SECTION_COLORS;
         ctx.fillStyle = palette[i % palette.length];
@@ -1191,8 +1262,9 @@ function drawFareTable(ctx, project, x, y, w, h) {
         ctx.fillText(fare.tc, x + 12, cy + 12);
         if (fare.en) {
             setFont(ctx, 11.5, "", true);
-            const enLines = wrapLines(ctx, titleCaseEn(fare.en), descW).slice(0, 2);
-            enLines.forEach((line, li) => {
+            const enLinesAll = wrapLines(ctx, titleCaseEn(fare.en), descW);
+            if (enLinesAll.length > 2) truncatedEn++;
+            enLinesAll.slice(0, 2).forEach((line, li) => {
                 ctx.fillText(line, x + 12, cy + 28 + li * 13.5);
             });
         }
@@ -1203,6 +1275,30 @@ function drawFareTable(ctx, project, x, y, w, h) {
         ctx.fillText(fare.amount, x + w - 12, cy + rowH / 2 + 2);
         cy += rowH;
     });
+    if (hiddenFares > 0) {
+        const message =
+            `警告：尚有 ${hiddenFares} 行收費因空間不足未顯示`;
+        drawFareWarning(message);
+        reportDrawWarning(ctx, {
+            type: "fare-overflow", hidden: hiddenFares,
+            total: fares.length,
+            message: message + "，請縮減收費行數或內容後再匯出。"
+        });
+    }
+    if (headerOverflow) {
+        const message = "警告：收費表備註超出可用空間";
+        if (!hiddenFares) drawFareWarning(message);
+        reportDrawWarning(ctx, {
+            type: "fare-header-overflow",
+            message: message + "，請縮減備註內容後再匯出。"
+        });
+    }
+    if (truncatedEn > 0) {
+        reportDrawWarning(ctx, {
+            type: "fare-en-truncated", hidden: truncatedEn,
+            message: `警告：有 ${truncatedEn} 行收費英文說明超出兩行被截斷，請縮短英文說明。`
+        });
+    }
 
     if (project.interchangeText && project.interchangeText.trim()) {
         const boxY = cy + 10;
@@ -1217,8 +1313,10 @@ function drawFareTable(ctx, project, x, y, w, h) {
                 if (lines.length * (size * 1.4) + 18 <= availH) break;
                 size -= 0.5;
             }
-            const lineH = size * 1.4;
+            const usedSize = Math.max(size, 9);
+            const lineH = usedSize * 1.4;
             const boxH = Math.min(availH, lines.length * lineH + 18);
+            setFont(ctx, usedSize, "", true);
             const boxW = Math.min(w - 24,
                 Math.max(...lines.map(l => ctx.measureText(l).width)) + 20);
             ctx.fillStyle = "#ffffff";
@@ -1226,11 +1324,26 @@ function drawFareTable(ctx, project, x, y, w, h) {
             ctx.fillStyle = "#000";
             ctx.textAlign = "left";
             ctx.textBaseline = "top";
-            setFont(ctx, size, "", true);
-            lines.slice(0, Math.floor((boxH - 14) / lineH)).forEach((line, i) => {
+            const shownLines = lines.slice(0,
+                Math.max(0, Math.floor((boxH - 14) / lineH)));
+            shownLines.forEach((line, i) => {
                 ctx.fillText(line, x + 22, boxY + 9 + i * lineH);
             });
             ctx.textBaseline = "middle";
+            if (shownLines.length < lines.length) {
+                reportDrawWarning(ctx, {
+                    type: "interchange-truncated",
+                    hidden: lines.length - shownLines.length,
+                    message: `警告：轉乘優惠說明有 ${lines.length - shownLines.length} 行因空間不足未顯示，請縮減內容。`
+                });
+            }
+        } else {
+            const message = "警告：轉乘優惠說明因空間不足未顯示";
+            if (!hiddenFares && !headerOverflow) drawFareWarning(message);
+            reportDrawWarning(ctx, {
+                type: "interchange-overflow",
+                message: message + "，請縮減收費行數或內容後再匯出。"
+            });
         }
     }
 }
@@ -1245,9 +1358,17 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
     const bottomFixed = (hasDate ? 62 + 6 : 0) + 6 + 34;
     const avail = bottomY - cy - bottomFixed;
     const fareRows = parseFares(project.fareText).length;
-    const fareNeeded = 54 + (project.fareMode === "dual" ? 66 : 0) + fareRows * 44 +
+    /* 收費表上方備註高度亦須計入，否則備註會擠走收費行 */
+    let fareNoteNeeded = 0;
+    if (project.fareNoteText && project.fareNoteText.trim()) {
+        setFont(ctx, 15, "", true);
+        fareNoteNeeded =
+            wrapLines(ctx, project.fareNoteText.trim(), w - 64).length * 20 + 22;
+    }
+    const fareNeeded = 54 + fareNoteNeeded +
+        (project.fareMode === "dual" ? 66 : 0) + fareRows * 44 +
         (project.interchangeText && project.interchangeText.trim() ? 90 : 8);
-    const timetableH = Math.min(measureTimetable(project),
+    const timetableH = Math.min(measureTimetable(project, ctx, w),
         Math.max(240, avail - Math.max(220, fareNeeded)));
     drawTimetable(ctx, project, x, cy, w, timetableH);
     cy += timetableH + 8;
@@ -1311,6 +1432,7 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
 /* ---------------- 主繪圖 ---------------- */
 
 function drawRouteMap(ctx, project) {
+    lastDrawWarnings = [];
     hideSupplement = !!project.hideSupplement;
     terminusSplit = !!project.terminusSplit;
     ctx.fillStyle = "#ffffff";

@@ -1,7 +1,26 @@
 /* ======================================================
    eta.js — 實時到站數據（各公司開放數據）
-   回傳 { outbound: [[分鐘,...],...], inbound: [...] }
-   陣列按站序（只計車站類條目），每站最多 3 班
+   回傳 { outbound: [[分鐘,...],...], inbound: [...],
+          unknown: { outbound: [bool,...], inbound: [...] },
+          partialUnknown: {...}, warnings: [...] }
+   陣列按站序（只計車站類條目），每站最多 6 班。
+   unknown＝該站資料未知（載入失敗／缺識別資料），
+   唔等於無班次（空陣列＋unknown false 先係已知無班次）。
+   partialUnknown＝聯營其中一間公司資料缺失，
+   已有 ETA 仍可用，但空站唔可以當無班次證據。
+
+   班次識別（variant）約定欄位（搜尋端寫入 project）：
+     project.variantId / project.serviceType（兩方向共用）
+     project.outboundVariantId / inboundVariantId
+     project.outboundServiceType / inboundServiceType
+     project.variants = { outbound: {variantId|serviceType},
+                          inbound:  {variantId|serviceType} }
+   亦兼容舊寫法 service_type。嶼巴 variantId＝routeId，
+   小巴 variantId＝"routeId-routeSeq"，九巴 variantId＝
+   service_type（1＝正常班次，>1＝特別班次）。
+   fetchEtas(project, outVariant, inVariant, opts)：
+   opts.dirs / opts.dir 指定只抓邊個方向（動態屏只抓
+   當前方向減請求）；唔指定就抓兩方向（全線位置用）。
 ====================================================== */
 
 const EtaApi = (() => {
@@ -15,46 +34,174 @@ const EtaApi = (() => {
     const stopEntries = entries => (entries || []).filter(e =>
         ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"].includes(e.type));
     const blank = entries => stopEntries(entries).map(() => []);
-
-    async function kmb(project, outVariant, inVariant) {
+    const blankUnknown = (entries, fill) =>
+        stopEntries(entries).map(() => !!fill);
+    /* 清理 ETA：只留合理範圍（已離開 5 分鐘內至 4 小時後），
+       排序、去完全重複；異常值（NaN／極端過去未來）唔當班次 */
+    const cleanEtas = list => {
+        const out = [];
+        (list || []).map(Number)
+            .filter(m => isFinite(m) && m >= -5 && m <= 240)
+            .sort((x, y) => x - y)
+            .forEach(m => {
+                if (!out.length || m - out[out.length - 1] > 0.01)
+                    out.push(m);
+            });
+        return out.slice(0, 6);
+    };
+    function blankResult(project, dirs, unknownFill) {
         const result = { outbound: blank(project.outbound),
                          inbound: blank(project.inbound),
-                         unknown: { outbound: blank(project.outbound).map(() => false),
-                                    inbound: blank(project.inbound).map(() => false) } };
-        const service = (outVariant && outVariant.service_type) || "1";
-        const data = (await (await fetch(
-            `https://data.etabus.gov.hk/v1/transport/kmb/route-eta/` +
-            `${encodeURIComponent(project.routeNo)}/${service}`)).json()).data || [];
-        data.forEach(d => {
-            const arr = d.dir === "O" ? result.outbound : result.inbound;
-            const idx = Number(d.seq) - 1;
-            const m = mins(d.eta);
-            if (m == null || idx < 0) return;
-            while (arr.length <= idx) arr.push([]); /* 循環線全程站序 */
-            arr[idx].push(m);
+                         unknown: {
+                             outbound: blankUnknown(project.outbound, true),
+                             inbound: blankUnknown(project.inbound, true) },
+                         partialUnknown: {
+                             outbound: blankUnknown(project.outbound),
+                             inbound: blankUnknown(project.inbound) },
+                         warnings: [] };
+        /* 未抓嘅方向標 unknown（未讀取唔等於無班次）；
+           有抓嘅方向由各公司函數填，預設 unknownFill */
+        dirs.forEach(dir => {
+            result.unknown[dir] =
+                blankUnknown(project[dir], unknownFill);
+        });
+        return result;
+    }
+    const normDirs = opts => {
+        let dirs = (opts && (opts.dirs || opts.dir)) || null;
+        if (typeof dirs === "string") dirs = [dirs];
+        dirs = (dirs || ["outbound", "inbound"])
+            .filter(d => d === "outbound" || d === "inbound");
+        return dirs.length ? [...new Set(dirs)] : ["outbound", "inbound"];
+    };
+    /* 班次識別：傳入 variant 優先，其次 project 約定欄位 */
+    function variantOf(project, dir, passed, company) {
+        const pick = v => {
+            if (v == null || v === "") return null;
+            if (typeof v === "object")
+                return pick(v.variantId ?? v.serviceType ??
+                            v.service_type ?? v.id);
+            return String(v);
+        };
+        const p = project || {};
+        const cap = dir === "outbound" ? "Outbound" : "Inbound";
+        const perDir = pick(passed) ??
+            pick(p[dir + "VariantId"]) ??
+            pick(p[dir + "ServiceType"]) ??
+            pick(p[dir + "Variant"]) ??
+            pick(p["variant" + cap + "Id"]) ??
+            pick(p.variants && p.variants[dir]);
+        if (perDir != null) return perDir;
+        /* 共用 variantId 只適用九巴 service_type／港鐵 reference
+           同單向去程；嶼巴 routeId、小巴 routeSeq 去回程唔同，
+           回程無專屬欄位就當缺失，唔套用去程識別抓錯方向 */
+        const co = String(company || p.company || "").toUpperCase();
+        if ((co === "NLB" || co === "GMB") && dir === "inbound" &&
+            p.layout !== "circular")
+            return null;
+        return pick(p.variantId) ?? pick(p.serviceType) ??
+            pick(p.service_type) ?? pick(p.variant);
+    }
+    const variantValid = (company, v) => {
+        if (v == null) return false;
+        if (company === "KMB" || company === "NLB")
+            return /^\d+$/.test(v);
+        if (company === "GMB") return /^\d+-\d+$/.test(v);
+        return v.length > 0;
+    };
+    /* fetch JSON：HTTP 錯誤／解析失敗／逾時一律 throw，
+       由呼叫端標 unknown，唔可以當無班次 */
+    async function fetchJson(url, init, timeoutMs) {
+        let timer = null, signal = init && init.signal;
+        if (!signal && typeof AbortController !== "undefined") {
+            const ctl = new AbortController();
+            signal = ctl.signal;
+            timer = setTimeout(() => ctl.abort(), timeoutMs || 12000);
+        }
+        try {
+            const r = await fetch(url, { ...(init || {}), signal });
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            return await r.json();
+        } finally { if (timer) clearTimeout(timer); }
+    }
+    const countWarning = (dir, expected, got) =>
+        ({ type: "countMismatch", dir, expected, got });
+
+    /* 九巴／龍運：route-eta 一次過回全線。
+       特別班次去回程 service_type 可以唔同，按方向各抓各嘅，
+       只取該方向數據；同一 service 只抓一次。 */
+    async function kmb(project, dirs, variants) {
+        const result = blankResult(project, dirs, false);
+        const jobs = [];
+        const byService = new Map();
+        dirs.forEach(dir => {
+            const v = variants[dir];
+            if (v != null && !variantValid("KMB", v)) {
+                result.unknown[dir] = blankUnknown(project[dir], true);
+                result.missingVariant = true;
+                return;
+            }
+            const service = v || "1"; /* 舊 project 無 variant 當正常班次 */
+            if (!byService.has(service)) {
+                byService.set(service, fetchJson(
+                    `https://data.etabus.gov.hk/v1/transport/kmb/route-eta/` +
+                    `${encodeURIComponent(project.routeNo)}/${service}`));
+            }
+            jobs.push(byService.get(service).then(json => {
+                const data = json && json.data;
+                if (!Array.isArray(data))
+                    throw new Error("route-eta 格式異常");
+                const letter = dir === "outbound" ? "O" : "I";
+                let maxSeq = 0;
+                data.forEach(d => {
+                    if (d.dir !== letter) return;
+                    const idx = Number(d.seq) - 1;
+                    if (idx < 0 || !isFinite(idx)) return;
+                    maxSeq = Math.max(maxSeq, idx + 1);
+                    const m = mins(d.eta);
+                    if (m == null) return;
+                    while (result[dir].length <= idx) {
+                        result[dir].push([]); /* 循環線全程站序 */
+                        result.unknown[dir].push(false);
+                        result.partialUnknown[dir].push(false);
+                    }
+                    result[dir][idx].push(m);
+                });
+                const expected = stopEntries(project[dir]).length;
+                if (project.layout !== "circular" && maxSeq > 0 &&
+                    maxSeq !== expected)
+                    result.warnings.push(countWarning(dir, expected, maxSeq));
+            }).catch(() => {
+                /* 整個 feed 失敗：全方向 unknown，唔當無班次 */
+                result[dir] = blank(project[dir]);
+                result.unknown[dir] = blankUnknown(project[dir], true);
+                result.feedError = true;
+            }));
+        });
+        await Promise.all(jobs);
+        dirs.forEach(dir => {
+            result[dir] = result[dir].map(cleanEtas);
         });
         return result;
     }
 
-    async function perStop(project, urlFor, parse) {
-        const result = { outbound: blank(project.outbound),
-                         inbound: blank(project.inbound),
-                         unknown: { outbound: blank(project.outbound).map(() => false),
-                                    inbound: blank(project.inbound).map(() => false) } };
+    async function perStop(project, dirs, urlFor, parse) {
+        const result = blankResult(project, dirs, false);
         const jobs = [];
-        [["outbound", project.outbound], ["inbound", project.inbound]]
-            .forEach(([dir, entries]) => {
-                stopEntries(entries).forEach((entry, i) => {
-                    const url = urlFor(entry, dir, i);
-                    if (!url) { result.unknown[dir][i] = true; return; }
-                    jobs.push(fetch(url).then(r => {
-                            if (!r.ok) throw new Error(r.status);
-                            return r.json();
-                        })
-                        .then(json => { result[dir][i] = parse(json, dir); })
-                        .catch(() => { result.unknown[dir][i] = true; }));
-                });
+        dirs.forEach(dir => {
+            stopEntries(project[dir]).forEach((entry, i) => {
+                const url = urlFor(entry, dir, i);
+                if (!url) { result.unknown[dir][i] = true; return; }
+                jobs.push(fetchJson(url, null, 10000)
+                    .then(json => {
+                        const list = parse(json, dir);
+                        if (!Array.isArray(list))
+                            throw new Error("ETA 格式異常");
+                        result[dir][i] = cleanEtas(list);
+                    })
+                    .catch(() => { result.unknown[dir][i] = true; }));
             });
+        });
         await Promise.all(jobs);
         return result;
     }
@@ -65,25 +212,32 @@ const EtaApi = (() => {
        偵測：同一號碼兩邊都有路線，而且兩端總站互相吻合，
        避免同號不同線誤合併（九巴 1 竹園邨／尖沙咀碼頭 vs
        城巴 1 中環／跑馬地，總站唔吻合即唔係聯營）。
+       總站比對收窄：正規化後完全相同，或短名至少 3 字
+       且被長名包含；「中環」對「中環碼頭」唔再自動吻合，
+       寧願只顯示主公司，唔誤合另一條線。
        注意兩邊方向定義可以相反（101 城巴 outbound 堅尼地城開，
        等於九巴 inbound），按總站對應方向，唔假設 O 對 O。 */
     const normName = t => String(t || "").toUpperCase()
+        .replace(/（循環線）|\(CIRCULAR\)/g, "")
         .replace(/[\s\(\)（）,，、・·\-－—\/]/g, "")
         .replace(/(巴士總站|總站|BUS TERMINUS|TERMINUS)$/, "");
     const nameMatch = (a, b) => {
         const x = normName(a), y = normName(b);
         if (!x || !y) return false;
-        return x === y || (Math.min(x.length, y.length) >= 2 &&
+        return x === y || (Math.min(x.length, y.length) >= 3 &&
             (x.includes(y) || y.includes(x)));
     };
-    const jointCache = new Map(); /* routeNo -> Promise<info|null> */
+    /* 偵測快取有期限：聯營結果快取 30 分鐘、非聯營 5 分鐘；
+       載入失敗唔快取，下次 poll 再試，唔會一次失敗
+       就成個 session 都當唔係聯營 */
+    const jointCache = new Map(); /* routeNo -> {at, ttl, promise} */
     async function jointInfo(routeNo) {
-        if (jointCache.has(routeNo)) return jointCache.get(routeNo);
+        const hit = jointCache.get(routeNo);
+        if (hit && Date.now() - hit.at < hit.ttl) return hit.promise;
         const job = (async () => {
             const get = async url => {
-                const r = await fetch(url);
-                if (!r.ok) return null;
-                return (await r.json()).data || null;
+                const json = await fetchJson(url, null, 8000);
+                return (json && json.data) || null;
             };
             const [kmbRoute, ctbRoute] = await Promise.all([
                 get(`https://data.etabus.gov.hk/v1/transport/kmb/route/` +
@@ -91,18 +245,39 @@ const EtaApi = (() => {
                 get(`https://rt.data.gov.hk/v2/transport/citybus/route/CTB/` +
                     `${encodeURIComponent(routeNo)}`)
             ]);
-            if (!kmbRoute || !ctbRoute) return null;
+            if (!kmbRoute || !ctbRoute ||
+                !kmbRoute.orig_tc || !kmbRoute.dest_tc ||
+                !ctbRoute.orig_tc || !ctbRoute.dest_tc) return null;
             const sameEnds =
                 (nameMatch(kmbRoute.orig_tc, ctbRoute.orig_tc) &&
                  nameMatch(kmbRoute.dest_tc, ctbRoute.dest_tc)) ||
                 (nameMatch(kmbRoute.orig_tc, ctbRoute.dest_tc) &&
                  nameMatch(kmbRoute.dest_tc, ctbRoute.orig_tc));
-            if (!sameEnds) return null;
-            return { kmbRoute, ctbRoute };
+            return sameEnds ? { kmbRoute, ctbRoute } : null;
         })();
-        jointCache.set(routeNo, job);
-        try { return await job; }
-        catch (e) { jointCache.delete(routeNo); return null; }
+        const entry = { at: Date.now(), ttl: 5 * 60000, promise: job };
+        jointCache.set(routeNo, entry);
+        try {
+            const info = await job;
+            if (info) entry.ttl = 30 * 60000;
+            return info;
+        } catch (e) {
+            if (jointCache.get(routeNo) === entry)
+                jointCache.delete(routeNo);
+            throw e;
+        }
+    }
+    /* 項目總站要同主公司路線總站吻合先合併：
+       同號但項目其實係另一條線（手改／歷史資料）唔套用聯營 */
+    function projectEndsMatch(project, route) {
+        if (project.layout === "circular") return true;
+        const top = (project.terminusTop || {}).tc || "";
+        const bottom = (project.terminusBottom || {}).tc || "";
+        if (!top || !bottom || !route) return true; /* 無資料唔擋 */
+        return (nameMatch(top, route.orig_tc) &&
+                nameMatch(bottom, route.dest_tc)) ||
+               (nameMatch(top, route.dest_tc) &&
+                nameMatch(bottom, route.orig_tc));
     }
     /* 另一間公司邊個方向對應項目 outbound：按總站名對 */
     function otherDirForOutbound(project, otherOrigTc, otherDestTc) {
@@ -116,47 +291,51 @@ const EtaApi = (() => {
             return "inbound";
         return "outbound";
     }
-    const otherStopCache = new Map(); /* url -> Promise<stop> */
+    /* 另一間公司站序快取 30 分鐘（站序會改，唔永久快取），
+       失敗即刪、下次再試；上限防無限增長 */
+    const otherStopCache = new Map(); /* url -> {at, promise} */
     function cachedJson(url) {
-        if (!otherStopCache.has(url))
-            otherStopCache.set(url, fetch(url).then(r => {
-                if (!r.ok) throw new Error(r.status);
-                return r.json();
-            }).catch(e => { otherStopCache.delete(url); throw e; }));
-        return otherStopCache.get(url);
+        const hit = otherStopCache.get(url);
+        if (hit && Date.now() - hit.at < 30 * 60000) return hit.promise;
+        if (otherStopCache.size > 600) otherStopCache.clear();
+        const entry = { at: Date.now(),
+            promise: fetchJson(url, null, 8000).catch(e => {
+                if (otherStopCache.get(url) === entry)
+                    otherStopCache.delete(url);
+                throw e;
+            }) };
+        otherStopCache.set(url, entry);
+        return entry.promise;
     }
+    const validCoord = (lat, long) =>
+        isFinite(lat) && isFinite(long) &&
+        lat >= -90 && lat <= 90 && long >= -180 && long <= 180 &&
+        !(lat === 0 && long === 0);
     /* 另一間公司站序（連站名座標），快取唔使每 poll 重攞 */
     async function otherStops(company, routeNo, dir) {
-        if (company === "CTB") {
-            const list = (await cachedJson(
-                `https://rt.data.gov.hk/v2/transport/citybus/route-stop/CTB/` +
-                `${encodeURIComponent(routeNo)}/${dir}`)).data || [];
-            return Promise.all(list.slice()
-                .sort((a, b) => Number(a.seq) - Number(b.seq))
-                .map(async x => {
-                    const d = (await cachedJson(
-                        `https://rt.data.gov.hk/v2/transport/citybus/stop/${x.stop}`)).data || {};
-                    return { seq: Number(x.seq), stopId: x.stop,
-                             tc: d.name_tc || "", en: d.name_en || "",
-                             lat: Number(d.lat), long: Number(d.long) };
-                }));
-        }
-        const list = (await cachedJson(
-            `https://data.etabus.gov.hk/v1/transport/kmb/route-stop/` +
-            `${encodeURIComponent(routeNo)}/${dir}/1`)).data || [];
+        const base = company === "CTB"
+            ? `https://rt.data.gov.hk/v2/transport/citybus`
+            : `https://data.etabus.gov.hk/v1/transport/kmb`;
+        const listUrl = company === "CTB"
+            ? `${base}/route-stop/CTB/${encodeURIComponent(routeNo)}/${dir}`
+            : `${base}/route-stop/${encodeURIComponent(routeNo)}/${dir}/1`;
+        const list = (await cachedJson(listUrl)).data;
+        if (!Array.isArray(list)) throw new Error("route-stop 格式異常");
         return Promise.all(list.slice()
             .sort((a, b) => Number(a.seq) - Number(b.seq))
             .map(async x => {
                 const d = (await cachedJson(
-                    `https://data.etabus.gov.hk/v1/transport/kmb/stop/${x.stop}`)).data || {};
+                    `${base}/stop/${x.stop}`)).data || {};
+                const lat = Number(d.lat), long = Number(d.long);
                 return { seq: Number(x.seq), stopId: x.stop,
                          tc: d.name_tc || "", en: d.name_en || "",
-                         lat: Number(d.lat), long: Number(d.long) };
+                         lat: validCoord(lat, long) ? lat : NaN,
+                         long: validCoord(lat, long) ? long : NaN };
             }));
     }
     const distM = (a, b) => {
-        if (!isFinite(a.lat) || !isFinite(a.long) ||
-            !isFinite(b.lat) || !isFinite(b.long)) return Infinity;
+        if (!validCoord(a.lat, a.long) || !validCoord(b.lat, b.long))
+            return Infinity;
         const rad = Math.PI / 180, R = 6371000;
         const dLat = (b.lat - a.lat) * rad, dLong = (b.long - a.long) * rad;
         const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) *
@@ -167,18 +346,37 @@ const EtaApi = (() => {
     function stopScore(other, entry) {
         let score = 0;
         const ot = normName(baseTc(other.tc)), et = normName(baseTc(entry.tc));
-        if (ot && et && ot === et) score += 100;
-        else if (ot && et && Math.min(ot.length, et.length) >= 2 &&
-                 (ot.includes(et) || et.includes(ot))) score += 70;
+        const tcExact = !!(ot && et && ot === et);
+        const tcPartial = !tcExact && ot && et &&
+            Math.min(ot.length, et.length) >= 3 &&
+            (ot.includes(et) || et.includes(ot));
+        if (tcExact) score += 100;
+        else if (tcPartial) score += 70;
         const oe = normName(String(other.en || "").split(",")[0]);
         const ee = normName(String(entry.en || "").split(",")[0]);
-        if (oe && ee && oe === ee) score += 50;
+        const enExact = !!(oe && ee && oe === ee);
+        if (enExact) score += 50;
         else if (oe && ee && Math.min(oe.length, ee.length) >= 4 &&
                  (oe.includes(ee) || ee.includes(oe))) score += 30;
-        const d = distM(other, { lat: Number(entry.lat), long: Number(entry.long) });
+        const eLat = Number(entry.lat), eLong = Number(entry.long);
+        const hasCoord = validCoord(other.lat, other.long) &&
+            validCoord(eLat, eLong);
+        const d = hasCoord ? distM(other, { lat: eLat, long: eLong })
+                           : Infinity;
         if (d < 60) score += 60;
         else if (d < 160) score += 40;
         else if (d < 320) score += 15;
+        /* 對站距離門檻：同名但相距太遠係另一處同名站，唔對應；
+           300 米外要中英文名都完全相同先考慮；
+           無座標又無中文全名（或中英雙重佐證）唔對應；
+           無中文名佐證又相距 160 米外唔靠英文名亂配 */
+        if (hasCoord && d > 600) return -1;
+        if (hasCoord && d > 300 && !(tcExact && enExact))
+            score = Math.min(score, 69);
+        if (!hasCoord && !tcExact && !(tcPartial && enExact))
+            score = Math.min(score, 69);
+        if (!tcExact && !tcPartial && (!hasCoord || d >= 160))
+            score = Math.min(score, 69);
         return score;
     }
     /* 站序對應：DP 對齊（保持次序、每站用一次），
@@ -206,38 +404,54 @@ const EtaApi = (() => {
         }
         return map; /* other index -> 項目站 index，-1 無對應 */
     }
-    /* 合併兩邊 ETA：排序，去重（同一班兩邊都有時時間接近；
-       0.5 分鐘內當同一班，密班次相隔 1 分鐘唔誤刪） */
+    /* 合併兩邊 ETA：排序，去重收窄至 0.25 分鐘（15 秒）內
+       先當同一班兩邊都有；密班次相隔約 30 秒嘅兩班唔誤刪 */
     function mergeEtas(a, b) {
         const out = [];
-        (a || []).concat(b || []).filter(m => m != null && isFinite(m))
-            .sort((x, y) => x - y).forEach(m => {
-                if (!out.length || m - out[out.length - 1] > 0.5) out.push(m);
-            });
+        cleanEtas((a || []).concat(b || [])).forEach(m => {
+            if (!out.length || m - out[out.length - 1] > 0.25)
+                out.push(m);
+        });
         return out.slice(0, 6);
     }
-    /* 攞另一間公司 ETA，對應返項目站序 */
-    async function otherEtas(project, otherCompany, info) {
-        const result = { outbound: blank(project.outbound),
-                         inbound: blank(project.inbound),
-                         unknown: { outbound: blank(project.outbound).map(() => false),
-                                    inbound: blank(project.inbound).map(() => false) } };
+    /* 攞另一間公司 ETA，對應返項目站序；只抓指定方向 */
+    async function otherEtas(project, otherCompany, info, dirs) {
+        const result = blankResult(project, dirs, false);
         const route = otherCompany === "CTB" ? info.ctbRoute : info.kmbRoute;
         const outDir = otherDirForOutbound(project, route.orig_tc, route.dest_tc);
         const dirOf = { outbound: outDir,
                         inbound: outDir === "outbound" ? "inbound" : "outbound" };
         const mappings = {};
-        for (const dir of ["outbound", "inbound"]) {
+        for (const dir of dirs) {
             const others = await otherStops(otherCompany, project.routeNo, dirOf[dir]);
-            mappings[dir] = { others, map: mapStops(others, project[dir]) };
+            const map = mapStops(others, project[dir]);
+            mappings[dir] = { others, map };
+            const mapped = map.filter(x => x >= 0).length;
+            if (others.length && mapped < others.length * 0.5)
+                result.warnings.push({ type: "jointMapLow", dir,
+                    expected: others.length, got: mapped });
         }
         if (otherCompany === "KMB") {
-            const data = (await (await fetch(
-                `https://data.etabus.gov.hk/v1/transport/kmb/route-eta/` +
-                `${encodeURIComponent(project.routeNo)}/1`)).json()).data || [];
+            let data;
+            try {
+                const json = await fetchJson(
+                    `https://data.etabus.gov.hk/v1/transport/kmb/route-eta/` +
+                    `${encodeURIComponent(project.routeNo)}/1`);
+                if (!Array.isArray(json && json.data))
+                    throw new Error("route-eta 格式異常");
+                data = json.data;
+            } catch (e) {
+                dirs.forEach(dir => {
+                    result.unknown[dir] =
+                        blankUnknown(project[dir], true);
+                });
+                result.feedError = true;
+                return result;
+            }
             data.forEach(d => {
                 const dir = (d.dir === "O" ? "outbound" : "inbound") === outDir
                     ? "outbound" : "inbound";
+                if (!mappings[dir]) return;
                 const { others, map } = mappings[dir];
                 const oi = others.findIndex(o => o.seq === Number(d.seq));
                 const idx = oi >= 0 ? map[oi] : -1;
@@ -245,24 +459,29 @@ const EtaApi = (() => {
                 if (m == null || idx < 0) return;
                 result[dir][idx].push(m);
             });
+            dirs.forEach(dir => {
+                result[dir] = result[dir].map(cleanEtas);
+            });
             return result;
         }
         /* 城巴逐站攞；同一 stopId 去回程共用 fetch */
         const etaCache = new Map();
         const jobs = [];
-        for (const dir of ["outbound", "inbound"]) {
+        for (const dir of dirs) {
             const { others, map } = mappings[dir];
             const letter = dirOf[dir] === "outbound" ? "O" : "I";
             others.forEach((o, oi) => {
                 const idx = map[oi];
                 if (idx < 0) return;
                 if (!etaCache.has(o.stopId))
-                    etaCache.set(o.stopId, fetch(
+                    etaCache.set(o.stopId, fetchJson(
                         `https://rt.data.gov.hk/v2/transport/citybus/eta/CTB/` +
-                        `${o.stopId}/${encodeURIComponent(project.routeNo)}`)
-                        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }));
+                        `${o.stopId}/${encodeURIComponent(project.routeNo)}`,
+                        null, 10000));
                 jobs.push(etaCache.get(o.stopId).then(json => {
-                    (json.data || []).filter(d => d.dir === letter)
+                    if (!Array.isArray(json && json.data))
+                        throw new Error("ETA 格式異常");
+                    json.data.filter(d => d.dir === letter)
                         .forEach(d => {
                             const m = mins(d.eta);
                             if (m != null) result[dir][idx].push(m);
@@ -271,145 +490,290 @@ const EtaApi = (() => {
             });
         }
         await Promise.all(jobs);
+        dirs.forEach(dir => {
+            result[dir] = result[dir].map(cleanEtas);
+        });
         return result;
     }
-    async function withJoint(project, primaryCompany, primaryJob) {
-        const info = await jointInfo(String(project.routeNo || "").toUpperCase())
-            .catch(() => null);
-        if (!info) return primaryJob;
+    /* 聯營另一邊進行中請求共用：逾時先顯示主公司時，
+       下次 poll 唔重複發同一批逐站請求 */
+    const otherInFlight = new Map();
+    function otherEtasShared(project, otherCompany, info, dirs) {
+        const sig = dirs.map(dir => {
+            const st = stopEntries(project[dir]);
+            return st.length + ":" +
+                ((st[0] || {}).tc || "") + ">" +
+                ((st[st.length - 1] || {}).tc || "");
+        }).join(";");
+        const key = otherCompany + "|" +
+            String(project.routeNo || "").toUpperCase() + "|" +
+            dirs.slice().sort().join(",") + "|" + sig;
+        if (!otherInFlight.has(key)) {
+            const job = otherEtas(project, otherCompany, info, dirs)
+                .finally(() => {
+                    if (otherInFlight.get(key) === job)
+                        otherInFlight.delete(key);
+                });
+            otherInFlight.set(key, job);
+        }
+        return otherInFlight.get(key);
+    }
+    async function withJoint(project, primaryCompany, primaryJob, dirs) {
+        let info = null, detectionFailed = false;
+        try {
+            /* 偵測逾時唔拖住主公司顯示；偵測結果仍入快取，
+               下次 poll 再合併 */
+            info = await Promise.race([
+                jointInfo(String(project.routeNo || "").toUpperCase()),
+                new Promise(res => setTimeout(() => res(null), 3000))
+            ]);
+        } catch (e) {
+            info = null; detectionFailed = true;
+            /* 偵測失敗只用主公司，唔當無班次 */
+        }
+        const primaryRoute = info && (primaryCompany === "CTB"
+            ? info.ctbRoute : info.kmbRoute);
+        if (!info || !projectEndsMatch(project, primaryRoute)) {
+            const primary = await primaryJob;
+            if (detectionFailed && primary)
+                primary.partialFeedError = true;
+            return primary;
+        }
         const otherCompany = primaryCompany === "CTB" ? "KMB" : "CTB";
+        const otherJob = otherEtasShared(project, otherCompany, info, dirs);
+        /* 主公司先顯示：另一邊 5 秒未回就先用主公司數據，
+           標 partialUnknown／jointPending，下次 poll 再合併；
+           主公司失敗就等另一邊，唔好兩邊都冇先報錯 */
+        const timed = Promise.race([
+            otherJob.then(v => ({ ok: true, v }),
+                          e => ({ ok: false, e })),
+            new Promise(res => setTimeout(
+                () => res({ timeout: true }), 5000))
+        ]);
         const [primary, other] = await Promise.allSettled(
-            [primaryJob, otherEtas(project, otherCompany, info)]);
-        if (primary.status === "rejected" && other.status === "rejected")
+            [primaryJob, timed]);
+        if (primary.status === "rejected" &&
+            (other.status === "rejected" || !other.value.ok)) {
+            if (other.status === "fulfilled" && other.value.timeout) {
+                const late = await otherJob.catch(() => null);
+                if (late) return mergeJoint(project, dirs, null, late, false);
+            }
             throw primary.reason;
+        }
         const a = primary.status === "fulfilled" ? primary.value : null;
-        const b = other.status === "fulfilled" ? other.value : null;
-        const result = { outbound: [], inbound: [],
-                         unknown: { outbound: [], inbound: [] }, joint: true };
+        const pending = other.status === "fulfilled" &&
+            !!other.value.timeout;
+        const b = other.status === "fulfilled" && other.value.ok
+            ? other.value.v : null;
+        return mergeJoint(project, dirs, a, b, pending);
+    }
+    function mergeJoint(project, dirs, a, b, pending) {
+        const result = blankResult(project, dirs, false);
+        result.joint = true;
+        result.jointPending = !!pending;
+        result.warnings = ((a && a.warnings) || [])
+            .concat((b && b.warnings) || []);
+        if (!a || !b || (a && a.feedError) || (b && b.feedError) ||
+            pending)
+            result.partialFeedError = true;
         for (const dir of ["outbound", "inbound"]) {
             const len = Math.max((a && a[dir].length) || 0,
                                  (b && b[dir].length) || 0,
                                  stopEntries(project[dir]).length);
+            result[dir] = [];
+            result.unknown[dir] = [];
+            result.partialUnknown[dir] = [];
             for (let i = 0; i < len; i++) {
-                result[dir].push(mergeEtas(a && a[dir][i], b && b[dir][i]));
-                /* 任一邊載入失敗，該站資料唔完整＝未知，唔當 null 證據 */
-                result.unknown[dir].push(Boolean(
-                    !a || !b ||
-                    (a.unknown && a.unknown[dir][i]) ||
-                    (b.unknown && b.unknown[dir][i])));
+                const merged = mergeEtas(a && a[dir][i], b && b[dir][i]);
+                result[dir].push(merged);
+                const aUnk = !a || !!(a.unknown && a.unknown[dir][i]);
+                const bUnk = !b || !!(b.unknown && b.unknown[dir][i]);
+                /* unknown 分開：任一邊缺失但另一邊已有 ETA，
+                   該 ETA 可用，只標 partialUnknown；
+                   合併後仍空站先係 unknown，唔當無班次證據 */
+                result.partialUnknown[dir].push(aUnk || bUnk);
+                result.unknown[dir].push(
+                    merged.length === 0 && (aUnk || bUnk));
             }
         }
         return result;
     }
 
-    async function fetchEtas(project, outVariant, inVariant) {
-        const company = project.company || "KMB";
+    async function fetchEtas(project, outVariant, inVariant, opts) {
+        const dirs = normDirs(opts);
+        const company = String((project && project.company) || "KMB")
+            .toUpperCase();
+        const variants = {
+            outbound: variantOf(project, "outbound", outVariant, company),
+            inbound: variantOf(project, "inbound", inVariant, company)
+        };
+        if (company === "DB" ||
+            !["KMB", "CTB", "NLB", "GMB", "MTR"].includes(company)) {
+            /* 愉景灣／未知公司無開放實時到站：明示不支援，
+               唔可以用同號路線套用其他公司數據 */
+            const result = blankResult(project, dirs, true);
+            result.unsupported = true;
+            result.unsupportedCompany = company;
+            return result;
+        }
         if (company === "CTB") {
-            return withJoint(project, "CTB", perStop(project,
+            return withJoint(project, "CTB", perStop(project, dirs,
                 entry => entry.stopId &&
                     `https://rt.data.gov.hk/v2/transport/citybus/eta/CTB/` +
                     `${entry.stopId}/${encodeURIComponent(project.routeNo)}`,
-                (json, dir) => (json.data || [])
-                    .filter(d => d.dir === (dir === "outbound" ? "O" : "I"))
-                    .map(d => mins(d.eta)).filter(m => m != null)));
+                (json, dir) => {
+                    if (!Array.isArray(json && json.data))
+                        throw new Error("ETA 格式異常");
+                    return json.data
+                        .filter(d => d.dir ===
+                            (dir === "outbound" ? "O" : "I"))
+                        .map(d => mins(d.eta));
+                }), dirs);
         }
-        if (company === "NLB") {
-            return perStop(project,
-                (entry, dir) => {
-                    const v = dir === "outbound" ? outVariant : inVariant;
-                    return entry.stopId && v &&
-                        `https://rt.data.gov.hk/v2/transport/nlb/stop.php` +
-                        `?action=estimatedArrivals&routeId=${v.service_type}` +
-                        `&stopId=${entry.stopId}&language=zh`;
-                },
-                json => (json.estimatedArrivals || [])
-                    .map(d => mins(d.estimatedArrivalTime))
-                    .filter(m => m != null));
-        }
-        if (company === "GMB") {
-            return perStop(project,
+        if (company === "NLB" || company === "GMB") {
+            const missing = dirs.some(dir =>
+                !variantValid(company, variants[dir]));
+            const result = await perStop(project, dirs,
                 (entry, dir, i) => {
-                    const v = dir === "outbound" ? outVariant : inVariant;
-                    if (!v) return null;
-                    const [routeId, seq] = String(v.service_type).split("-");
+                    const v = variants[dir];
+                    if (!variantValid(company, v)) return null;
+                    if (company === "NLB")
+                        return entry.stopId &&
+                            `https://rt.data.gov.hk/v2/transport/nlb/stop.php` +
+                            `?action=estimatedArrivals&routeId=${v}` +
+                            `&stopId=${entry.stopId}&language=zh`;
+                    const [routeId, seq] = v.split("-");
                     return `https://data.etagmb.gov.hk/eta/route-stop/` +
                         `${routeId}/${seq}/${i + 1}`;
                 },
-                json => ((json.data && json.data.eta) || [])
-                    .map(d => d.diff).filter(m => m != null));
-        }
-        if (company === "MTR") {
-            const result = { outbound: blank(project.outbound),
-                             inbound: blank(project.inbound) };
-            const resp = await fetch(
-                "https://rt.data.gov.hk/v1/transport/mtr/bus/getSchedule", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ language: "zh",
-                        routeName: project.routeNo })
+                json => {
+                    if (company === "NLB") {
+                        if (!Array.isArray(json &&
+                                json.estimatedArrivals))
+                            throw new Error("ETA 格式異常");
+                        return json.estimatedArrivals
+                            .map(d => mins(d.estimatedArrivalTime));
+                    }
+                    if (!json || !json.data ||
+                        !Array.isArray(json.data.eta))
+                        throw new Error("ETA 格式異常");
+                    return json.data.eta.map(d => Number(d.diff));
                 });
-            const data = await resp.json();
-            const byStop = {};
-            (data.busStop || []).forEach(s => {
-                byStop[s.busStopId] = (s.bus || [])
-                    .map(b => Number(b.arrivalTimeInSecond) / 60)
-                    .filter(m => isFinite(m) && m < 600);
-            });
-            [["outbound", project.outbound], ["inbound", project.inbound]]
-                .forEach(([dir, entries]) => {
-                    stopEntries(entries).forEach((entry, i) => {
-                        if (entry.stopId && byStop[entry.stopId])
-                            result[dir][i] = byStop[entry.stopId];
-                    });
-                });
+            if (missing) result.missingVariant = true;
             return result;
         }
-        /* 九巴／龍運：聯營線合併城巴班次 */
-        return withJoint(project, "KMB", kmb(project, outVariant, inVariant));
+        if (company === "MTR") {
+            const result = blankResult(project, dirs, false);
+            try {
+                const data = await fetchJson(
+                    "https://rt.data.gov.hk/v1/transport/mtr/bus/getSchedule", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ language: "zh",
+                            routeName: project.routeNo })
+                    });
+                if (!Array.isArray(data && data.busStop))
+                    throw new Error("ETA 格式異常");
+                const byStop = {};
+                data.busStop.forEach(s => {
+                    byStop[s.busStopId] = cleanEtas((s.bus || [])
+                        .map(b => Number(b.arrivalTimeInSecond) / 60));
+                });
+                dirs.forEach(dir => {
+                    stopEntries(project[dir]).forEach((entry, i) => {
+                        if (entry.stopId &&
+                            Object.prototype.hasOwnProperty.call(
+                                byStop, entry.stopId))
+                            result[dir][i] = byStop[entry.stopId];
+                        else result.unknown[dir][i] = true;
+                    });
+                });
+            } catch (e) {
+                dirs.forEach(dir => {
+                    result.unknown[dir] =
+                        blankUnknown(project[dir], true);
+                });
+                result.feedError = true;
+            }
+            return result;
+        }
+        /* 九巴／龍運：正常班次聯營線合併城巴班次；
+           特別班次（service_type > 1）只用九巴該班次數據，
+           唔合併城巴正常班次污染分段 */
+        const special = dirs.some(dir =>
+            variants[dir] != null && variants[dir] !== "1");
+        const primary = kmb(project, dirs, variants);
+        return special ? primary
+                       : withJoint(project, "KMB", primary, dirs);
+    }
+
+    /* 鋸齒分段起點：第一班 ETA 沿站序上升、突然回落即
+       另一班車分段開始。密班次回落可以細過 1 分鐘，
+       用第二、三班 ETA 佐證：多個名次同時回落先當分段，
+       單一名次細回落當噪聲。unknown 站唔做分段證據。 */
+    function segStartsOfLists(lists, unknownStops) {
+        const starts = [];
+        let lastList = null;
+        (lists || []).forEach((list, j) => {
+            const cur = cleanEtas(list);
+            if (!cur.length || (unknownStops && unknownStops[j]))
+                return;
+            if (!lastList) { starts.push(j); lastList = cur; return; }
+            const drop = lastList[0] - cur[0];
+            let corroborated = false;
+            for (let r = 1; r < 3; r++) {
+                if (lastList[r] != null && cur[r] != null &&
+                    lastList[r] - cur[r] > 0.25)
+                    corroborated = true;
+            }
+            if (drop > 1 || (drop > 0.3 && corroborated))
+                starts.push(j);
+            lastList = cur;
+        });
+        return starts;
+    }
+    /* 鏈式配對同一班車：以下一站預期到站（上站＋逐段行車）
+       為中心揀最接近嘅 ETA，密班次唔會揀咗前車嗰班
+       （前車 ETA 細一個班次間距，離預期較遠） */
+    function chainOf(lists, from, travel) {
+        const out = new Array(lists.length).fill(null);
+        let prevMin = null;
+        for (let i = from; i < lists.length; i++) {
+            let pick = null;
+            if (i === from) pick = lists[i].length ? lists[i][0] : null;
+            else if (prevMin == null)
+                pick = lists[i].length ? lists[i][0] : null;
+            else {
+                const expect = prevMin + ((travel && travel[i - 1]) || 1.5);
+                let bestDiff = Infinity;
+                lists[i].forEach(m => {
+                    if (m < prevMin - 1.5) return;
+                    const diff = Math.abs(m - expect);
+                    if (diff < bestDiff) { bestDiff = diff; pick = m; }
+                });
+                if (pick != null &&
+                    pick < expect - Math.max(3, expect * 0.5))
+                    pick = null; /* 只剩前車 ETA，唔冒充跟隨班次 */
+            }
+            out[i] = pick;
+            if (pick != null) prevMin = pick;
+        }
+        return out;
     }
 
     /* 全線推算巴士位置：套用動態顯示屏搵前／後車嘅分段定位法。
-       各站第一班 ETA 沿站序形成鋸齒分段，ETA 突然回落（>1 分鐘）
-       即另一班車嘅分段開始，分段起點就係嗰班車嘅真實下一站；
-       由分段起點向下游鏈式配對同一班車（取 >= 上站 -1 嘅最細 ETA），
+       各站第一班 ETA 沿站序形成鋸齒分段，分段起點就係嗰班車
+       嘅真實下一站；由分段起點向下游鏈式配對同一班車，
        用鏈式配對嘅相鄰站時間差估算逐段行車時間（長段用返實際時間）。
        巴士位置喺分段起點同上一站之間，按到站分鐘佔該段行車時間
-       比例推算，唔再由段首向後外推多站（分段起點本身已係下一站，
-       外推會將車放得太後／同前車重疊）。
-       分段起點 0 即未從總站開出，位置為負、eta 為開出倒數。
+       比例推算。分段起點 0 即未從總站開出，位置為負、eta 為開出倒數。
        eta null 係無預定班次，唔當 0、唔造假車；null 之後分段
        如同前一分段鏈式配對吻合，係同一班車延續，唔重複計。 */
-    function busPositions(etas) {
-        const lists = (etas || []).map(a =>
-            (a || []).filter(m => m != null && isFinite(m))
-                .slice().sort((x, y) => x - y));
+    function busPositions(etas, unknownStops) {
+        const lists = (etas || []).map(cleanEtas);
         const first = lists.map(a => a.length ? a[0] : null);
-        /* 鋸齒分段起點（與 display.html segStartsOf 相同） */
-        const starts = [];
-        let lastVal = null;
-        first.forEach((cur, j) => {
-            /* null 跳站唔重置：下一站唔自動當新分段（假車） */
-            if (cur == null) return;
-            if (lastVal == null || cur < lastVal - 1) starts.push(j);
-            lastVal = cur;
-        });
-        /* 鏈式配對同一班車（與 display.html busEtasChain 相同） */
-        const chainOf = from => {
-            const out = new Array(lists.length).fill(null);
-            let prevMin = null;
-            for (let i = from; i < lists.length; i++) {
-                let pick = null;
-                if (i === from) pick = first[from];
-                else if (prevMin == null)
-                    pick = lists[i].length ? lists[i][0] : null;
-                else pick = lists[i].find(m => m >= prevMin - 1) ?? null;
-                out[i] = pick;
-                if (pick != null) prevMin = pick;
-            }
-            return out;
-        };
-        const chains = starts.map(chainOf);
-        /* 逐段行車時間：各班鏈式配對相鄰站差嘅中位數 */
+        const starts = segStartsOfLists(lists, unknownStops);
+        let chains = starts.map(s => chainOf(lists, s, null));
         const gapDiffs = lists.map(() => []);
         chains.forEach(ch => {
             for (let i = 0; i + 1 < ch.length; i++) {
@@ -425,39 +789,36 @@ const EtaApi = (() => {
         };
         const fallback = median(gapDiffs.flat()) || 1.5;
         const travel = gapDiffs.map(d => median(d) || fallback);
+        /* 用逐段行車時間再配對一次，密班次分得開前後車 */
+        chains = starts.map(s => chainOf(lists, s, travel));
         const buses = [];
         starts.forEach((s, si) => {
             const eta = first[s];
-            /* null 間隔後嘅分段：前一班鏈式配對到本站嘅時間
-               同本站首班吻合（相差 <=1 分鐘）即同一班車，唔重複 */
             if (si > 0 && s > 0 && first[s - 1] == null) {
                 const pred = chains[si - 1][s];
                 if (pred != null && Math.abs(pred - eta) <= 1) return;
             }
             let pos;
             if (s === 0) {
-                /* 未開出：負位置，eta 為開出倒數（空心圈顯示） */
                 pos = eta <= 0 ? 0 : -eta / (travel[0] || 1.5);
             } else if (eta <= 0) {
-                pos = s; /* 就到／已到下一站 */
+                pos = s;
             } else {
-                /* 喺上一站同分段起點之間；上一站無數據（null）
-                   先容許按行車時間逐站向後推，唔跨有數據嘅站 */
                 let remain = eta, p = s;
                 while (remain > 0 && p > 0) {
                     const t = travel[p - 1] || fallback;
                     if (remain <= t) { p -= remain / t; remain = 0; }
                     else if (first[p - 1] == null) { remain -= t; p -= 1; }
-                    else { p -= 1; remain = 0; } /* 停喺上一站（停站／等候） */
+                    else { p -= 1; remain = 0; }
                 }
                 pos = p;
             }
             buses.push({ pos, eta, nextStop: s });
         });
-        /* 去除位置太接近嘅重複推算（數據噪聲分段） */
         return buses.filter((b, i, arr) =>
             i === 0 || b.pos - arr[i - 1].pos > 0.4);
     }
 
-    return { fetchEtas, stopEntries, busPositions, mergeEtas, mapStops, nameMatch };
+    return { fetchEtas, stopEntries, busPositions, mergeEtas, mapStops,
+             nameMatch, variantOf, segStartsOfLists, chainOf };
 })();

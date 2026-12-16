@@ -65,26 +65,56 @@ function isLwbRoute(routeNo) {
         /^N(42|64)/.test(routeNo);
 }
 
-window.addEventListener("DOMContentLoaded", () => {
+/* ---------- localStorage 寫入失敗提示 ----------
+   草稿／資料庫／站點索引任何一項寫入失敗（配額滿或被封鎖）
+   都要在頁頂橫額明示，成功寫入後才清除該項警告；
+   不得在寫入失敗時報告儲存成功。 */
+const storageWarnings = new Map();
+function setStorageWarning(source, message) {
+    if (message) storageWarnings.set(source, message);
+    else storageWarnings.delete(source);
+    const el = $("storageStatus");
+    if (!el) return;
+    el.textContent = Array.from(storageWarnings.values()).join(" ");
+    el.hidden = storageWarnings.size === 0;
+}
+function storageFailureText(what) {
+    return `${what}未能儲存到瀏覽器（儲存空間可能已滿或被封鎖），` +
+        "重新載入頁面後可能消失；請先匯出資料庫檔案備份。";
+}
+
+window.addEventListener("DOMContentLoaded", async () => {
     APP.canvas = $("routeCanvas");
     APP.canvas.width = PAGE.width;
     APP.canvas.height = PAGE.height;
     APP.ctx = APP.canvas.getContext("2d");
     bindEvents();
     APP.loading = true;
-    restoreDraftOrShare().then(restored => {
+    let restoreWarning = "";
+    try {
+        const restored = await restoreDraftOrShare();
+        restoreWarning = restored.warning || "";
+        if (restored.restored) projectToUI();
+    } catch (err) {
+        /* 草稿／分享連結載入失敗：回復空白項目，不留畸形狀態，
+           亦不讓 loading 旗標卡住令之後所有編輯被忽略 */
+        APP.project = defaultProject();
+        try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+        try { projectToUI(); } catch (e) {}
+        restoreWarning = "草稿或分享連結資料已損壞，已清除並回復空白路線圖。";
+    } finally {
         APP.loading = false;
-        if (restored) {
-            projectToUI();
-            const st = $("searchStatus");
-            if (st && APP.project.routeNo)
-                st.textContent = `已回復草稿：路線 ${APP.project.routeNo}。`;
-        }
-        buildSectionColorUI();
-        loadDefaultLogo();
-        loadPresetLogo();
-        generatePreview();
-    });
+    }
+    if (restoreWarning) {
+        updateStatus(restoreWarning, "error");
+    } else if (APP.project.routeNo) {
+        const st = $("searchStatus");
+        if (st) st.textContent = `已回復草稿：路線 ${APP.project.routeNo}。`;
+    }
+    buildSectionColorUI();
+    loadDefaultLogo();
+    loadPresetLogo();
+    generatePreview();
     renderDatabaseList();
 });
 
@@ -106,7 +136,7 @@ function renderMissingList() {
             if (miss.length) items.push({ key, label, i, tc: e.tc, miss });
         });
     });
-    box.innerHTML = "";
+    box.replaceChildren();
     if (!items.length) return;
     const head = document.createElement("div");
     head.className = "missing-head";
@@ -160,11 +190,12 @@ let displaySyncTimer = null;
 let displayChannel = null;
 try { displayChannel = new BroadcastChannel("rmg-display"); } catch (e) {}
 function publishDisplaySync(savedAt) {
-    if (!APP.project || !APP.project.routeNo) return null;
+    const clean = sanitizeProjectData(APP.project, { requireRouteNo: true });
+    if (!clean) return null;
     const payload = {
         savedAt: savedAt || Date.now(),
         sessionId: displaySessionId,
-        project: cloneProject(APP.project)
+        project: clean
     };
     try { localStorage.setItem(DISPLAY_SYNC_KEY, JSON.stringify(payload)); }
     catch (e) {}
@@ -180,11 +211,21 @@ function scheduleDraftSave() {
     if (APP.loading) return;
     clearTimeout(draftTimer);
     draftTimer = setTimeout(() => {
+        /* 只儲存清洗後的項目，畸形欄位不會經草稿長期毒化 */
+        const clean = sanitizeProjectData(APP.project,
+            { requireRouteNo: true });
         try {
-            localStorage.setItem(DRAFT_KEY, JSON.stringify({
-                savedAt: Date.now(), project: cloneProject(APP.project)
-            }));
-        } catch (e) {}
+            if (!clean) {
+                localStorage.removeItem(DRAFT_KEY);
+            } else {
+                localStorage.setItem(DRAFT_KEY, JSON.stringify({
+                    savedAt: Date.now(), project: clean
+                }));
+            }
+            setStorageWarning("draft", null);
+        } catch (e) {
+            setStorageWarning("draft", storageFailureText("草稿"));
+        }
     }, 600);
 }
 function loadPresetLogo() {
@@ -195,7 +236,8 @@ function loadPresetLogo() {
     img.src = preset.logo;
 }
 async function encodeShare(project) {
-    const bytes = new TextEncoder().encode(JSON.stringify(project));
+    const clean = sanitizeProjectData(project) || defaultProject();
+    const bytes = new TextEncoder().encode(JSON.stringify(clean));
     if (window.CompressionStream) {
         const stream = new Blob([bytes]).stream()
             .pipeThrough(new CompressionStream("gzip"));
@@ -207,33 +249,82 @@ async function encodeShare(project) {
         .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 async function decodeShare(text) {
+    if (typeof text !== "string" || text.length > 2000000 ||
+        !/^[gr]\.[A-Za-z0-9_-]+$/.test(text)) {
+        throw new Error("invalid share link");
+    }
     const [kind, data] = [text.slice(0, 1), text.slice(2)];
     const bin = atob(data.replace(/-/g, "+").replace(/_/g, "/"));
     const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    let jsonText;
     if (kind === "g") {
+        /* 邊解壓邊計大小，超限即中止，避免解壓炸彈耗盡記憶體 */
         const stream = new Blob([bytes]).stream()
             .pipeThrough(new DecompressionStream("gzip"));
-        return JSON.parse(await new Response(stream).text());
-    }
-    return JSON.parse(new TextDecoder().decode(bytes));
-}
-async function restoreDraftOrShare() {
-    try {
-        const m = location.hash.match(/#p=([gr]\.[A-Za-z0-9_-]+)/);
-        if (m) {
-            APP.project = Object.assign(defaultProject(), await decodeShare(m[1]));
-            return true;
-        }
-        const raw = localStorage.getItem(DRAFT_KEY);
-        if (raw) {
-            const draft = JSON.parse(raw);
-            if (draft.project && draft.project.routeNo) {
-                APP.project = Object.assign(defaultProject(), draft.project);
-                return true;
+        const reader = stream.getReader();
+        const chunks = [];
+        let total = 0;
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            total += value.byteLength;
+            if (total > 5000000) {
+                try { await reader.cancel(); } catch (e) {}
+                throw new Error("share link too large");
             }
+            chunks.push(value);
         }
-    } catch (e) {}
-    return false;
+        const merged = new Uint8Array(total);
+        let offset = 0;
+        chunks.forEach(chunk => { merged.set(chunk, offset); offset += chunk.byteLength; });
+        jsonText = new TextDecoder().decode(merged);
+    } else {
+        if (bytes.byteLength > 5000000) throw new Error("share link too large");
+        jsonText = new TextDecoder().decode(bytes);
+    }
+    const clean = sanitizeProjectData(JSON.parse(jsonText),
+        { requireRouteNo: true });
+    if (!clean) throw new Error("invalid share project");
+    return clean;
+}
+
+/* 回傳 { restored, warning }：分享連結損壞時退回草稿；
+   草稿損壞時清除草稿並警告，之後每次開啟不再重複失敗。 */
+async function restoreDraftOrShare() {
+    let warning = "";
+    const m = location.hash.match(/#p=([gr]\.[A-Za-z0-9_-]+)/);
+    if (m) {
+        try {
+            APP.project = await decodeShare(m[1]);
+            return { restored: true, warning: "" };
+        } catch (e) {
+            warning = "分享連結資料不正確或已損壞，未有載入。";
+        }
+    }
+    let raw = null;
+    try {
+        raw = localStorage.getItem(DRAFT_KEY);
+    } catch (e) {
+        return { restored: false,
+            warning: warning || "瀏覽器儲存空間無法讀取，草稿未有回復。" };
+    }
+    if (!raw) return { restored: false, warning };
+    try {
+        const draft = JSON.parse(raw);
+        const clean = draft && typeof draft === "object" &&
+            !Array.isArray(draft)
+            ? sanitizeProjectData(draft.project, { requireRouteNo: true })
+            : null;
+        if (!clean) throw new Error("invalid draft");
+        APP.project = clean;
+        return { restored: true, warning };
+    } catch (e) {
+        try { localStorage.removeItem(DRAFT_KEY); } catch (err) {}
+        APP.project = defaultProject();
+        return { restored: false,
+            warning: (warning ? warning + " " : "") +
+                "草稿資料已損壞，已清除並回復空白路線圖。" };
+    }
 }
 
 /* ---------- UI <-> project ---------- */
@@ -273,6 +364,9 @@ function uiToProject() {
 }
 
 function projectToUI() {
+    /* 入 UI 前一律清洗：匯入／草稿／分享連結的畸形欄位
+       （terminusTop: null、sectionColors 惡意字串等）在此歸一化 */
+    APP.project = sanitizeProjectData(APP.project) || defaultProject();
     const p = APP.project;
     $("routeInput").value = p.routeNo || "";
     $("companySelect").value = p.company || "KMB";
@@ -310,10 +404,6 @@ function projectToUI() {
     $("interchangeText").value = p.interchangeText || "";
     $("fareNoteText").value = p.fareNoteText || "";
     $("effectiveDate").value = p.effectiveDate || "";
-    if (!p.sectionColors || !p.sectionColors.length) {
-        p.sectionColors = SECTION_COLORS.slice();
-    }
-    if (!p.specialColor) p.specialColor = "#d9d9d9";
     buildSectionColorUI();
     syncSpecialColorUI();
 }
@@ -323,21 +413,40 @@ function projectToUI() {
 function buildSectionColorUI() {
     const box = $("sectionColors");
     if (!box) return;
-    const colors = APP.project.sectionColors && APP.project.sectionColors.length
-        ? APP.project.sectionColors : SECTION_COLORS;
-    box.innerHTML = "";
+    /* 顏色先驗證為 #rrggbb 才入 DOM，並以 DOM API 建立節點，
+       匯入的惡意字串（例如 "><img onerror=...>）永不拼入 innerHTML */
+    const rawColors = Array.isArray(APP.project.sectionColors) &&
+        APP.project.sectionColors.length
+        ? APP.project.sectionColors.slice(0, 32) : SECTION_COLORS;
+    const colors = rawColors.map((color, i) => sanitizeHexColor(color,
+        SECTION_COLORS[i % SECTION_COLORS.length]));
+    APP.project.sectionColors = colors;
+    box.replaceChildren();
     colors.forEach((hex, i) => {
         const cmyk = hexToCmyk(hex);
         const row = document.createElement("div");
         row.className = "color-row";
-        row.innerHTML =
-            `<span class="color-name">第${i + 1}段 ${SECTION_COLOR_NAMES[i] || ""}</span>` +
-            `<input type="color" value="${hex}" aria-label="第${i + 1}段顏色">` +
-            ["c", "m", "y", "k"].map(ch =>
-                `<span class="cmyk-label">${ch.toUpperCase()}</span>` +
-                `<input class="cmyk" type="number" min="0" max="100" value="${cmyk[ch]}" data-ch="${ch}">`
-            ).join("");
-        const colorInput = row.querySelector('input[type="color"]');
+        const name = document.createElement("span");
+        name.className = "color-name";
+        name.textContent = `第${i + 1}段 ${SECTION_COLOR_NAMES[i] || ""}`;
+        const colorInput = document.createElement("input");
+        colorInput.type = "color";
+        colorInput.value = hex;
+        colorInput.setAttribute("aria-label", `第${i + 1}段顏色`);
+        row.append(name, colorInput);
+        ["c", "m", "y", "k"].forEach(ch => {
+            const label = document.createElement("span");
+            label.className = "cmyk-label";
+            label.textContent = ch.toUpperCase();
+            const input = document.createElement("input");
+            input.className = "cmyk";
+            input.type = "number";
+            input.min = "0";
+            input.max = "100";
+            input.value = cmyk[ch];
+            input.dataset.ch = ch;
+            row.append(label, input);
+        });
         colorInput.addEventListener("input", () => {
             APP.project.sectionColors[i] = colorInput.value;
             const c2 = hexToCmyk(colorInput.value);
@@ -359,7 +468,8 @@ function buildSectionColorUI() {
 }
 
 function syncSignColorUI() {
-    const hex = APP.project.signCustomColor || "#000000";
+    const hex = sanitizeHexColor(APP.project.signCustomColor, "#000000");
+    APP.project.signCustomColor = hex;
     $("signCustomColor").value = hex;
     const cmyk = hexToCmyk(hex);
     $("signC").value = cmyk.c;
@@ -369,7 +479,8 @@ function syncSignColorUI() {
 }
 
 function syncSpecialColorUI() {
-    const hex = APP.project.specialColor || "#d9d9d9";
+    const hex = sanitizeHexColor(APP.project.specialColor, "#d9d9d9");
+    APP.project.specialColor = hex;
     $("specialColor").value = hex;
     const cmyk = hexToCmyk(hex);
     $("specialC").value = cmyk.c;
@@ -405,6 +516,36 @@ function loadDefaultLogo() {
             img.src = src;
         });
     hwImg.src = "assets/highway-sign.png";
+}
+
+/* 動態選項一律以 DOM + textContent 建立，外部資料（API／匯入）
+   的文字永不拼入 innerHTML */
+function fillSelectOptions(select, items) {
+    select.replaceChildren();
+    items.forEach(item => {
+        const option = document.createElement("option");
+        option.value = String(item.value);
+        option.textContent = String(item.label);
+        if (item.selected) option.selected = true;
+        select.appendChild(option);
+    });
+}
+
+/* 站點索引（快取或檔案）逐項驗證型別，畸形項目丟棄 */
+function cleanStopIndex(value) {
+    if (!Array.isArray(value)) return [];
+    return value.filter(s => s && typeof s === "object" &&
+        !Array.isArray(s) && typeof s.tc === "string" && s.tc.trim() &&
+        typeof s.lat === "number" && Number.isFinite(s.lat) &&
+        Math.abs(s.lat) <= 90 &&
+        typeof s.long === "number" && Number.isFinite(s.long) &&
+        Math.abs(s.long) <= 180)
+        .map(s => ({
+            tc: s.tc.trim().slice(0, 300),
+            en: typeof s.en === "string" ? s.en.trim().slice(0, 500) : "",
+            co: typeof s.co === "string" ? s.co.trim().slice(0, 100) : "",
+            lat: s.lat, long: s.long
+        }));
 }
 
 function updateStatus(message, type) {
@@ -542,9 +683,9 @@ function bindEvents() {
             APP.editTarget = "outbound";
             $("editTarget").value = "outbound";
             const fill = (id, versions) => {
-                $(id).innerHTML = versions.map((v, i) =>
-                    `<option value="${i}">${v.label}</option>`).join("") ||
-                    `<option value="0">（無資料）</option>`;
+                fillSelectOptions($(id), versions.length
+                    ? versions.map((v, i) => ({ value: i, label: v.label }))
+                    : [{ value: 0, label: "（無資料）" }]);
             };
             fill("hkbusRouteVersion", data.routeVersions);
             fill("hkbusTtVersion", data.timetableVersions);
@@ -693,17 +834,27 @@ function bindEvents() {
         try {
             const base = await (await fetch("assets/stop-index.json")).json();
             const have = new Set(out.map(x => x.tc + x.lat.toFixed(4) + x.long.toFixed(4)));
-            base.forEach(x => {
+            cleanStopIndex(base).forEach(x => {
                 const k = x.tc + (+x.lat).toFixed(4) + (+x.long).toFixed(4);
                 if (!have.has(k)) out.push(x);
             });
         } catch (e) {}
+        let saved = false;
         if (out.length > 1000) {
-            try { localStorage.setItem("rmg-stop-index-v2", JSON.stringify(out)); }
-            catch (e) {}
+            try {
+                localStorage.setItem("rmg-stop-index-v2", JSON.stringify(out));
+                saved = true;
+                setStorageWarning("stopIndex", null);
+            } catch (e) {
+                setStorageWarning("stopIndex",
+                    storageFailureText("全港站點索引"));
+            }
             stopIndex = out;
+        } else {
+            setStorageWarning("stopIndex",
+                "全港站點索引資料不完整，未有儲存，現有索引保持不變。");
         }
-        return out.length;
+        return { count: out.length, saved };
     };
     $("refreshDataBtn").addEventListener("click", async () => {
         const btn = $("refreshDataBtn");
@@ -712,10 +863,18 @@ function bindEvents() {
         try {
             const counts = await BusApi.refreshAll();
             await GovData.clearCache();
-            counts["全港站點"] = await refreshStopIndex();
-            updateStatus("資料已更新：" + Object.entries(counts)
-                .map(([k, v]) => `${k} ${v}`).join("、") +
-                "；運輸署時間表／車費快取已清除，下次載入取得最新資料。", "success");
+            const stopIndexResult = await refreshStopIndex();
+            counts["全港站點"] = stopIndexResult.count;
+            const summary = Object.entries(counts)
+                .map(([k, v]) => `${k} ${v}`).join("、");
+            if (stopIndexResult.saved) {
+                updateStatus("資料已更新：" + summary +
+                    "；運輸署時間表／車費快取已清除，下次載入取得最新資料。", "success");
+            } else {
+                updateStatus("資料已取得：" + summary +
+                    "；但全港站點索引未能儲存到瀏覽器（儲存空間可能已滿或被封鎖），" +
+                    "只在目前頁面有效，重新載入後會回復舊索引。", "error");
+            }
             if ($("routeInput").value.trim()) await searchRoute();
         } catch (err) {
             updateStatus("更新失敗：" + err.message, "error");
@@ -725,15 +884,33 @@ function bindEvents() {
         if (e.key === "Enter") searchRoute();
     });
     $("outboundSelect").addEventListener("change", async () => {
-        syncInboundSelection();
-        await loadOutbound();
-        if (APP.project.layout === "dual") await loadInbound();
+        APP.loading = true;
+        try {
+            syncInboundSelection();
+            await loadOutbound();
+            if (APP.project.layout === "dual") await loadInbound();
+        } catch (err) {
+            updateStatus(`載入失敗：${err.message}`, "error");
+        } finally {
+            /* 部分失敗（例如去程成功、回程失敗）都要重置，
+               否則之後編輯／草稿儲存會被 loading 旗標擋住 */
+            APP.loading = false;
+        }
         projectToUI();
         generatePreview();
         if (APP.refreshEtaIfOn) APP.refreshEtaIfOn();
     });
     $("returnSelect").addEventListener("change", async () => {
-        await loadInbound();
+        APP.loading = true;
+        try {
+            await loadInbound();
+        } catch (err) {
+            updateStatus(`載入失敗：${err.message}`, "error");
+        } finally {
+            APP.loading = false;
+        }
+        projectToUI();
+        generatePreview();
         if (APP.refreshEtaIfOn) APP.refreshEtaIfOn();
     });
     $("loopPoint").addEventListener("change", () => {
@@ -772,7 +949,7 @@ function bindEvents() {
     const renderEntryRows = APP.renderEntryRows = () => {
         uiToProject();
         const box = $("entryRows");
-        box.innerHTML = "";
+        box.replaceChildren();
         APP.project[APP.editTarget].forEach((entry, i) => {
             const row = document.createElement("div");
             row.className = "entry-row" + (entry.manual ? " manual" : "");
@@ -853,24 +1030,29 @@ function bindEvents() {
     $("stopSearch").addEventListener("input", async e => {
         const q = e.target.value.trim().toLowerCase();
         const box = $("stopResults");
-        if (q.length < 1) { box.innerHTML = ""; return; }
+        if (q.length < 1) { box.replaceChildren(); return; }
         if (!stopIndex) {
             box.textContent = "載入全港站點資料…";
             try {
                 const cached = localStorage.getItem("rmg-stop-index-v2");
-                stopIndex = cached ? JSON.parse(cached)
-                    : await (await fetch("assets/stop-index.json")).json();
+                stopIndex = cached ? cleanStopIndex(JSON.parse(cached)) : [];
             } catch (e) {
-                stopIndex = await (await fetch("assets/stop-index.json")).json();
+                stopIndex = [];
+            }
+            if (!stopIndex.length) {
+                stopIndex = cleanStopIndex(
+                    await (await fetch("assets/stop-index.json")).json());
             }
         }
         const hits = rankStopHits(stopIndex, q);
-        box.innerHTML = "";
+        box.replaceChildren();
         hits.forEach(s => {
             const b = document.createElement("button");
             b.className = "stop-result";
-            b.innerHTML = `${s.tc}${s.en ? " " + s.en : ""} ` +
-                `<small>${s.co} · ${s.lat}, ${s.long}</small>`;
+            b.textContent = `${s.tc}${s.en ? " " + s.en : ""} `;
+            const small = document.createElement("small");
+            small.textContent = `${s.co} · ${s.lat}, ${s.long}`;
+            b.appendChild(small);
             b.addEventListener("click", () => {
                 uiToProject();
                 APP.project[APP.editTarget].push({ type: "stop",
@@ -880,7 +1062,7 @@ function bindEvents() {
                     serializeEntries(APP.project[APP.editTarget]);
                 generatePreview();
                 if (!$("entryRows").hidden) renderEntryRows();
-                box.innerHTML = "";
+                box.replaceChildren();
                 e.target.value = "";
             });
             box.appendChild(b);
@@ -1018,18 +1200,24 @@ function bindEvents() {
             dbStatus("請先輸入路線號碼。", "error");
             return;
         }
-        const result = RouteDatabase.upsert(APP.project);
+        let result;
+        try {
+            result = RouteDatabase.upsert(APP.project);
+        } catch (err) {
+            dbStatus(err.message, "error");
+            return;
+        }
         renderDatabaseList();
-        dbStatus(result === "added"
+        reportDatabaseSave(result.saved, result.action === "added"
             ? `已加入路線 ${APP.project.routeNo} 到資料庫。`
-            : `已更新資料庫內的路線 ${APP.project.routeNo}。`, "success");
+            : `已更新資料庫內的路線 ${APP.project.routeNo}。`);
     });
     $("dbBatchPngBtn").addEventListener("click", async () => {
         const routes = RouteDatabase.list();
         if (!routes.length) { dbStatus("資料庫是空的。", "error"); return; }
         dbStatus(`正在匯出 ${routes.length} 條路線…`);
         await downloadBatchPNG(routes.map(r =>
-            Object.assign(defaultProject(), r)));
+            sanitizeProjectData(r, { requireRouteNo: true })).filter(Boolean));
         dbStatus(`已匯出 ${routes.length} 條路線 PNG。`, "success");
     });
     $("dbBatchPdfBtn").addEventListener("click", async () => {
@@ -1037,13 +1225,19 @@ function bindEvents() {
         if (!routes.length) { dbStatus("資料庫是空的。", "error"); return; }
         dbStatus(`正在匯出 ${routes.length} 條路線 PDF…`);
         await downloadBatchPDF(routes.map(r =>
-            Object.assign(defaultProject(), r)));
+            sanitizeProjectData(r, { requireRouteNo: true })).filter(Boolean));
         dbStatus(`已匯出 ${routes.length} 條路線 PDF。`, "success");
     });
     $("dbExportBtn").addEventListener("click", () => {
         uiToProject();
+        let saved = true;
         if (APP.project.routeNo && APP.project.outbound.length) {
-            RouteDatabase.upsert(APP.project);
+            try {
+                saved = RouteDatabase.upsert(APP.project).saved;
+            } catch (err) {
+                dbStatus(err.message, "error");
+                return;
+            }
             renderDatabaseList();
         }
         if (!RouteDatabase.list().length) {
@@ -1051,7 +1245,10 @@ function bindEvents() {
             return;
         }
         const exported = RouteDatabase.exportFile();
-        dbStatus(`已匯出資料庫檔案：共 ${exported.routeCount} 條路線，匯出時間 ${exported.exportedAtLocal}。`, "success");
+        reportDatabaseSave(saved,
+            `已匯出資料庫檔案：共 ${exported.routeCount} 條路線，匯出時間 ${exported.exportedAtLocal}。`,
+            `資料庫檔案已匯出（共 ${exported.routeCount} 條路線），` +
+            "但瀏覽器內的資料庫未能儲存，重新載入後可能回復舊版本；請保留剛匯出的檔案。");
     });
     $("dbImportBtn").addEventListener("click", () => $("dbImportFile").click());
     $("dbImportFile").addEventListener("change", async e => {
@@ -1061,7 +1258,9 @@ function bindEvents() {
         try {
             const result = await RouteDatabase.importFile(file);
             renderDatabaseList();
-            dbStatus(`匯入完成：該 JSON 內含 ${result.routeCount} 條路線，匯出時間 ${result.exportedAtText}；新增 ${result.added} 條、更新 ${result.updated} 條，資料庫現有 ${result.total} 條路線。`, "success");
+            reportDatabaseSave(result.saved,
+                `匯入完成：該 JSON 內含 ${result.routeCount} 條路線，匯出時間 ${result.exportedAtText}；新增 ${result.added} 條、更新 ${result.updated} 條，資料庫現有 ${result.total} 條路線。`,
+                `已讀取該 JSON（內含 ${result.routeCount} 條路線；新增 ${result.added} 條、更新 ${result.updated} 條），但未能儲存到瀏覽器，重新載入後會消失；請立即匯出資料庫檔案備份。`);
         } catch (err) {
             dbStatus(err.message, "error");
         }
@@ -1081,7 +1280,9 @@ function bindEvents() {
             const result = await RouteDatabase.importUrl(url);
             input.value = "";
             renderDatabaseList();
-            dbStatus(`匯入完成：該 JSON 內含 ${result.routeCount} 條路線，匯出時間 ${result.exportedAtText}；新增 ${result.added} 條、更新 ${result.updated} 條，資料庫現有 ${result.total} 條路線。`, "success");
+            reportDatabaseSave(result.saved,
+                `匯入完成：該 JSON 內含 ${result.routeCount} 條路線，匯出時間 ${result.exportedAtText}；新增 ${result.added} 條、更新 ${result.updated} 條，資料庫現有 ${result.total} 條路線。`,
+                `已讀取該 JSON（內含 ${result.routeCount} 條路線；新增 ${result.added} 條、更新 ${result.updated} 條），但未能儲存到瀏覽器，重新載入後會消失；請立即匯出資料庫檔案備份。`);
         } catch (err) {
             dbStatus(err.message || "由網址讀取失敗。", "error");
         } finally {
@@ -1133,6 +1334,7 @@ async function searchRoute() {
     }
     updateStatus(`搜尋路線 ${routeNo} 中…`);
     $("searchBtn").disabled = true;
+    let loadStarted = false;
     try {
         const company = $("companySelect").value;
         const variants = await BusApi.getRouteVariants(company, routeNo);
@@ -1146,11 +1348,11 @@ async function searchRoute() {
         const outbound = variants.filter(v => v.bound === "O");
         const inbound = variants.filter(v => v.bound === "I");
 
-        $("outboundSelect").innerHTML = outbound.map((v, i) =>
-            `<option value="${i}">${variantLabel(v)}</option>`).join("");
-        $("returnSelect").innerHTML =
-            inbound.map((v, i) => `<option value="${i}">${variantLabel(v)}</option>`).join("") +
-            `<option value="-1">不使用（單向）</option>`;
+        fillSelectOptions($("outboundSelect"),
+            outbound.map((v, i) => ({ value: i, label: variantLabel(v) })));
+        fillSelectOptions($("returnSelect"),
+            inbound.map((v, i) => ({ value: i, label: variantLabel(v) }))
+                .concat([{ value: -1, label: "不使用（單向）" }]));
 
         APP.project = defaultProject();
         APP.project.routeNo = routeNo;
@@ -1171,10 +1373,14 @@ async function searchRoute() {
         APP.editTarget = "outbound";
         $("editTarget").value = "outbound";
 
+        loadStarted = true;
         APP.loading = true;
-        await loadOutbound();
-        if (APP.project.layout === "dual") await loadInbound();
-        APP.loading = false;
+        try {
+            await loadOutbound();
+            if (APP.project.layout === "dual") await loadInbound();
+        } finally {
+            APP.loading = false;
+        }
         projectToUI();
         loadPresetLogo();
         generatePreview();
@@ -1185,8 +1391,14 @@ async function searchRoute() {
             (inCount ? `、回程 ${inCount} 項` : "") +
             `，模式：${{ dual: "雙向", single: "單向", circular: "循環線" }[APP.project.layout]}。`, "success");
     } catch (err) {
+        /* 部分失敗（例如去程成功、回程 API 失敗）：先把已載入
+           部分同步到 UI 再預覽，避免舊 UI 內容覆寫新項目 */
+        if (loadStarted) {
+            try { projectToUI(); generatePreview(); } catch (e) {}
+        }
         updateStatus(`載入失敗：${err.message}`, "error");
     } finally {
+        APP.loading = false;
         $("searchBtn").disabled = false;
     }
 }
@@ -1234,7 +1446,8 @@ async function loadOutbound() {
     } else {
         /* 非循環線：清除之前循環點選項 */
         APP.circularStops = null;
-        $("loopPoint").innerHTML = "<option>自動選擇</option>";
+        fillSelectOptions($("loopPoint"),
+            [{ value: "", label: "自動選擇" }]);
         APP.project.terminusBottom = { tc: variant.dest_tc, en: variant.dest_en };
         APP.project.outbound = stops.map(stopToEntry);
     }
@@ -1291,8 +1504,9 @@ function enableCircular() {
 
 function populateLoopPoints(selectedIndex) {
     if (!APP.circularStops) return;
-    $("loopPoint").innerHTML = APP.circularStops.map((s, i) =>
-        `<option value="${i}"${i === selectedIndex ? " selected" : ""}>${s.tc}</option>`).join("");
+    fillSelectOptions($("loopPoint"), APP.circularStops.map((s, i) => ({
+        value: i, label: s.tc || "", selected: i === selectedIndex
+    })));
 }
 
 function applyCircularSplit(idx) {
@@ -1424,6 +1638,20 @@ function dbStatus(message, type) {
     el.className = "status" + (type ? ` status-${type}` : "");
 }
 
+/* 資料庫寫入結果統一回報：saved=false 時顯示警告並掛頁頂橫額，
+   絕不以成功訊息掩蓋配額／封鎖造成的未儲存 */
+function reportDatabaseSave(saved, successMessage, failureMessage) {
+    if (saved) {
+        setStorageWarning("database", null);
+        dbStatus(successMessage, "success");
+    } else {
+        setStorageWarning("database", storageFailureText("資料庫"));
+        dbStatus(failureMessage ||
+            "已在目前頁面更新資料庫，但未能儲存到瀏覽器（儲存空間可能已滿或被封鎖），" +
+            "重新載入後會消失；請立即匯出資料庫檔案備份。", "error");
+    }
+}
+
 function renderDatabaseList() {
     const routes = RouteDatabase.list();
     const container = $("dbList");
@@ -1431,21 +1659,26 @@ function renderDatabaseList() {
         container.innerText = "資料庫暫時是空的。";
         return;
     }
-    container.innerHTML = "";
-    routes.forEach((route, i) => {
+    container.replaceChildren();
+    routes.forEach((rawRoute, i) => {
+        const route = sanitizeProjectData(rawRoute,
+            { requireRouteNo: true });
+        if (!route) return;
         const item = document.createElement("div");
         item.className = "db-item";
-        const layoutName = { dual: "雙向", single: "單向", circular: "循環線" }[route.layout] || "";
-        item.innerHTML =
-            `<span class="db-route"></span>` +
-            `<span class="db-desc"></span>` +
-            `<button data-action="load">載入</button>` +
-            `<button data-action="delete">刪除</button>`;
-        item.querySelector(".db-route").innerText = route.routeNo;
-        item.querySelector(".db-desc").innerText =
+        const layoutName = { dual: "雙向", single: "單向", circular: "循環線", special: "早晚特別班" }[route.layout] || "";
+        const routeEl = document.createElement("span");
+        routeEl.className = "db-route";
+        routeEl.textContent = route.routeNo;
+        const descEl = document.createElement("span");
+        descEl.className = "db-desc";
+        descEl.textContent =
             `${route.terminusTop.tc} ⇄ ${route.terminusBottom.tc}（${layoutName}）`;
-        item.querySelector('[data-action="load"]').addEventListener("click", () => {
-            APP.project = Object.assign(defaultProject(), cloneProject(route));
+        const loadBtn = document.createElement("button");
+        loadBtn.textContent = "載入";
+        loadBtn.addEventListener("click", () => {
+            APP.project = sanitizeProjectData(route,
+                { requireRouteNo: true }) || defaultProject();
             APP.circularStops = null;
             APP.variants = [];
             projectToUI();
@@ -1453,12 +1686,18 @@ function renderDatabaseList() {
             updateStatus(`已由資料庫載入路線 ${route.routeNo}。`, "success");
             window.scrollTo({ top: 0, behavior: "smooth" });
         });
-        item.querySelector('[data-action="delete"]').addEventListener("click", () => {
+        const deleteBtn = document.createElement("button");
+        deleteBtn.textContent = "刪除";
+        deleteBtn.addEventListener("click", () => {
             if (confirm(`刪除資料庫內的路線 ${route.routeNo}？`)) {
-                RouteDatabase.remove(i);
+                const result = RouteDatabase.remove(i);
                 renderDatabaseList();
+                reportDatabaseSave(result.saved,
+                    `已刪除資料庫內的路線 ${route.routeNo}。`,
+                    `已在目前頁面刪除路線 ${route.routeNo}，但未能儲存到瀏覽器，重新載入後可能再次出現。`);
             }
         });
+        item.append(routeEl, descEl, loadBtn, deleteBtn);
         container.appendChild(item);
     });
 }

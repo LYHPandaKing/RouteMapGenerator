@@ -121,7 +121,9 @@ const BusApi = (() => {
         return caches.nlb;
     }
     const GMB_REGIONS = { HKI: "港島", KLN: "九龍", NT: "新界" };
+    let lastPartialError = null;
     async function gmbVariants(routeNo) {
+        const regionErrors = [];
         const results = await Promise.all(Object.keys(GMB_REGIONS).map(async region => {
             try {
                 const data = (await fetchRaw(
@@ -136,8 +138,25 @@ const BusApi = (() => {
                         (r.description_tc && r.description_tc !== "正常班次"
                             ? `・${r.description_tc}` : "")
                 })));
-            } catch (e) { return []; }
+            } catch (e) {
+                regionErrors.push({ region, message: e.message });
+                return [];
+            }
         }));
+        if (regionErrors.length) {
+            /* 部分地區失敗：其餘地區結果照用，但不可靜默，
+               以免誤以為該路線不存在於失敗地區；
+               全部地區失敗則拋出錯誤，不可當作找不到路線。 */
+            lastPartialError = {
+                company: "GMB", routeNo,
+                message: `小巴部分地區查詢失敗（${regionErrors
+                    .map(e => GMB_REGIONS[e.region]).join("、")}）`
+            };
+            if (typeof console !== "undefined" && console.warn)
+                console.warn("[路線搜尋] " + lastPartialError.message);
+            if (regionErrors.length === Object.keys(GMB_REGIONS).length)
+                throw new Error(lastPartialError.message + "，請稍後再試。");
+        }
         return results.flat();
     }
 
@@ -221,7 +240,7 @@ const BusApi = (() => {
         if (!dbCache) dbCache = await (await fetch("assets/db-routes.json")).json();
         return dbCache;
     }
-    async function getRouteVariants(company, routeNo) {
+    async function getRouteVariantsInner(company, routeNo) {
         if (company === "DB") {
             const list = await dbData();
             return list.filter(r => r.route === routeNo).map(r => ({
@@ -314,7 +333,7 @@ const BusApi = (() => {
         }
     }
     const gmbStopCache = new Map();
-    async function getRouteStops(company, routeNo, bound, serviceType) {
+    async function getRouteStopsInner(company, routeNo, bound, serviceType) {
         if (company === "DB") {
             const list = await dbData();
             const r = list.find(x => x.route === routeNo &&
@@ -351,8 +370,8 @@ const BusApi = (() => {
                             `https://data.etagmb.gov.hk/stop/${s.stop_id}`)).data;
                         lat = d.coordinates.wgs84.latitude;
                         long = d.coordinates.wgs84.longitude;
-                    } catch (e) { /* 座標失敗不阻擋 */ }
-                    gmbStopCache.set(s.stop_id, { lat, long });
+                        gmbStopCache.set(s.stop_id, { lat, long });
+                    } catch (e) { /* 座標失敗不阻擋，亦不快取失敗，下次可重試 */ }
                 }
                 return { id: String(s.stop_id), tc: s.name_tc, en: s.name_en, lat, long };
             }));
@@ -397,5 +416,61 @@ const BusApi = (() => {
         }
         return counts;
     }
-    return { getRouteVariants, getSimilarRoutes, getRouteStops, refreshAll };
+    /* variant 識別碼統一欄位：嶼巴 routeId、小巴「routeId-方向序號」、
+       九巴 service_type 等原文同時寫入 variantId 與 serviceType，
+       供 app／動態顯示屏使用，毋須再分辨各公司欄位名。 */
+    function annotateVariant(v) {
+        const id = v && v.service_type != null ? String(v.service_type) : "";
+        v.variantId = id;
+        v.serviceType = id;
+        return v;
+    }
+    async function getRouteVariants(company, routeNo) {
+        const variants = await getRouteVariantsInner(company, routeNo);
+        return (variants || []).map(annotateVariant);
+    }
+
+    let lastVariant = null;
+    /* 搜尋載入站點成功後，將所選 variant 寫入 project，
+       隨草稿／分享連結／動態顯示屏同步一併傳出。
+       app.js 未有將 project 傳入本模組，故經全域 APP 寫入，
+       並核對公司與路線號碼吻合才寫，避免寫入其他路線；
+       日後 app.js 改為傳入 project 時可移除此橋接。
+       回程載入失敗時錯誤照常拋出（不吞掉），去程已寫入的
+       variantId／serviceType 保留。 */
+    function stampProjectVariant(company, routeNo, bound, serviceType) {
+        lastVariant = {
+            company, routeNo, bound,
+            variantId: String(serviceType),
+            serviceType: String(serviceType)
+        };
+        try {
+            const app = typeof APP !== "undefined" ? APP : null;
+            const project = app && app.project;
+            if (!project) return;
+            if (String(project.routeNo || "").toUpperCase() !==
+                String(routeNo || "").toUpperCase()) return;
+            if ((project.company || "KMB") !== company) return;
+            if (typeof applyVariantToProject === "function") {
+                applyVariantToProject(project, bound, serviceType);
+            } else if (bound === "I") {
+                project.variantIdInbound = String(serviceType);
+                project.serviceTypeInbound = String(serviceType);
+            } else {
+                project.variantId = String(serviceType);
+                project.serviceType = String(serviceType);
+            }
+        } catch (e) { /* 無全域 APP（如測試環境）時不阻擋載入 */ }
+    }
+    async function getRouteStops(company, routeNo, bound, serviceType) {
+        const stops = await getRouteStopsInner(
+            company, routeNo, bound, serviceType);
+        stampProjectVariant(company, routeNo, bound, serviceType);
+        return stops;
+    }
+    return {
+        getRouteVariants, getSimilarRoutes, getRouteStops, refreshAll,
+        getLastVariant: () => lastVariant,
+        getLastPartialError: () => lastPartialError
+    };
 })();

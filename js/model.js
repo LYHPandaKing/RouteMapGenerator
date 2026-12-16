@@ -60,6 +60,22 @@ function defaultProject() {
     return {
         routeNo: "",
         company: "KMB",
+        /* 搜尋所選 variant 識別碼（供動態顯示屏查實時到站）：
+           variantId／serviceType 為去程，Inbound 後綴欄為回程，
+           outbound／inbound 前綴欄為 eta.js 約定別名（同值）。
+           嶼巴為 routeId、小巴為「routeId-方向序號」、
+           九巴為 service_type、城巴為 "1"、港鐵巴士為 REFERENCE_ID、
+           愉景灣為 long。兩欄同值：variantId 為通用識別碼，
+           serviceType 保留九巴 service_type 語義。未搜尋時為空字串。 */
+        variantId: "",
+        serviceType: "",
+        variantIdInbound: "",
+        serviceTypeInbound: "",
+        /* eta.js／動態顯示屏約定別名（同值，見 js/eta.js variantOf） */
+        outboundVariantId: "",
+        outboundServiceType: "",
+        inboundVariantId: "",
+        inboundServiceType: "",
         layout: "dual",          /* dual | single | circular */
         signColor: "auto",
         signCustomColor: "#000000",
@@ -99,6 +115,54 @@ function defaultProject() {
 
 function cloneProject(p) {
     return JSON.parse(JSON.stringify(p));
+}
+
+/* 將搜尋所選 variant 寫入 project（bound "O" 去程／"I" 回程）。
+   循環線去程即全程，回程欄同步同一識別碼。 */
+function applyVariantToProject(project, bound, serviceType) {
+    if (!project || serviceType == null || serviceType === "")
+        return project;
+    const id = String(serviceType);
+    if (bound === "I") {
+        project.variantIdInbound = id;
+        project.serviceTypeInbound = id;
+        project.inboundVariantId = id;
+        project.inboundServiceType = id;
+    } else {
+        project.variantId = id;
+        project.serviceType = id;
+        project.outboundVariantId = id;
+        project.outboundServiceType = id;
+        if (project.layout === "circular") {
+            project.variantIdInbound = id;
+            project.serviceTypeInbound = id;
+            project.inboundVariantId = id;
+            project.inboundServiceType = id;
+        }
+    }
+    return project;
+}
+
+/* 讀取某方向 variant；回程未有記錄時退回去程（單向／循環線／舊草稿）。 */
+function variantForBound(project, bound) {
+    if (!project) return { variantId: "", serviceType: "" };
+    if (bound === "I" && (project.variantIdInbound ||
+        project.serviceTypeInbound || project.inboundVariantId ||
+        project.inboundServiceType)) {
+        return {
+            variantId: project.variantIdInbound || project.inboundVariantId ||
+                project.serviceTypeInbound || project.inboundServiceType || "",
+            serviceType: project.serviceTypeInbound ||
+                project.inboundServiceType || project.variantIdInbound ||
+                project.inboundVariantId || ""
+        };
+    }
+    return {
+        variantId: project.variantId || project.outboundVariantId ||
+            project.serviceType || project.outboundServiceType || "",
+        serviceType: project.serviceType || project.outboundServiceType ||
+            project.variantId || project.outboundVariantId || ""
+    };
 }
 
 /* ---------- 條目 <-> 文字 ---------- */

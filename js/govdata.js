@@ -383,21 +383,45 @@ const GovData = (() => {
         return "";
     }
 
-    /* 主入口：按路線號碼載入時間表＋車費＋生效日期 */
+    /* 主入口：按路線號碼載入時間表＋車費＋生效日期。
+       部分失敗（例如車費下載失敗但時間表成功）時保留成功部分，
+       失敗原因放入 warnings 回傳，不可靜默當作全部成功；
+       介面應顯示 warnings。兩者皆失敗才拋出錯誤。 */
     async function loadRouteData(project, onStatus) {
         onStatus("向運輸署開放數據查詢路線中…");
         const routeDirs = await findRoutes(project.routeNo, project);
         if (!routeDirs.length) {
             throw new Error(`運輸署數據找不到路線 ${project.routeNo}。`);
         }
+        const warnings = [];
         onStatus("下載班次數據（GTFS）中…");
-        const tt = await loadTimetable(routeDirs, project.layout, project.timetableMode);
+        let tt = { text: "", fixedOnly: false };
+        try {
+            tt = await loadTimetable(
+                routeDirs, project.layout, project.timetableMode);
+        } catch (err) {
+            warnings.push(`時間表載入失敗：${err.message}`);
+        }
         const timetableText = tt.text;
         onStatus("下載車費數據中（首次約 27MB，之後有快取）…");
-        const fares = await loadFares(routeDirs, project);
+        let fares = null;
+        try {
+            fares = await loadFares(routeDirs, project);
+        } catch (err) {
+            warnings.push(`車費載入失敗：${err.message}`);
+        }
+        if (!timetableText && !fares) {
+            throw new Error(warnings.join("；") ||
+                `運輸署數據找不到路線 ${project.routeNo} 的時間表及車費。`);
+        }
+        if (warnings.length && typeof console !== "undefined" && console.warn)
+            console.warn("[運輸署數據] " + warnings.join("；"));
         const route = routeDirs[0].route;
         const effectiveDate = await loadEffectiveDate();
-        return { route, timetableText, fixedOnly: tt.fixedOnly, fares, effectiveDate };
+        return {
+            route, timetableText, fixedOnly: tt.fixedOnly,
+            fares, effectiveDate, warnings
+        };
     }
 
     async function clearCache() {
