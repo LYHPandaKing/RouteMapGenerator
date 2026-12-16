@@ -56,11 +56,29 @@ const RouteDatabase = (() => {
         saveLocal();
     }
 
+    /* 匯出時間本地顯示（按讀取者裝置時區），方便分辨資料庫版本 */
+    function formatLocalTime(date) {
+        try {
+            return new Intl.DateTimeFormat("zh-HK", {
+                year: "numeric", month: "2-digit", day: "2-digit",
+                hour: "2-digit", minute: "2-digit", second: "2-digit",
+                hour12: false, timeZoneName: "short"
+            }).format(date);
+        } catch (err) {
+            return date.toLocaleString("zh-HK", { hour12: false });
+        }
+    }
+
     function exportFile() {
+        const now = new Date();
+        const exportedAt = now.toISOString();
+        const exportedAtLocal = formatLocalTime(now);
         const payload = {
             format: FORMAT,
             version: VERSION,
-            exportedAt: new Date().toISOString(),
+            exportedAt,
+            exportedAtLocal,
+            routeCount: routes.length,
             routes
         };
         const blob = new Blob([JSON.stringify(payload, null, 2)],
@@ -70,6 +88,7 @@ const RouteDatabase = (() => {
         a.download = "kmb-route-maps.json";
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        return { exportedAt, exportedAtLocal, routeCount: routes.length };
     }
 
     /* import：合併入現有資料庫（同路線覆寫，其餘保留） */
@@ -86,7 +105,19 @@ const RouteDatabase = (() => {
             if (upsert(project) === "added") added++;
             else updated++;
         });
-        return { added, updated, total: routes.length };
+        /* 匯出時間：以 ISO 欄位為準，按本機時區顯示；
+           舊 JSON 無此欄位（或時間無效）顯示未有記錄 */
+        const exportedDate = data.exportedAt ? new Date(data.exportedAt) : null;
+        const hasExportedAt = exportedDate && !isNaN(exportedDate.getTime());
+        return {
+            added, updated, total: routes.length,
+            routeCount: data.routes.length,
+            exportedAt: hasExportedAt ? exportedDate.toISOString() : null,
+            exportedAtLocal: hasExportedAt ? formatLocalTime(exportedDate) : null,
+            exportedAtText: hasExportedAt
+                ? formatLocalTime(exportedDate)
+                : "未有匯出時間記錄"
+        };
     }
 
     function parseImportText(text) {

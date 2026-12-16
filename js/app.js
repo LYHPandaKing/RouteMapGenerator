@@ -1040,8 +1040,8 @@ function bindEvents() {
             dbStatus("資料庫是空的，請先加入至少一條路線。", "error");
             return;
         }
-        RouteDatabase.exportFile();
-        dbStatus(`已 export 資料庫檔案（共 ${RouteDatabase.list().length} 條路線）。`, "success");
+        const exported = RouteDatabase.exportFile();
+        dbStatus(`已匯出資料庫檔案：共 ${exported.routeCount} 條路線，匯出時間 ${exported.exportedAtLocal}。`, "success");
     });
     $("dbImportBtn").addEventListener("click", () => $("dbImportFile").click());
     $("dbImportFile").addEventListener("change", async e => {
@@ -1051,7 +1051,7 @@ function bindEvents() {
         try {
             const result = await RouteDatabase.importFile(file);
             renderDatabaseList();
-            dbStatus(`匯入完成：新增 ${result.added} 條、更新 ${result.updated} 條，資料庫現有 ${result.total} 條路線。`, "success");
+            dbStatus(`匯入完成：該 JSON 內含 ${result.routeCount} 條路線，匯出時間 ${result.exportedAtText}；新增 ${result.added} 條、更新 ${result.updated} 條，資料庫現有 ${result.total} 條路線。`, "success");
         } catch (err) {
             dbStatus(err.message, "error");
         }
@@ -1071,7 +1071,7 @@ function bindEvents() {
             const result = await RouteDatabase.importUrl(url);
             input.value = "";
             renderDatabaseList();
-            dbStatus(`匯入完成：新增 ${result.added} 條、更新 ${result.updated} 條，資料庫現有 ${result.total} 條路線。`, "success");
+            dbStatus(`匯入完成：該 JSON 內含 ${result.routeCount} 條路線，匯出時間 ${result.exportedAtText}；新增 ${result.added} 條、更新 ${result.updated} 條，資料庫現有 ${result.total} 條路線。`, "success");
         } catch (err) {
             dbStatus(err.message || "由網址讀取失敗。", "error");
         } finally {
