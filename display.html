@@ -444,6 +444,32 @@ function updateHeader() {
     dest.style.fontSize = "";
   }
 }
+/* 首尾站跟總站：同 js/draw.js hideTermini 包含比對一致。
+   例城巴4去程尾站恒生銀行總行大廈，英文含 Connaught Road
+   Central，路線圖按總站 Central 隱藏；動態屏尾站改用
+   總站名中環，唔好原名做總站。保留 stopId/座標供 ETA/GPS。 */
+function normTermName(v) {
+  return String(v || "").replace(/[\s（）()・·\-－—]/g, "");
+}
+function terminusMatch(stop, term) {
+  if (!stop || !term) return false;
+  var n = normTermName(stop.tc), tn = normTermName(term.tc);
+  if (n && tn && (n === tn ||
+      (Math.min(n.length, tn.length) >= 3 &&
+        (n.indexOf(tn) >= 0 || tn.indexOf(n) >= 0)))) return true;
+  var en = normTermName(stop.en).toLowerCase();
+  var ten = normTermName(term.en).toLowerCase();
+  return !!(en && ten && Math.min(en.length, ten.length) >= 5 &&
+    (en.indexOf(ten) >= 0 || ten.indexOf(en) >= 0));
+}
+function renameTerminusStop(stop, term) {
+  if (!terminusMatch(stop, term)) return stop;
+  var c = {};
+  for (var k in stop) c[k] = stop[k];
+  if (term.tc) c.tc = term.tc;
+  if (term.en) c.en = term.en;
+  return c;
+}
 function loadStops() {
   if (project.layout === "circular") {
     /* 循環線同一線路全程站序，唔分去回程。
@@ -471,7 +497,19 @@ function loadStops() {
             loopTc.indexOf(stops[li].tc) >= 0)) { circularLoopIdx = li; break; }
       }
     }
-  } else { stops = stopEntries(project[dir]); circularLoopIdx = -1; }
+  } else {
+    stops = stopEntries(project[dir]).slice();
+    circularLoopIdx = -1;
+    if (stops.length) {
+      var origin = dir === "outbound" ? project.terminusTop
+        : project.terminusBottom;
+      var dest = dir === "outbound" ? project.terminusBottom
+        : project.terminusTop;
+      stops[0] = renameTerminusStop(stops[0], origin);
+      stops[stops.length - 1] =
+        renameTerminusStop(stops[stops.length - 1], dest);
+    }
+  }
   idx = Math.min(idx, Math.max(0, stops.length - 1));
   if (idx < 0 && !(project.welcomeTc || project.welcomeEn)) idx = 0;
   updateHeader();
