@@ -1358,12 +1358,31 @@ function gpsProcess(pos) {
   gpsState = r.state; gpsState.target = ref;
   if (r.advance) gpsAdvance(ref); else tick();
 }
+function showGpsDeniedDialog() {
+  var old = document.getElementById("gpsDeniedDialog");
+  if (old) old.remove();
+  var box = document.createElement("div");
+  box.id = "gpsDeniedDialog";
+  box.setAttribute("role", "alertdialog");
+  box.style.cssText = "position:fixed;inset:0;z-index:99;display:flex;" +
+    "align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:20px";
+  box.innerHTML = '<div style="background:#fff;color:#111;border-radius:14px;' +
+    'padding:20px;max-width:340px;font-size:16px;line-height:1.6">' +
+    '<p style="margin:0 0 12px">裝置或瀏覽器已阻隔讀取 GPS 位置。' +
+    '請在瀏覽器或裝置設定中允許本網站使用定位權限，GPS 跟隨功能方可生效。' +
+    '現已退回實時到站推算。</p>' +
+    '<button type="button" style="width:100%;padding:10px;border:0;' +
+    'border-radius:10px;background:#c8102e;color:#fff;font-size:16px">知道了</button></div>';
+  box.querySelector("button").addEventListener("click", function () { box.remove(); });
+  document.body.appendChild(box);
+}
 function gpsError(err) {
   if (err && err.code === 1) { /* 權限拒絕：退回推算唔卡死 */
     if (gpsDeniedHandled) return;
     gpsDeniedHandled = true;
     gpsMode = false; stopGpsWatch(); updateGpsBtn();
     statusEl.textContent = "GPS 權限被拒，已退回實時到站推算";
+    showGpsDeniedDialog();
     if (follow) {
       preserveTiming = true; schedule = null;
       calibrate().then(tick).catch(function () {});
