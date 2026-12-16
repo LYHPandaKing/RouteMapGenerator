@@ -92,7 +92,7 @@ header { position: relative; }
 #themeToggle { position: absolute; right: 0; top: 4px; }
 
 /* 精簡介面：灰字備註收埋做 i 圖標 hover 顯示；卡片預設摺疊 */
-.info-i { display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; margin-left:6px; border-radius:50%; border:1px solid var(--muted); color:var(--muted); font-size:11px; font-style:italic; font-family:Georgia,serif; cursor:help; position:relative; vertical-align:middle; }
+.info-i { font-weight:400; display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; margin-left:6px; border-radius:50%; border:1px solid var(--muted); color:var(--muted); font-size:11px; font-style:italic; font-family:Georgia,serif; cursor:help; position:relative; vertical-align:middle; }
 .info-i:hover::after { content:attr(data-tip); position:absolute; left:20px; top:-4px; z-index:50; width:260px; background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-size:13px; font-style:normal; font-family:inherit; line-height:1.6; box-shadow:0 4px 16px rgba(0,0,0,.18); white-space:normal; }
 .card.collapsible > h2 { cursor:pointer; margin-bottom:0; }
 .card.collapsible > h2::after { content:"▸"; float:right; color:var(--muted); }
