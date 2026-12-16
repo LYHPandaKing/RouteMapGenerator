@@ -34,6 +34,12 @@
   .next-en-label { font-size:clamp(18px,4.8vw,27px); margin-top:22%; }
   .next-en { font-size:clamp(20px,5.4vw,32px); margin-top:2%;
     text-transform:uppercase; }
+  /* 到達總站多謝頁（Lo 實機片）：黑牌保留路線同總站，
+     白框大字中英，取代結束黑屏 */
+  .thanks-tc { font-size:clamp(34px,9.5vw,56px); font-weight:600;
+    margin-top:18%; line-height:1.35; }
+  .thanks-en { font-size:clamp(20px,5.6vw,34px); margin-top:22%;
+    text-transform:uppercase; line-height:1.3; }
   .list { display:flex; flex-direction:column-reverse; height:100%; }
   .list-row { display:flex; align-items:center; gap:16px; flex:1;
     position:relative; }
@@ -204,7 +210,7 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=268"></script>
+<script src="js/eta.js?v=269"></script>
 <script>
 "use strict";
 var project = null;
@@ -212,8 +218,8 @@ var dir = "outbound";
 var stops = [];
 /* idx -1 = 站序第一項「歡迎乘搭…」，0 起先係第一站 */
 var idx = -1;
-var view = "next";
-var views = ["next", "list", "full", "fullEn"];
+var view = "list"; /* 官方輪換由清單頁開始（Lo 實機片） */
+var views = ["list", "full", "next"];
 var fullPage = 0; /* 粉紅線目前顯示頁（可係未來頁預覽） */
 var circularLoopIdx = -1; /* 循環點喺 stops 嘅索引，過咗黑牌轉另一端總站 */
 var headerEn = false, headerTimer = null, headerView = "";
@@ -416,7 +422,7 @@ function destName(en, afterLoop) {
   return stops.length ? dispStop(stops[stops.length - 1]).tc : "";
 }
 /* 標題牌語言：全線中文畫面中文、全線英文畫面英文；
-   下一站大字／清單畫面每 6 秒輪換期間，前半中文、後半英文總站，
+   下一站大字／清單畫面每 5.5 秒輪換期間，前半中文、後半英文總站，
    同全英畫面一樣最多兩行、長名縮字壓字唔爆牌（路線號保留） */
 var headerLockKey = "";
 /* 黑牌總站名適配：短名維持原大小；長名先按實際可用闊度
@@ -503,7 +509,7 @@ function updateHeader() {
         headerTimer = null;
         headerEn = true;
         updateHeader();
-      }, 3000);
+      }, 2750); /* 5.5 秒頁面中英各半 */
     }
   }
   document.getElementById("routeNo").textContent = project.routeNo || "";
@@ -882,11 +888,13 @@ function currentFullPage() {
   return Math.min(fullPageCount() - 1,
     Math.max(0, Math.floor((idx + 1) / 23)));
 }
-/* 粉紅線輪換：目前頁起逐頁中英，未來頁預覽照顯示，
+/* 官方輪換（Lo 實機片）：清單 -> 粉紅線逐頁（中英）->
+   下一站大字 -> 清單，每頁約 5.5 秒，轉頁硬切無動畫。
+   粉紅線由目前頁起逐頁中英，未來頁預覽照顯示，
    已完成頁唔再顯示。例兩頁、車喺第一頁：
-   next -> list -> 第一頁中文 -> 第一頁英文 ->
-   第二頁中文 -> 第二頁英文 -> next；
-   車已到第二頁：next -> list -> 第二頁中文 -> 第二頁英文 -> next */
+   list -> 第一頁中文 -> 第一頁英文 ->
+   第二頁中文 -> 第二頁英文 -> next -> list；
+   車已到第二頁：list -> 第二頁中文 -> 第二頁英文 -> next */
 function advanceView() {
   var cur = currentFullPage(), total = fullPageCount();
   if (view === "next") { view = "list"; return; }
@@ -994,8 +1002,18 @@ function resetFullToCurrent() {
   fullPage = currentFullPage();
   if (view === "full" || view === "fullEn") view = "full";
 }
+/* 到達總站完成跟隨：多謝頁取代結束黑屏（Lo 實機片），
+   黑牌照常顯示路線同總站，說明欄保留結束文字；
+   總站等開出黑屏不受影響 */
+function renderThanks() {
+  panel.style.padding = "";
+  panel.innerHTML =
+    '<div class="thanks-tc">巴士總站多謝乘搭</div>' +
+    '<div class="thanks-en">Thank You For Travelling</div>';
+}
 function render() {
   updateHeader();
+  if (followEnded) { renderThanks(); return; }
   if (!stops.length) {
     panel.innerHTML = '<div class="empty">此方向暫無站點資料。</div>';
     return;
@@ -1020,11 +1038,13 @@ function setIdx(i) {
 /* 跟隨實時到站期間鎖定手動操作，直至喺控制列取消跟隨 */
 function step(d) { if (follow) return; setIdx(idx + d); }
 
-/* 自動輪換畫面，每 6 秒 */
+/* 自動輪換畫面，每頁約 5.5 秒（官方 5-6 秒，Lo 實機片）；
+   到總站多謝頁停留唔再輪換，直至停止跟隨／切換班次 */
 setInterval(function () {
+  if (followEnded) { render(); return; }
   advanceView();
   render();
-}, 6000);
+}, 5500);
 
 /* 操作：鍵盤、點按左右半屏、左右掃 */
 document.addEventListener("keydown", function (e) {
@@ -1738,7 +1758,7 @@ async function calibrateOnce() {
     (departRank > 0 || busSegStart === 0 || segHere === 0);
   if (followEnded) {
     waitingDepart = false;
-    setBlackout(true);
+    setBlackout(false); /* 多謝頁取代結束黑屏 */
     statusEl.textContent = "實時跟隨到站已結束";
   } else if (notDeparted && departOverdue && !departJump) {
     /* 無下游分段證據：原班次可能已完成／取消，改等下一班
@@ -1770,6 +1790,7 @@ async function calibrateOnce() {
       : "最近車站暫無到站資料");
   schedule = buildSchedule(busEtas, followIdx, Date.now());
   if (idx !== followIdx) setIdx(followIdx);
+  else if (followEnded) render(); /* idx 無變都要出多謝頁 */
   if (gpsMode) {
     if (followEnded) stopGpsWatch();
     else {
@@ -1870,7 +1891,7 @@ function tickOnce() {
    離開 30 米外而且距離連續增加（趨勢向外）先跳下一站，
    市區飄移左右跳動但最終返回原位唔會誤跳。
    總站開出用開車時間（未到開車前 3 分鐘黑屏、唔開 GPS），
-   到達總站用返到站推算確認班次完成先黑屏。
+   到達總站用返到站推算確認班次完成先出多謝頁。
    減耗電：只跟隨中開、取消／關頁／背景停、黑屏等開車
    唔開、取樣節流（近站 100 米內 2 秒、其餘 5 秒）、
    移動少於 10 米唔重算、位置唔上傳。 */
@@ -1984,9 +2005,10 @@ function gpsAdvance(ref) {
   if (ref >= lastIdx && etaUnsupported) {
     /* 無實時到站可確認（愉景灣等）：GPS 已入總站範圍再離開，
        先當班次完成 */
-    followIdx = lastIdx; setIdx(followIdx);
+    followIdx = lastIdx;
     followEnded = true; waitingDepart = false;
-    stopGpsWatch(); setBlackout(true);
+    stopGpsWatch(); setBlackout(false); /* 多謝頁取代結束黑屏 */
+    setIdx(followIdx);
     statusEl.textContent = "實時跟隨到站已結束";
     return;
   }
@@ -2265,6 +2287,7 @@ function stopFollow() {
   gpsLastFixAt = 0; gpsWatchdogAt = 0; gpsErrorCount = 0;
   gpsLastPos = null; gpsLastFixKey = "";
   setBlackout(false);
+  render(); /* 清走多謝頁，回復正常輪換畫面 */
   document.getElementById("followBtn").textContent = "跟隨實時到站";
   document.getElementById("followBtn").classList.remove("active");
   statusEl.textContent = "";
@@ -2296,7 +2319,7 @@ function restoreBusSnapshot(snap) {
   departRank = snap.departRank || 0;
   departAt = snap.departAt || 0; busSegStart = snap.busSegStart;
   waitingDepName = snap.waitingDepName || "";
-  setBlackout(waitingDepart || followEnded);
+  setBlackout(waitingDepart && !followEnded); /* 結束出多謝頁唔黑屏 */
   setIdx(snap.idx);
   document.getElementById("nearStation").value =
     String(Math.max(0, snap.anchorIdx));
