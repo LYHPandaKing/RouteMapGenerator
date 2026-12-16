@@ -1656,9 +1656,9 @@ function showGpsDeniedDialog() {
     "align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:20px";
   box.innerHTML = '<div style="background:#fff;color:#111;border-radius:14px;' +
     'padding:20px;max-width:340px;font-size:16px;line-height:1.6">' +
-    '<p style="margin:0 0 12px">GPS 權限被阻隔，請允許定位權限。' +
+    '<p style="margin:0 0 12px">未能取得 GPS 定位，請允許定位權限。' +
     '' +
-    '現已退回實時到站推算。</p>' +
+    '現改用實時到站推算。</p>' +
     '<button type="button" style="width:100%;padding:10px;border:0;' +
     'border-radius:10px;background:#c8102e;color:#fff;font-size:16px">知道了</button></div>';
   box.querySelector("button").addEventListener("click", function () { box.remove(); });
