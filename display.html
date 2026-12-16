@@ -204,7 +204,7 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=238"></script>
+<script src="js/eta.js?v=265"></script>
 <script>
 "use strict";
 var project = null;
@@ -1177,7 +1177,7 @@ function buildEtaFetchQueue() {
     }, function (e) { failures.add(key); throw e; });
   };
 })();
-function unknownStopsFromFailures(failures) {
+function unknownStopsFromFailures(failures, etaUnknown) {
   var unknown = stops.map(function () { return false; });
   /* 逐站公司無 stopId／無 variant 即無 fetch 嘗試，屬未知 */
   var company = (project && project.company) || "KMB";
@@ -1186,6 +1186,17 @@ function unknownStopsFromFailures(failures) {
       if (company !== "GMB" && !st.stopId) unknown[i] = true;
       if (company !== "CTB") unknown[i] = true; /* display 無 variant */
     });
+  /* eta.js 已分辨載入失敗（含聯營另一間公司失敗）：
+     任一邊失敗該站未知，唔當 null 證據 */
+  if (etaUnknown) {
+    var srcDir = project.layout === "circular" ? "outbound" : dir;
+    (etaUnknown[srcDir] || []).forEach(function (u, i) {
+      var j = i;
+      if (project.layout === "circular")
+        j = i === 0 ? stops.length - 1 : i - 1;
+      if (u && j >= 0 && j < unknown.length) unknown[j] = true;
+    });
+  }
   if (!failures) return unknown;
   /* 只標目前顯示方向嘅失敗站；循環線 ETA 站序首站係總站
      開出，顯示站序總站搬去尾，索引移一位對齊 */
@@ -1249,7 +1260,7 @@ async function calibrate() {
     return a.length ? a[0] : null;
   });
   lastFirsts = rawFirsts;
-  lastUnknownStops = unknownStopsFromFailures(failures);
+  lastUnknownStops = unknownStopsFromFailures(failures, data.unknown);
   lastSegStarts = segStartsOf(rawFirsts);
   var headwayList = depList.length > 1 ? depList
     : (etas[followIdx] || []).slice().sort(function (x, y) { return x - y; });
