@@ -147,6 +147,21 @@
   body.blackout-on #ctlToggle svg { fill:#eee; }
   body.blackout-on .ctl-status { color:#f2f2f2;
     text-shadow:0 1px 3px rgba(0,0,0,.9); }
+  /* 乘車計時（Lo 個人建議）：右下角細字，同長駐說明同一行；
+     齒輪喺上方（bottom:26px），計時喺說明行右端唔遮齒輪，
+     說明欄右邊讓位（見下）唔重疊 */
+  .ride-timer { position:fixed; right:12px; bottom:4px; z-index:12;
+    font-size:11px; line-height:1.25; color:rgba(0,0,0,.55);
+    font-variant-numeric:tabular-nums; white-space:nowrap;
+    pointer-events:none; display:none; }
+  .ride-timer.on { display:block; }
+  body.ride-timer-on .controls.hidden .ctl-status { right:92px; }
+  body.blackout-on .ride-timer { color:#f2f2f2;
+    text-shadow:0 1px 3px rgba(0,0,0,.9); }
+  /* 控制列打開時計時排控制列底行右端，唔遮按鈕 */
+  .controls:not(.hidden) .ride-timer { position:static;
+    width:min(560px,100%); text-align:right; color:#ddd;
+    font-size:12px; }
   /* 控制列打開時說明排喺控制列頂行，唔俾按鈕遮住 */
   .controls:not(.hidden) .ctl-status { position:static; order:-1;
     width:min(560px,100%); color:#ddd; font-size:12px;
@@ -186,6 +201,7 @@
     </div>
   </div>
   <div class="ctl-status" id="ctlStatus"></div>
+  <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
 <script src="js/eta.js?v=238"></script>
@@ -233,9 +249,43 @@ var departOverdueCalibrateFor = 0;
 var gpsDeniedHandled = false; /* 只接受最後一次 calibrate，舊 fetch 唔覆寫新班次 */ /* [{stopIdx, at: epoch ms}] 推算到站時刻 */
 var panel = document.getElementById("panel");
 var statusEl = document.getElementById("ctlStatus");
+var rideTimerEl = document.getElementById("rideTimer");
+var rideStartAt = 0, rideTimerInterval = null;
 function setBlackout(on) {
   document.getElementById("blackout").classList.toggle("on", !!on);
   document.body.classList.toggle("blackout-on", !!on);
+}
+/* 乘車計時：啟動跟隨（實時或 GPS）即開始，逐秒更新；
+   切換 GPS／實時、前車／後車、手動更正都唔重置，
+   停止跟隨先消失重置。黑屏期間保留（淺色，見 CSS）。
+   用開始時刻推算，背景節流返前景仍準確。 */
+function formatRideTime(ms) {
+  var sec = Math.max(0, Math.floor(ms / 1000));
+  var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60),
+      s2 = sec % 60;
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  return h > 0 ? h + ":" + pad(m) + ":" + pad(s2)
+               : pad(m) + ":" + pad(s2);
+}
+function updateRideTimer() {
+  if (!rideStartAt) return;
+  rideTimerEl.textContent = "乘車 " +
+    formatRideTime(Date.now() - rideStartAt);
+}
+function startRideTimer() {
+  if (rideStartAt) return; /* 已計時中，唔重置 */
+  rideStartAt = Date.now();
+  rideTimerEl.classList.add("on");
+  document.body.classList.add("ride-timer-on");
+  updateRideTimer();
+  rideTimerInterval = setInterval(updateRideTimer, 1000);
+}
+function stopRideTimer() {
+  rideStartAt = 0;
+  clearInterval(rideTimerInterval); rideTimerInterval = null;
+  rideTimerEl.classList.remove("on");
+  document.body.classList.remove("ride-timer-on");
+  rideTimerEl.textContent = "乘車 00:00";
 }
 /* 更新資料同步狀態：只記錄網站最新修改，按掣才套用 */
 var displaySessionId = null;
@@ -1396,6 +1446,7 @@ async function calibrate() {
 }
 function tick() {
   var now = Date.now();
+  updateRideTimer();
   /* tick 永不跳站：站序只由 calibrate 嘅 ETA 狀態轉換推進。
      說明永遠讀 followIdx 本站，同畫面下一站同步。 */
   if (waitingDepart) {
@@ -1725,6 +1776,7 @@ function toggleGps() {
   gpsCircularBoarding = false;
   updateGpsBtn();
   if (!follow) {
+    startRideTimer();
     follow = true;
     followIdx = Number(
       document.getElementById("nearStation").value || 0);
@@ -1754,6 +1806,7 @@ function toggleGps() {
 }
 async function startFollow() {
   var session = ++followSession;
+  startRideTimer();
   follow = true;
   document.getElementById("followBtn").textContent = "停止跟隨";
   document.getElementById("followBtn").classList.add("active");
@@ -1771,6 +1824,7 @@ async function startFollow() {
 }
 function stopFollow() {
   if (!follow) return;
+  stopRideTimer();
   followSession++;
   follow = false;
   calibrateGen++; /* 作廢飛行中載入，返嚟唔令黑屏／狀態復活 */
