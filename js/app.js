@@ -961,7 +961,17 @@ function bindEvents() {
             updateStatus("已更換 Logo（只限今次瀏覽，不會隨 JSON export 保存，匯入後需重新上載）。", "success");
         };
         img.onerror = () => updateStatus("Logo 圖片讀取失敗，請用 SVG 或 PNG。", "error");
-        img.src = URL.createObjectURL(file);
+        /* 上載 SVG 無 width/height 時瀏覽器當 300x150，
+           長寬比錯會拉伸：按 viewBox 補尺寸，contain 置中 */
+        if (/svg/i.test(file.type) || /\.svg$/i.test(file.name)) {
+            file.text().then(text => {
+                const vb = text.match(/viewBox\s*=\s*["'][\d.\-\s,]+\s([\d.]+)[\s,]+([\d.]+)["']/);
+                if (vb && !/<svg[^>]*\swidth\s*=/.test(text))
+                    text = text.replace(/<svg/, `<svg width="${vb[1]}" height="${vb[2]}" preserveAspectRatio="xMidYMid meet"`);
+                img.src = URL.createObjectURL(
+                    new Blob([text], { type: "image/svg+xml" }));
+            }).catch(() => { img.src = URL.createObjectURL(file); });
+        } else img.src = URL.createObjectURL(file);
     });
     $("resetLogo").addEventListener("click", () => {
         APP.project.logoBlank = false;
@@ -1461,9 +1471,21 @@ function renderDatabaseList() {
         i.className = "info-i";
         i.textContent = "i";
         i.dataset.tip = h.textContent.trim().replace(/\s+/g, " ");
+        /* i 放喺備註原位，唔塞入 select／label／標題入面：
+           撳唔會開檔案選擇器、唔摺卡、唔俾狀態文字洗走。
+           點擊顯示／收起說明（手機無 hover） */
         const prev = h.previousElementSibling;
-        if (prev) prev.appendChild(i); else h.parentNode.insertBefore(i, h);
-        h.remove();
+        if (prev && prev.tagName === "H2") i.classList.add("keep-visible");
+        i.setAttribute("role", "button");
+        i.setAttribute("aria-label", "說明");
+        i.addEventListener("click", e => {
+            e.preventDefault(); e.stopPropagation();
+            document.querySelectorAll(".info-i.show").forEach(o => {
+                if (o !== i) o.classList.remove("show");
+            });
+            i.classList.toggle("show");
+        });
+        h.replaceWith(i);
     });
     ["hideSupplement", "hideTermini", "terminusSplit", "osmBtn", "govDataBtn"].forEach(id => {
         const btn = document.getElementById(id);
