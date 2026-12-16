@@ -1335,6 +1335,12 @@ function updateGpsBtn() {
   var b = document.getElementById("gpsBtn");
   b.textContent = "GPS 跟隨：" + (gpsMode ? "開" : "關");
   b.classList.toggle("active", gpsMode);
+  /* GPS 模式：前車／後車改做上一站／下一站手動更正，
+     GPS 失靈跳錯站時用家可即時修正；非 GPS 維持前車／後車 */
+  document.getElementById("prevBusBtn").textContent =
+    gpsMode ? "上一站" : "前車";
+  document.getElementById("nextBusBtn").textContent =
+    gpsMode ? "下一站" : "後車";
 }
 function stopGpsWatch() {
   if (gpsWatchId != null && navigator.geolocation)
@@ -1563,12 +1569,51 @@ function restoreBusSnapshot(snap) {
    唔固定喺上車點。後車分段起點 >0 即已開出、行駛中，
    顯示其真實下一站；分段起點 0 或係總站之後開出排班，
    即未開出，按總站原則黑屏至開出前 3 分鐘先顯示。 */
-function shiftBus(d) {
-  if (!follow) return;
-  if (gpsMode) {
-    statusEl.textContent = "GPS 跟隨中：按裝置位置跳站，前車／後車不適用";
+/* GPS 模式手動更正站點：上一站／下一站即時改 followIdx，
+   清走舊 GPS 入站／距離參考，下一個取樣即按新站重新判斷，
+   功能回復正常。跟隨鎖定只鎖畫面手勢，呢兩個掣照用。 */
+function gpsManualStep(d) {
+  if (!follow || !stops.length) return;
+  var newIdx = Math.max(0, Math.min(stops.length - 1, followIdx + d));
+  if (newIdx === followIdx) {
+    statusEl.textContent = "GPS 跟隨中：已在" +
+      (d < 0 ? "第一站" : "總站") + "，下一站" +
+      dispStop(stops[followIdx]).tc;
     return;
   }
+  followIdx = newIdx;
+  followAnchorIdx = newIdx; followStartAt = Date.now();
+  followMinEta = null; followNullStreak = 0; prevFirst = null;
+  gpsState = null; gpsLastDist = null; gpsLastPos = null;
+  gpsLastProcessAt = 0; /* 下個取樣即處理，唔受節流擋 */
+  gpsFallbackEta = false; /* 重新評估座標，缺座標會再退回推算 */
+  followEnded = false;
+  if (newIdx > 0) { waitingDepart = false; gpsDepartDone = true; }
+  setBlackout(waitingDepart);
+  setIdx(newIdx);
+  resetFullToCurrent(); render();
+  statusEl.textContent = "GPS 跟隨中：已手動更正，下一站" +
+    dispStop(stops[newIdx]).tc;
+  if (newIdx >= stops.length - 1) {
+    /* 更正至總站：用返到站推算確認班次完成 */
+    stopGpsWatch();
+    preserveTiming = true; schedule = [];
+    calibrate().then(tick).catch(function () {});
+  } else if (newIdx === 0 && project.layout !== "circular") {
+    /* 更正返總站開出：用開車時間判斷黑屏／離站 */
+    gpsDepartDone = false;
+    preserveTiming = true; schedule = null;
+    calibrate().then(function () {
+      tick(); maybeStartGpsWatch();
+    }).catch(function () { maybeStartGpsWatch(); });
+  } else {
+    maybeStartGpsWatch();
+    tick();
+  }
+}
+function shiftBus(d) {
+  if (!follow) return;
+  if (gpsMode) { gpsManualStep(d); return; }
   var target = Math.max(-2, Math.min(2, busShift + d));
   if (target === busShift) return;
   saveBusSnapshot();
