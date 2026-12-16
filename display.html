@@ -883,6 +883,18 @@ function buildSchedule(busEtas, fromIdx, now) {
       at: busEtas[j] == null ? null : now + busEtas[j] * 60000});
   return built;
 }
+/* 長駐說明實際時間：（HH:MM），用 ETA／開出時刻本身
+   四捨五入到分鐘，唔用「而家＋顯示分鐘」計，避免逐秒
+   tick 時鐘點喺相鄰分鐘之間來回跳。無時刻就唔顯示。 */
+function clockText(at) {
+  if (at == null || !isFinite(at)) return "";
+  var d = new Date(Math.round(at / 60000) * 60000);
+  return "（" + String(d.getHours()).padStart(2, "0") + ":" +
+    String(d.getMinutes()).padStart(2, "0") + "）";
+}
+function afterMinsText(mins, at) {
+  return "約" + mins + "分鐘後" + clockText(at);
+}
 
 /* 跟隨跳站判斷（跟用戶原邏輯）：
    本站 ETA 由 <=2 分鐘跌到 -／0 分鐘（minEta 只記本站，
@@ -1234,7 +1246,8 @@ async function calibrate() {
     setBlackout(true);
     statusEl.textContent = departEta == null
       ? "暫未有班次從" + waitingDepName + "開出"
-      : "約 " + Math.ceil(departEta) + " 分鐘後從" +
+      : afterMinsText(Math.ceil(departEta),
+          departAt || Date.now() + departEta * 60000) + "從" +
         waitingDepName + "開出";
   } else { waitingDepart = false; setBlackout(false); }
   if (isInit && !gpsMode && rawFirsts[followIdx] == null && !waitingDepart &&
@@ -1263,8 +1276,9 @@ function tick() {
       if (gpsMode) { gpsDepartDone = true; maybeStartGpsWatch(); }
     } else {
       statusEl.textContent = departAt
-        ? "約 " + Math.max(1, Math.ceil((departAt - now) / 60000)) +
-          " 分鐘後從" + waitingDepName + "開出"
+        ? afterMinsText(
+            Math.max(1, Math.ceil((departAt - now) / 60000)),
+            departAt) + "從" + waitingDepName + "開出"
         : "暫未有班次從" + waitingDepName + "開出";
       return;
     }
@@ -1293,10 +1307,11 @@ function tick() {
   }
   if (cur && cur.at != null) {
     statusEl.textContent = (gpsMode
-        ? "GPS 跟隨中（總站以到站時間確認）：約 "
-        : "跟隨實時到站中：約 ") +
-      Math.max(0, Math.ceil((cur.at - now) / 60000)) + " 分鐘後到達" +
-      dispStop(stops[followIdx]).tc;
+        ? "GPS 跟隨中（總站以到站時間確認）："
+        : "跟隨實時到站中：") +
+      afterMinsText(
+        Math.max(0, Math.ceil((cur.at - now) / 60000)), cur.at) +
+      "到達" + dispStop(stops[followIdx]).tc;
   } else statusEl.textContent = "跟隨實時到站中：" +
     dispStop(stops[followIdx]).tc + "到站資料確認中";
 }
@@ -1727,7 +1742,8 @@ function shiftBus(d) {
   statusEl.textContent = waitingDepart
     ? (depEtaNow == null
         ? "暫未有班次從" + waitingDepName + "開出"
-        : "約 " + Math.ceil(depEtaNow) + " 分鐘後從" +
+        : afterMinsText(Math.ceil(depEtaNow),
+            departAt || Date.now() + depEtaNow * 60000) + "從" +
           waitingDepName + "開出")
     : "切換至" + (d < 0 ? "前車" : "後車") + "…";
   calibrate().then(tick).catch(function (err) {
