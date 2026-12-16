@@ -1051,10 +1051,36 @@ function bindEvents() {
         try {
             const result = await RouteDatabase.importFile(file);
             renderDatabaseList();
-            dbStatus(`Import 完成：新增 ${result.added} 條、更新 ${result.updated} 條，資料庫現有 ${result.total} 條路線。`, "success");
+            dbStatus(`匯入完成：新增 ${result.added} 條、更新 ${result.updated} 條，資料庫現有 ${result.total} 條路線。`, "success");
         } catch (err) {
             dbStatus(err.message, "error");
         }
+    });
+    const importDatabaseFromUrl = async () => {
+        const input = $("dbImportUrl");
+        const btn = $("dbImportUrlBtn");
+        const url = input.value.trim();
+        if (!url) {
+            dbStatus("請先貼上 JSON 直接檔案網址。", "error");
+            input.focus();
+            return;
+        }
+        btn.disabled = true;
+        dbStatus("正在由網址讀取 JSON 資料庫…");
+        try {
+            const result = await RouteDatabase.importUrl(url);
+            input.value = "";
+            renderDatabaseList();
+            dbStatus(`匯入完成：新增 ${result.added} 條、更新 ${result.updated} 條，資料庫現有 ${result.total} 條路線。`, "success");
+        } catch (err) {
+            dbStatus(err.message || "由網址讀取失敗。", "error");
+        } finally {
+            btn.disabled = false;
+        }
+    };
+    $("dbImportUrlBtn").addEventListener("click", importDatabaseFromUrl);
+    $("dbImportUrl").addEventListener("keydown", e => {
+        if (e.key === "Enter") importDatabaseFromUrl();
     });
 }
 

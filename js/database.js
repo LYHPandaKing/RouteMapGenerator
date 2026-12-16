@@ -73,11 +73,12 @@ const RouteDatabase = (() => {
     }
 
     /* import：合併入現有資料庫（同路線覆寫，其餘保留） */
-    async function importFile(file) {
-        const text = await file.text();
-        const data = JSON.parse(text);
-        if (!data || data.format !== FORMAT || !Array.isArray(data.routes)) {
-            throw new Error("檔案格式不正確，請選擇由本頁 export 的資料庫檔案。");
+    function importData(data) {
+        if (!data || typeof data !== "object" || Array.isArray(data) ||
+            data.format !== FORMAT || !Array.isArray(data.routes) ||
+            data.routes.some(route =>
+                !route || typeof route !== "object" || Array.isArray(route))) {
+            throw new Error("資料格式不正確，請使用由本頁匯出的資料庫 JSON。");
         }
         let added = 0, updated = 0;
         data.routes.forEach(route => {
@@ -88,5 +89,54 @@ const RouteDatabase = (() => {
         return { added, updated, total: routes.length };
     }
 
-    return { list, upsert, remove, exportFile, importFile };
+    function parseImportText(text) {
+        try {
+            return JSON.parse(text);
+        } catch (err) {
+            throw new Error("讀取的內容不是 JSON。請確認網址直接指向 JSON 檔案" +
+                "（例如 GitHub raw 連結），而不是一般網頁或附件預覽頁。");
+        }
+    }
+
+    async function importFile(file) {
+        return importData(parseImportText(await file.text()));
+    }
+
+    /* 由網址手動讀取一次：不儲存網址、不定時更新 */
+    async function importUrl(url) {
+        let parsed;
+        try {
+            parsed = new URL(url);
+        } catch (err) {
+            throw new Error("網址格式不正確，請貼上完整的 JSON 直接檔案網址。");
+        }
+        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+            throw new Error("只支援 http 或 https 網址，請貼上 JSON 直接檔案網址。");
+        }
+        let response;
+        try {
+            response = await fetch(parsed.href, {
+                cache: "no-store",
+                credentials: "omit",
+                redirect: "follow"
+            });
+        } catch (err) {
+            throw new Error("無法讀取該網址。可能是網址不正確，或對方未容許跨站讀取（CORS）。" +
+                "請改用 GitHub raw 連結或其他容許跨站讀取的直接檔案連結。");
+        }
+        if (!response.ok) {
+            throw new Error(`無法讀取該網址（HTTP ${response.status}）。` +
+                "請確認連結直接指向 JSON 檔案，例如 GitHub raw 連結。");
+        }
+        let text;
+        try {
+            text = await response.text();
+        } catch (err) {
+            throw new Error("讀取檔案內容失敗，請確認連結直接指向 JSON 檔案，" +
+                "並容許跨站讀取（CORS）。");
+        }
+        return importData(parseImportText(text));
+    }
+
+    return { list, upsert, remove, exportFile, importFile, importUrl };
 })();
