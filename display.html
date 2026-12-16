@@ -169,6 +169,7 @@ var idx = -1;
 var view = "next";
 var views = ["next", "list", "full", "fullEn"];
 var fullPage = 0; /* 粉紅線目前顯示頁（可係未來頁預覽） */
+var circularLoopIdx = -1; /* 循環點喺 stops 嘅索引，過咗黑牌轉另一端總站 */
 var headerEn = false, headerTimer = null, headerView = "";
 var follow = false;
 var followTimer = null;
@@ -245,9 +246,30 @@ function dispStop(e) {
   }
   return {tc: tc, en: en, type: e.type};
 }
-function destName(en) {
+/* 循環線目的地：未過循環點顯示循環點（terminusBottom），
+   過循環點後改顯示另一端總站（terminusTop，如起點總站），
+   方向／目的地隨經過循環點自動更新。idx 係下一站，
+   idx > 循環點索引即已過循環點。 */
+function circularAfterLoop() {
+  return project && project.layout === "circular" &&
+    circularLoopIdx >= 0 && idx > circularLoopIdx;
+}
+function destName(en, afterLoop) {
   if (!project) return "";
-  var t = dir === "outbound" ? project.terminusBottom : project.terminusTop;
+  var t;
+  if (project.layout === "circular") {
+    var after = afterLoop != null ? afterLoop : circularAfterLoop();
+    t = after ? project.terminusTop : project.terminusBottom;
+    if (en) {
+      if (t && t.en) return t.en;
+      var fb = after ? stops[stops.length - 1] : stops[circularLoopIdx];
+      return fb ? (dispStop(fb).en || "") : "";
+    }
+    if (t && t.tc) return t.tc;
+    var fb2 = after ? stops[stops.length - 1] : stops[circularLoopIdx];
+    return fb2 ? dispStop(fb2).tc : "";
+  }
+  t = dir === "outbound" ? project.terminusBottom : project.terminusTop;
   if (en) {
     if (t && t.en) return t.en;
     return stops.length ? (dispStop(stops[stops.length - 1]).en || "") : "";
@@ -264,14 +286,23 @@ function lockHeaderHeight() {
   var dest = document.getElementById("dest");
   if (!header || !dest || !project) return;
   var key = dir + "|" + destName(false) + "|" + destName(true) +
+    (project.layout === "circular"
+      ? "|" + destName(false, false) + "|" + destName(true, false) +
+        "|" + destName(false, true) + "|" + destName(true, true) : "") +
     "|" + window.innerWidth;
   if (key === headerLockKey && header.style.height) return;
   headerLockKey = key;
   var prevEn = headerEn;
   header.style.height = "auto";
   var heights = [];
-  [false, true].forEach(function (en) {
-    var name = en ? destName(true) : destName(false);
+  /* 循環線量度循環點同另一端總站中英四種，鎖較高者，
+     過循環點切換目的地時黑牌高度唔跳動 */
+  var combos = project.layout === "circular"
+    ? [[false, false], [true, false], [false, true], [true, true]]
+    : [[false], [true]];
+  combos.forEach(function (combo) {
+    var en = combo[0];
+    var name = destName(en, combo[1]);
     if (!name) return;
     dest.textContent = name;
     dest.classList.toggle("en", en);
@@ -339,13 +370,23 @@ function loadStops() {
     if (inn.length && out.length && inn[0].tc === out[out.length - 1].tc)
       inn = inn.slice(1);
     var all = out.concat(inn);
+    /* 循環點＝去程尾站；stops 剔走開頭總站後索引減一 */
+    circularLoopIdx = inn.length && out.length ? out.length - 2 : -1;
     if (all.length > 1) {
       var first = all[0], last = all[all.length - 1];
       stops = (first.tc === last.tc ||
           (first.stopId && first.stopId === last.stopId))
         ? all.slice(1) : all.slice(1).concat([first]);
     } else stops = all;
-  } else stops = stopEntries(project[dir]);
+    if (circularLoopIdx < 0 && project.terminusBottom &&
+        project.terminusBottom.tc) {
+      var loopTc = project.terminusBottom.tc.replace(/（循環線）|\(循環線\)/g, "");
+      for (var li = 0; li < stops.length - 1; li++) {
+        if (stops[li].tc && (stops[li].tc.indexOf(loopTc) >= 0 ||
+            loopTc.indexOf(stops[li].tc) >= 0)) { circularLoopIdx = li; break; }
+      }
+    }
+  } else { stops = stopEntries(project[dir]); circularLoopIdx = -1; }
   idx = Math.min(idx, Math.max(0, stops.length - 1));
   if (idx < 0 && !(project.welcomeTc || project.welcomeEn)) idx = 0;
   updateHeader();
