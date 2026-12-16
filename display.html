@@ -21,7 +21,7 @@
     clip-path:polygon(4% 0,100% 0,100% 100%,0 100%); white-space:nowrap;
     overflow:hidden; display:flex; align-items:center; box-sizing:border-box; flex:none; }
   .header #routeNo { flex:none; }
-  .header .dest { margin-left:.5em; min-width:0; }
+  .header .dest { margin-left:.5em; min-width:0; flex:1 1 auto; }
   /* 全英畫面：總站名同步全英，最多兩行，長名縮字／壓字唔爆牌 */
   .header .dest.en { white-space:normal; text-transform:uppercase;
     line-height:1.08; letter-spacing:.02em; overflow:hidden;
@@ -204,7 +204,7 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=266"></script>
+<script src="js/eta.js?v=268"></script>
 <script>
 "use strict";
 var project = null;
@@ -419,15 +419,58 @@ function destName(en, afterLoop) {
    下一站大字／清單畫面每 6 秒輪換期間，前半中文、後半英文總站，
    同全英畫面一樣最多兩行、長名縮字壓字唔爆牌（路線號保留） */
 var headerLockKey = "";
+/* 黑牌總站名適配：短名維持原大小；長名先按實際可用闊度
+   縮字，極長再壓字（scaleX），中英一致。英文最多兩行，
+   超出兩行逐級縮字。量度同實際顯示共用，高度鎖定唔跳位。 */
+function fitHeaderDest(dest, name, en) {
+  dest.textContent = name;
+  dest.classList.toggle("en", !!en);
+  dest.style.transform = "";
+  dest.style.transformOrigin = "left center";
+  dest.style.fontSize = en
+    ? (name.length > 34 ? "clamp(15px,4vw,22px)"
+      : name.length > 22 ? "clamp(17px,4.6vw,27px)"
+      : name.length > 14 ? "clamp(20px,5.4vw,32px)" : "") : "";
+  var avail = dest.clientWidth;
+  if (!name || !avail) return;
+  var base = parseFloat(getComputedStyle(dest).fontSize) || 24;
+  if (en) {
+    var size = base, guard = 0;
+    while (guard++ < 16 && size > 10 &&
+        (dest.scrollHeight > dest.clientHeight + 2 ||
+         dest.scrollWidth > avail + 2)) {
+      size = Math.max(10, size * 0.92);
+      dest.style.fontSize = size + "px";
+    }
+    if (dest.scrollWidth > avail + 2) {
+      var sxEn = Math.max(0.58, Math.min(1, avail / dest.scrollWidth));
+      dest.style.transform = "scaleX(" + sxEn.toFixed(3) + ")";
+    }
+    return;
+  }
+  var natural = dest.scrollWidth;
+  if (natural <= avail + 1) return;
+  var ratio = avail / natural;
+  /* 先縮字至最多約原大小 68%，餘下靠壓字，字高唔會太細 */
+  var sizeTc = Math.max(15, base * Math.max(ratio, 0.68));
+  dest.style.fontSize = sizeTc + "px";
+  if (dest.scrollWidth > avail + 1) {
+    var sx = Math.max(0.55, Math.min(1, avail / dest.scrollWidth));
+    dest.style.transform = "scaleX(" + sx.toFixed(3) + ")";
+  }
+}
 function lockHeaderHeight() {
   var header = document.getElementById("header");
   var dest = document.getElementById("dest");
   if (!header || !dest || !project) return;
-  var key = dir + "|" + destName(false) + "|" + destName(true) +
+  /* 量度前先寫路線號，否則可用闊度計大咗、長名量度唔準 */
+  document.getElementById("routeNo").textContent = project.routeNo || "";
+  var key = dir + "|" + (project.routeNo || "") + "|" +
+    destName(false) + "|" + destName(true) +
     (project.layout === "circular"
       ? "|" + destName(false, false) + "|" + destName(true, false) +
         "|" + destName(false, true) + "|" + destName(true, true) : "") +
-    "|" + window.innerWidth;
+    "|" + header.clientWidth;
   if (key === headerLockKey && header.style.height) return;
   headerLockKey = key;
   var prevEn = headerEn;
@@ -442,13 +485,7 @@ function lockHeaderHeight() {
     var en = combo[0];
     var name = destName(en, combo[1]);
     if (!name) return;
-    dest.textContent = name;
-    dest.classList.toggle("en", en);
-    dest.style.transform = "";
-    dest.style.fontSize = en
-      ? (name.length > 34 ? "clamp(15px,4vw,22px)"
-        : name.length > 22 ? "clamp(17px,4.6vw,27px)"
-        : name.length > 14 ? "clamp(20px,5.4vw,32px)" : "") : "";
+    fitHeaderDest(dest, name, en);
     heights.push(header.offsetHeight);
   });
   header.style.height = Math.max.apply(null, heights.concat([56])) + "px";
@@ -469,33 +506,14 @@ function updateHeader() {
       }, 3000);
     }
   }
-  lockHeaderHeight();
   document.getElementById("routeNo").textContent = project.routeNo || "";
+  lockHeaderHeight();
   var dest = document.getElementById("dest");
   var showEn = view === "fullEn" ||
     ((view === "next" || view === "list") && headerEn);
   var en = showEn ? destName(true) : "";
-  dest.style.transform = "";
-  if (en) {
-    dest.textContent = en;
-    dest.classList.add("en");
-    var len = en.length;
-    dest.style.fontSize = len > 34 ? "clamp(15px,4vw,22px)"
-      : len > 22 ? "clamp(17px,4.6vw,27px)"
-      : len > 14 ? "clamp(20px,5.4vw,32px)" : "";
-    /* 兩行仍超出牌高／闊就壓字 */
-    if (dest.scrollHeight > dest.clientHeight + 2 ||
-        dest.scrollWidth > dest.clientWidth + 2) {
-      var sx = Math.max(0.62, Math.min(1,
-        dest.clientWidth / Math.max(1, dest.scrollWidth)));
-      dest.style.transformOrigin = "left center";
-      dest.style.transform = "scaleX(" + sx.toFixed(2) + ")";
-    }
-  } else {
-    dest.textContent = destName(false);
-    dest.classList.remove("en");
-    dest.style.fontSize = "";
-  }
+  if (en) fitHeaderDest(dest, en, true);
+  else fitHeaderDest(dest, destName(false), false);
 }
 /* 首尾站跟總站：同 js/draw.js hideTermini 包含比對一致。
    例城巴4去程尾站恒生銀行總行大廈，英文含 Connaught Road
