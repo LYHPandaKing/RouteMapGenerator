@@ -123,6 +123,8 @@
   .ctl-row-station { grid-template-columns:1fr; }
   .ctl-row-follow { grid-template-columns:1fr 1fr; }
   .ctl-row-bus { grid-template-columns:1fr 1fr 1fr; }
+  /* GPS 模式隱藏前車／後車，更新資料佔全行，唔留空位 */
+  .ctl-row-bus.gps-mode { grid-template-columns:1fr; }
   .controls button, .controls select { font:inherit; font-size:15px;
     min-height:44px; padding:8px 10px; border-radius:999px;
     border:1px solid #555; background:#333; color:#eee; cursor:pointer;
@@ -811,8 +813,12 @@ screen.addEventListener("click", function (e) {
   }
   step(e.clientX > window.innerWidth / 2 ? 1 : -1);
 });
-document.getElementById("prevBtn").addEventListener("click", function () { step(-1); });
-document.getElementById("nextBtn").addEventListener("click", function () { step(1); });
+/* 原有上一站／下一站：非跟隨照常上下站；GPS 跟隨中維持生效做
+   手動更正（GPS 參考重計）；非 GPS 跟隨維持鎖定 */
+document.getElementById("prevBtn").addEventListener("click", function () {
+  if (follow && gpsMode) gpsManualStep(-1); else step(-1); });
+document.getElementById("nextBtn").addEventListener("click", function () {
+  if (follow && gpsMode) gpsManualStep(1); else step(1); });
 window.addEventListener("resize", function () {
   headerLockKey = ""; updateHeader(); });
 document.getElementById("dirBtn").addEventListener("click", function () {
@@ -1355,12 +1361,13 @@ function updateGpsBtn() {
   var b = document.getElementById("gpsBtn");
   b.textContent = "GPS 跟隨：" + (gpsMode ? "開" : "關");
   b.classList.toggle("active", gpsMode);
-  /* GPS 模式：前車／後車改做上一站／下一站手動更正，
-     GPS 失靈跳錯站時用家可即時修正；非 GPS 維持前車／後車 */
-  document.getElementById("prevBusBtn").textContent =
-    gpsMode ? "上一站" : "前車";
-  document.getElementById("nextBusBtn").textContent =
-    gpsMode ? "下一站" : "後車";
+  /* GPS 模式：隱藏前車／後車（原有上一站／下一站維持生效做
+     手動更正）；非 GPS 模式顯示前車／後車。行改單欄唔留空位 */
+  document.getElementById("prevBusBtn").style.display =
+    gpsMode ? "none" : "";
+  document.getElementById("nextBusBtn").style.display =
+    gpsMode ? "none" : "";
+  document.querySelector(".ctl-row-bus").classList.toggle("gps-mode", gpsMode);
 }
 function stopGpsWatch() {
   if (gpsWatchId != null && navigator.geolocation)
@@ -1591,7 +1598,8 @@ function restoreBusSnapshot(snap) {
    即未開出，按總站原則黑屏至開出前 3 分鐘先顯示。 */
 /* GPS 模式手動更正站點：上一站／下一站即時改 followIdx，
    清走舊 GPS 入站／距離參考，下一個取樣即按新站重新判斷，
-   功能回復正常。跟隨鎖定只鎖畫面手勢，呢兩個掣照用。 */
+   功能回復正常。跟隨鎖定只鎖畫面手勢／非 GPS 上下站，
+   GPS 模式原有上一站／下一站掣照用。 */
 function gpsManualStep(d) {
   if (!follow || !stops.length) return;
   var newIdx = Math.max(0, Math.min(stops.length - 1, followIdx + d));
@@ -1633,7 +1641,7 @@ function gpsManualStep(d) {
 }
 function shiftBus(d) {
   if (!follow) return;
-  if (gpsMode) { gpsManualStep(d); return; }
+  if (gpsMode) return; /* GPS 模式前車／後車已隱藏 */
   var target = Math.max(-2, Math.min(2, busShift + d));
   if (target === busShift) return;
   saveBusSnapshot();
