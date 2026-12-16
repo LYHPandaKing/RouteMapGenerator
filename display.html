@@ -210,7 +210,7 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=269"></script>
+<script src="js/eta.js?v=270"></script>
 <script>
 "use strict";
 var project = null;
@@ -263,6 +263,7 @@ var panel = document.getElementById("panel");
 var statusEl = document.getElementById("ctlStatus");
 var rideTimerEl = document.getElementById("rideTimer");
 var rideStartAt = 0, rideTimerInterval = null;
+var rideFrozenElapsed = null; /* 多謝頁凍結嘅最終乘車時間（ms） */
 function setBlackout(on) {
   document.getElementById("blackout").classList.toggle("on", !!on);
   document.body.classList.toggle("blackout-on", !!on);
@@ -270,7 +271,9 @@ function setBlackout(on) {
 /* 乘車計時：啟動跟隨（實時或 GPS）即開始，逐秒更新；
    切換 GPS／實時、前車／後車、手動更正都唔重置，
    停止跟隨先消失重置。黑屏期間保留（淺色，見 CSS）。
-   用開始時刻推算，背景節流返前景仍準確。 */
+   用開始時刻推算，背景節流返前景仍準確。
+   到總站多謝頁凍結最終時間；切換前後車／手動更正
+   離開結束狀態就由凍結值繼續計，多謝頁停留時間唔計入。 */
 function formatRideTime(ms) {
   var sec = Math.max(0, Math.floor(ms / 1000));
   var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60),
@@ -281,12 +284,30 @@ function formatRideTime(ms) {
 }
 function updateRideTimer() {
   if (!rideStartAt) return;
-  rideTimerEl.textContent = "乘車 " +
-    formatRideTime(Date.now() - rideStartAt);
+  rideTimerEl.textContent = "乘車 " + formatRideTime(
+    rideFrozenElapsed != null ? rideFrozenElapsed
+                              : Date.now() - rideStartAt);
+}
+function freezeRideTimer() {
+  if (!rideStartAt || rideFrozenElapsed != null) return;
+  rideFrozenElapsed = Date.now() - rideStartAt;
+  clearInterval(rideTimerInterval); rideTimerInterval = null;
+  updateRideTimer();
+}
+function resumeRideTimer() {
+  if (rideFrozenElapsed == null) return;
+  if (!rideStartAt) { rideFrozenElapsed = null; return; }
+  /* 開始時刻順延多謝頁停留時間，由凍結值繼續計 */
+  rideStartAt = Date.now() - rideFrozenElapsed;
+  rideFrozenElapsed = null;
+  updateRideTimer();
+  clearInterval(rideTimerInterval);
+  rideTimerInterval = setInterval(updateRideTimer, 1000);
 }
 function startRideTimer() {
-  if (rideStartAt) return; /* 已計時中，唔重置 */
+  if (rideStartAt) { resumeRideTimer(); return; } /* 已計時中，唔重置 */
   rideStartAt = Date.now();
+  rideFrozenElapsed = null;
   rideTimerEl.classList.add("on");
   document.body.classList.add("ride-timer-on");
   updateRideTimer();
@@ -294,6 +315,7 @@ function startRideTimer() {
 }
 function stopRideTimer() {
   rideStartAt = 0;
+  rideFrozenElapsed = null;
   clearInterval(rideTimerInterval); rideTimerInterval = null;
   rideTimerEl.classList.remove("on");
   document.body.classList.remove("ride-timer-on");
@@ -497,26 +519,41 @@ function lockHeaderHeight() {
   header.style.height = Math.max.apply(null, heights.concat([56])) + "px";
   headerEn = prevEn;
 }
+function scheduleHeaderLang() {
+  if (headerTimer) clearTimeout(headerTimer);
+  headerTimer = setTimeout(function () {
+    headerTimer = null;
+    if (followEnded) {
+      /* 多謝頁唔輪換頁面，黑牌照樣 2.75 秒中英各半循環，
+         唔停留喺結束前嗰頁嘅語言（full 中文／fullEn 英文／
+         next、list 後半英文） */
+      headerEn = !headerEn;
+      updateHeader();
+      scheduleHeaderLang();
+    } else {
+      headerEn = true;
+      updateHeader();
+    }
+  }, 2750); /* 5.5 秒頁面中英各半 */
+}
 function updateHeader() {
   if (!project) return;
-  var key = view + "|" + dir;
+  /* 多謝頁獨立 key：入多謝頁由中文開始重新計 2.75 秒，
+     離開多謝頁（切換班次／手動更正／停止跟隨）回復該頁規則 */
+  var key = (followEnded ? "thanks" : view) + "|" + dir;
   if (key !== headerView) {
     headerView = key;
     headerEn = false;
     if (headerTimer) { clearTimeout(headerTimer); headerTimer = null; }
-    if (view === "next" || view === "list") {
-      headerTimer = setTimeout(function () {
-        headerTimer = null;
-        headerEn = true;
-        updateHeader();
-      }, 2750); /* 5.5 秒頁面中英各半 */
-    }
+    if (followEnded || view === "next" || view === "list")
+      scheduleHeaderLang();
   }
   document.getElementById("routeNo").textContent = project.routeNo || "";
   lockHeaderHeight();
   var dest = document.getElementById("dest");
-  var showEn = view === "fullEn" ||
-    ((view === "next" || view === "list") && headerEn);
+  var showEn = followEnded ? headerEn
+    : view === "fullEn" ||
+      ((view === "next" || view === "list") && headerEn);
   var en = showEn ? destName(true) : "";
   if (en) fitHeaderDest(dest, en, true);
   else fitHeaderDest(dest, destName(false), false);
@@ -757,6 +794,7 @@ function applyDataUpdate() {
     /* 跟隨站已對應去另一站：舊低水位／開出狀態作廢 */
     followMinEta = null; departRank = 0; departAt = 0;
     waitingDepart = false; followEnded = false;
+    resumeRideTimer(); /* 離開結束狀態繼續計 */
     setBlackout(false);
   }
   if (oldSchedule) {
@@ -1006,6 +1044,7 @@ function resetFullToCurrent() {
    黑牌照常顯示路線同總站，說明欄保留結束文字；
    總站等開出黑屏不受影響 */
 function renderThanks() {
+  freezeRideTimer(); /* 最終乘車時間凍結，唔再逐秒跳 */
   panel.style.padding = "";
   panel.innerHTML =
     '<div class="thanks-tc">巴士總站多謝乘搭</div>' +
@@ -1729,7 +1768,7 @@ async function calibrateOnce() {
                           canReach, segPassed, nextSegStart, lastIdx,
                           rawFirsts, lastUnknownStops, followNullStreak, segMins, etas);
   followNullStreak = adv.nullStreak || 0;
-  if (adv.ended) followEnded = true;
+  if (adv.ended) { followEnded = true; freezeRideTimer(); }
   if (departJump) { waitingDepart = false; departAt = 0;
     gpsDepartDone = true; }
   if (adv.idx !== followIdx) {
@@ -2007,6 +2046,7 @@ function gpsAdvance(ref) {
        先當班次完成 */
     followIdx = lastIdx;
     followEnded = true; waitingDepart = false;
+    freezeRideTimer();
     stopGpsWatch(); setBlackout(false); /* 多謝頁取代結束黑屏 */
     setIdx(followIdx);
     statusEl.textContent = "實時跟隨到站已結束";
@@ -2312,6 +2352,8 @@ function restoreBusSnapshot(snap) {
   followIdx = snap.followIdx;
   schedule = snap.schedule; prevFirst = null; /* 還原後舊讀數作廢，唔好同新 ETA 誤判過站 */
   waitingDepart = snap.waitingDepart; followEnded = snap.followEnded;
+  /* 切換班次離開結束狀態繼續計；切去已結束班次就凍結 */
+  if (followEnded) freezeRideTimer(); else resumeRideTimer();
   followAnchorIdx = snap.anchorIdx; followAnchorEta = snap.anchorEta;
   followAnchorShift = snap.anchorShift; followStartAt = snap.startAt;
   followMinEta = snap.followMinEta;
@@ -2355,6 +2397,7 @@ function gpsManualStep(d) {
   gpsTerminusExpected = null;
   if (newIdx > 0) gpsCircularBoarding = false;
   followEnded = false;
+  resumeRideTimer(); /* 手動更正離開結束狀態繼續計 */
   if (newIdx > 0) { waitingDepart = false; gpsDepartDone = true; }
   setBlackout(waitingDepart);
   setIdx(newIdx);
@@ -2443,6 +2486,7 @@ function shiftBus(d) {
   busSegStart = newDepartRank > 0 ? null : j;
   schedule = []; prevFirst = null;
   followEnded = false;
+  resumeRideTimer(); /* 切換前後車離開結束狀態繼續計 */
   if (newDepartRank > 0) {
     depEtaEst = lastDepList.length
       ? lastDepList[Math.min(newDepartRank, lastDepList.length - 1)] +
