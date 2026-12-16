@@ -931,6 +931,13 @@ function etaPassed(minEta, cur, segPassed, isTerminus, downstreamHas,
      確認結束，唔再永遠等唔到黑屏 */
   if (cur == null) return !!nullConfirmed &&
     (!!segPassed || !!downstreamHas || !!isTerminus);
+  /* 背景錯過轉變：iOS Safari 背景節流 poll，本站 ETA 未及
+     跌到 <=2 已回升下一班（如 6 -> 34）。分段證據顯示跟隨
+     班次已移去下游、本站變成後車分段，即真過站，唔俾舊
+     低水位（minEta > 2）擋住。無分段證據嘅大回升仍唔跳
+     （可能只係排班／延誤變動） */
+  if (segPassed && !isTerminus && cur >= 8 &&
+      (minEta == null || cur - minEta >= 8)) return true;
   if (minEta == null || minEta > 2) return false;
   if (cur <= minEta + 0.5) return false;
   if (segPassed) return true;
@@ -994,8 +1001,13 @@ function advanceFollow(prevFirst, firsts, idx, minEta, canReach,
            (firsts[target] == null || firsts[target] > 1.5))
       target++;
   }
-  /* 尾班 null＋下游有車係實證，唔俾 canReach 估算擋住 */
-  if (canReach && !(cur == null && downstreamHas) && !canReach(target)) {
+  /* 尾班 null＋下游有車、分段大回升都係實證，唔俾 canReach
+     估算擋住（背景經過時間已計入 Date.now，錨定估算仍可
+     因段差近似偏大而誤擋） */
+  var segRebound = segPassed && cur != null && cur >= 8 &&
+    (minEta == null || cur - minEta >= 8);
+  if (canReach && !(cur == null && downstreamHas) && !segRebound &&
+      !canReach(target)) {
     /* 被防誤判擋：保留本站低水位同上一 poll 讀數，下次再判 */
     nextPrev[idx] = prevFirst ? prevFirst[idx] : cur;
     return {idx: idx, minEta: minEta, prevFirst: nextPrev,
@@ -1206,9 +1218,21 @@ async function calibrate() {
   lastSegStarts.forEach(function (st) {
     if (st > followIdx && nextSegStart == null) nextSegStart = st;
   });
+  /* 分段起點可以喺錨站上游（車未到錨站）：接近時 segHere
+     跟住分段起點向錨站移；過站後本站落入後車分段，segHere
+     跌返去比跟隨班次分段起點更上游（segDrop）。但分段邊界
+     亦可因 ETA 噪聲回退一格，segDrop 只配合本站大回升
+     （下一班）先當過站證據，細回升／塞車唔用，防誤跳去
+     下游前車分段 */
+  var segDrop = departRank === 0 && busSegStart != null &&
+    segHere != null && nextSegStart != null &&
+    segHere < busSegStart && segHere < followIdx;
+  var curRaw = rawFirsts[followIdx];
   var segPassed = departRank === 0 && busSegStart != null &&
-    busSegStart >= followIdx && segHere != null &&
-    segHere < followIdx && nextSegStart != null;
+    segHere != null && nextSegStart != null &&
+    ((busSegStart >= followIdx && segHere < followIdx) ||
+     (segDrop && curRaw != null && curRaw >= 8 &&
+      (followMinEta == null || curRaw - followMinEta >= 8)));
   /* 跟隨班次逐站 ETA 鏈：由真實下一站起鏈式配對 */
   var chainStart = segPassed ? nextSegStart : followIdx;
   var startEta = departRank > 0 ? departEta : null;
@@ -1234,7 +1258,8 @@ async function calibrate() {
   } else {
     followMinEta = adv.minEta;
     prevFirst = adv.prevFirst;
-    if (!adv.blocked && busSegStart != null && busSegStart < followIdx &&
+    if (!adv.blocked && !segPassed && !segDrop && busSegStart != null &&
+        busSegStart < followIdx &&
         segHere != null && segHere <= followIdx)
       busSegStart = segHere; /* 班次逐步接近錨站，分段起點跟住移 */
   }
@@ -1771,10 +1796,18 @@ document.getElementById("nearStation").addEventListener("change",
     nearStationChosen = true;
     if (!follow) setIdx(Number(this.value || 0));
   });
-/* 背景暫停 GPS 慳電，返前景先續；關頁即停 */
+/* 背景暫停 GPS 慳電，返前景先續；關頁即停。
+   iOS Safari 背景節流／暫停 timer，poll 會錯過過站轉變：
+   返前景即時 calibrate 一次（背景經過時間以 Date.now 計入
+   canReach 驗證），唔等下一個 15 秒 interval 先跳站 */
 document.addEventListener("visibilitychange", function () {
-  if (document.hidden) stopGpsWatch();
-  else maybeStartGpsWatch();
+  if (document.hidden) { stopGpsWatch(); return; }
+  maybeStartGpsWatch();
+  if (follow) calibrate().then(tick).catch(function () {});
+});
+window.addEventListener("pageshow", function (e) {
+  if (e.persisted && follow)
+    calibrate().then(tick).catch(function () {});
 });
 window.addEventListener("pagehide", stopGpsWatch);
 
