@@ -98,6 +98,11 @@
   .names.en span i { position:absolute; left:50%; top:2px;
     font-style:normal; transform-origin:left center; }
   .names span.current { color:#222; font-weight:700; }
+  /* 粉紅線頁碼（Lo 個人建議，非官方版面）：右下角細字灰色，
+     保留原本總頁數唔按餘下行程重排；只有一頁唔顯示。
+     renderFull 多頁時 panel 底部留空位，唔遮站名。 */
+  .full-page-no { position:absolute; right:22px; bottom:10px; z-index:3;
+    font-size:13px; line-height:1; color:#9a9a9a; pointer-events:none; }
   .empty { font-size:20px; line-height:1.7; padding:24px 4px; }
   /* 控制列（可收起） */
   .controls { position:fixed; left:0; right:0; bottom:0; z-index:10;
@@ -664,7 +669,8 @@ function advanceView() {
   view = "next";
 }
 function renderFull(en) {
-  panel.style.padding = "";
+  /* 多頁先底部留空位放頁碼，唔遮下行站名；單頁維持原 padding */
+  panel.style.padding = fullPageCount() > 1 ? "20px 22px 36px" : "";
   /* 分頁：每頁上行 12 格（連歡迎辭）、下行 11 格，
      上一頁最後一站緊接下一頁第一站；顯示 fullPage
      （可係未來頁預覽），已完成頁即時跳去目前頁 */
@@ -744,6 +750,10 @@ function renderFull(en) {
       dots + '</div><div class="names' + (en ? " en" : "") + '">' + names +
       "</div></div>";
   });
+  var totalPages = fullPageCount();
+  if (totalPages > 1)
+    html += '<div class="full-page-no">' + (page + 1) + "/" +
+      totalPages + "</div>";
   panel.innerHTML = html;
 }
 /* 前車／後車切換後粉紅線重置目前頁、由中文開始，
