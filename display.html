@@ -219,7 +219,7 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=272"></script>
+<script src="js/eta.js?v=273"></script>
 <script>
 "use strict";
 var project = null;
@@ -816,8 +816,8 @@ function renderNext() {
 function renderList() {
   panel.style.padding = "0";
   /* Lo 設計 list-screen.svg 座標（viewBox 裁 panel 區 14,98.6,372,569.7）：
-     目前站底紅點，之後 5 站固定槽位向上，近總站少站空槽位置不變；
-     下一站總站即 final stop 版面（只剩目前站）。 */
+     目前站底紅點，之後 5 站固定槽位向上；即使只剩總站，
+     五個灰色站波仍按官方保留，空槽只唔顯示站名。 */
   /* 上方五站中英基線距統一 19.7（以第一槽行距為準）；
      下方紅色當前下一站行距不改動 */
   var slots = [
@@ -874,8 +874,8 @@ function renderList() {
     '4.3-56.6,13.4-107.1,29-148.8,10.3-28.1,12.4-33.9,29.4-57.4l-15.1-12.1,' +
     '74.8-48.4-32.5,83.1-11.9-9.8c-15.4,22.3-30.4,59.8-38.2,89.9-10.1,38.5,' +
     '-16.9,74.2-18.7,124.4.5,61.8.8,124.2,1,184.1l-21.7-1.1Z"/>';
+  /* 灰波固定五個槽位，唔跟剩餘站數消失（官方只剩總站仍保留） */
   for (var k2 = 1; k2 <= 5; k2++) {
-    if (idx + k2 >= stops.length) break;
     var sl2 = slots[k2 - 1];
     html += '<circle cx="' + sl2.cx + '" cy="' + sl2.cy + '" r="' + sl2.r +
       '" fill="url(#greyG)"/>';
