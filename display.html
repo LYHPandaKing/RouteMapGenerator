@@ -12,6 +12,7 @@
     align-items:center; }
   /* 近乎全螢幕直向顯示屏：黃色漸變底 + 黑色斜切頂牌 + 白色圓角框 */
   .screen { width:min(100vw, calc(100dvh * 0.62), 560px); height:100dvh;
+    container-type:inline-size;
     background:linear-gradient(180deg,#f7e8a0 0%,#f3d94e 55%,#eec93a 100%);
     padding:14px 14px 64px; display:flex; flex-direction:column;
     cursor:pointer; user-select:none; -webkit-user-select:none;
@@ -19,7 +20,12 @@
   /* 黑牌高度固定兩行中文，短名一行原大小、長名分兩行，
      高度唔因名長短跳位（Lo 指示） */
   .header { background:#111; color:#fff; padding:10px 22px;
-    font-size:clamp(24px,6.5vw,38px); font-weight:600; letter-spacing:.04em;
+    /* 字體按顯示屏容器闊度（cqw）計，唔用 vw：電腦版容器封頂
+       560px，舊 clamp 上限 38px 令黑牌兩行高但字相對細；
+       手機 390px 維持 6.5% 現觀感，寬容器額外放大 */
+    font-size:clamp(24px,6.5vw,38px);
+    font-size:clamp(24px,6.5cqw,38px);
+    font-weight:600; letter-spacing:.04em;
     clip-path:polygon(4% 0,100% 0,100% 100%,0 100%);
     overflow:hidden; display:flex; align-items:center; box-sizing:border-box;
     flex:none; height:calc(20px + 2.16em); }
@@ -27,6 +33,12 @@
   .header .dest { margin-left:.5em; min-width:0; flex:1 1 auto;
     white-space:normal; line-height:1.08; max-height:2.16em;
     overflow:hidden; }
+  /* 寬容器（電腦版）黑牌字體額外放大：460px 起連續增長，
+     560px 約 44px；高度 calc(20px + 2.16em) 跟字體同步，
+     固定兩行邏輯不變，長名分兩行、唔夠先由 fitHeaderDest 壓字 */
+  @container (min-width:461px) {
+    .header { font-size:calc(6.5cqw + (100cqw - 460px) * 0.08); }
+  }
   .panel { flex:1; background:linear-gradient(180deg,#fdfdf8,#f4f6ee);
     border-radius:26px; margin-top:12px; padding:20px 22px; color:#222;
     overflow:hidden; position:relative; }
@@ -219,7 +231,7 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=273"></script>
+<script src="js/eta.js?v=274"></script>
 <script>
 "use strict";
 var project = null;
