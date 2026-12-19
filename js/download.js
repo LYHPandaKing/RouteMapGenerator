@@ -305,22 +305,101 @@ function crc32(bytes) {
     for (const b of bytes) crc = table[(crc ^ b) & 0xff] ^ (crc >>> 8);
     return (crc ^ 0xffffffff) >>> 0;
 }
-async function downloadBatchPNG(projects) {
-    const files = [];
-    for (const project of projects) {
-        const big = renderScaled(project, 4);
-        const canvas = document.createElement("canvas");
-        canvas.width = PAGE.width; canvas.height = PAGE.height;
-        const ctx = canvas.getContext("2d");
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(big, 0, 0, PAGE.width, PAGE.height);
-        const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
-        files.push({
-            name: `kmb-${project.routeNo || "route"}-954x1320.png`,
-            bytes: new Uint8Array(await blob.arrayBuffer())
-        });
+/* 批次檔名：公司＋路線＋模式＋序號。同號路線的雙向／
+   循環／單向版本靠模式區分，完全相同者靠序號區分，
+   ZIP 內不重名（不分大小寫，避免解壓時互相覆蓋）。 */
+function batchFileName(project, index, suffix, used) {
+    const clean = (value, fallback) => {
+        const text = String(value || "")
+            .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-")
+            .replace(/\s+/g, "-").replace(/^-+|-+$/g, "");
+        return text || fallback;
+    };
+    const preset = clean(project.companyPreset, "").toLowerCase();
+    const company = preset && preset !== "blank" ? preset
+        : clean(project.company, "blank").toLowerCase();
+    const routeNo = clean(project.routeNo, "route");
+    const layout = clean(project.layout, "dual").toLowerCase();
+    const seq = String(index + 1).padStart(3, "0");
+    let name = `${company}-${routeNo}-${layout}-${seq}${suffix}`;
+    let extra = 2;
+    while (used.has(name.toLowerCase())) {
+        name = `${company}-${routeNo}-${layout}-${seq}-${extra}${suffix}`;
+        extra++;
     }
+    used.add(name.toLowerCase());
+    return name;
+}
+
+/* 按每條路線的 companyPreset 載入該公司 Logo（同一公司
+   只載入一次）；空白預設或載入失敗回傳 null。 */
+const batchLogoCache = new Map();
+function loadBatchLogo(project) {
+    if (!project || project.logoBlank) return Promise.resolve(null);
+    const presets = typeof COMPANY_PRESETS !== "undefined"
+        ? COMPANY_PRESETS : null;
+    const preset = presets && presets[project.companyPreset];
+    if (!preset || !preset.logo) return Promise.resolve(null);
+    if (!batchLogoCache.has(project.companyPreset)) {
+        batchLogoCache.set(project.companyPreset, new Promise(resolve => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => {
+                /* 載入失敗不快取，下次批次匯出可重新載入 */
+                batchLogoCache.delete(project.companyPreset);
+                resolve(null);
+            };
+            img.src = preset.logo;
+        }));
+    }
+    return batchLogoCache.get(project.companyPreset);
+}
+
+/* 批次匯出共用流程：先預載全部 Logo（期間不改全域狀態），
+   之後停用實時到站紅圈，逐條換上該路線公司的 Logo 繪圖；
+   完結或中途失敗都在 finally 還原全域 hideSupplement／
+   terminusSplit／logoImage／etaOverlay，預覽不受影響。 */
+async function renderBatchFiles(projects, suffix, makeBytes) {
+    const logos = await Promise.all(projects.map(loadBatchLogo));
+    const saved = snapshotDrawState();
+    const files = [];
+    const used = new Set();
+    try {
+        setEtaOverlay(null); /* 匯出不包括實時到站紅圈 */
+        for (let i = 0; i < projects.length; i++) {
+            const project = projects[i];
+            setLogoImage(logos[i]);
+            /* 無 Logo 可用時（空白預設／載入失敗）不要沿用
+               其他公司的 Logo，也不要畫九巴後備字樣冒充；
+               九巴本身載入失敗才保留九巴後備字樣。 */
+            const renderProject = logos[i] || project.logoBlank ||
+                project.companyPreset === "kmb"
+                ? project : { ...project, logoBlank: true };
+            files.push({
+                name: batchFileName(project, i, suffix, used),
+                bytes: await makeBytes(renderProject)
+            });
+        }
+    } finally {
+        restoreDrawState(saved);
+    }
+    return files;
+}
+
+async function downloadBatchPNG(projects) {
+    const files = await renderBatchFiles(projects, "-954x1320.png",
+        async project => {
+            const big = renderScaled(project, 4);
+            const canvas = document.createElement("canvas");
+            canvas.width = PAGE.width; canvas.height = PAGE.height;
+            const ctx = canvas.getContext("2d");
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(big, 0, 0, PAGE.width, PAGE.height);
+            const blob = await new Promise(r =>
+                canvas.toBlob(r, "image/png"));
+            return new Uint8Array(await blob.arrayBuffer());
+        });
     downloadBlob(makeZip(files), "route-maps-png.zip");
 }
 function makeZip(files) {
@@ -329,8 +408,19 @@ function makeZip(files) {
     let offset = 0;
     const u16 = v => [v & 255, (v >> 8) & 255];
     const u32 = v => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >> 24) & 255];
+    /* 最後防線：即使呼叫方傳入重名，ZIP 內亦自動加序號區分 */
+    const usedNames = new Set();
     files.forEach(f => {
-        const name = enc.encode(f.name);
+        let fileName = f.name, extra = 2;
+        while (usedNames.has(fileName.toLowerCase())) {
+            const dot = f.name.lastIndexOf(".");
+            fileName = dot > 0
+                ? `${f.name.slice(0, dot)}-${extra}${f.name.slice(dot)}`
+                : `${f.name}-${extra}`;
+            extra++;
+        }
+        usedNames.add(fileName.toLowerCase());
+        const name = enc.encode(fileName);
         const crc = crc32(f.bytes);
         const local = new Uint8Array([].concat(
             u32(0x04034b50), u16(20), u16(0x800), u16(0), u16(0), u16(0),
@@ -352,11 +442,8 @@ function makeZip(files) {
         { type: "application/zip" });
 }
 async function downloadBatchPDF(projects) {
-    const files = [];
-    for (const project of projects) {
-        const blob = makePDFBlob(project);
-        files.push({ name: `kmb-${project.routeNo || "route"}-A4-600dpi.pdf`,
-            bytes: new Uint8Array(await blob.arrayBuffer()) });
-    }
+    const files = await renderBatchFiles(projects, "-A4-600dpi.pdf",
+        async project => new Uint8Array(
+            await makePDFBlob(project).arrayBuffer()));
     downloadBlob(makeZip(files), "route-maps-pdf.zip");
 }

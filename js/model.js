@@ -33,6 +33,37 @@ const SECTION_COLORS = [
 ];
 const SECTION_COLOR_NAMES = ["淺綠", "黃", "淺藍", "淺橙粉", "紫", "黃綠", "粉紅"];
 
+/* ---------- 座標正規化（全站唯一實作） ----------
+   api.js／database.js／osm.js 一律經此函數處理經緯度，
+   不得各自 Number() 轉換：缺值、空字串、NaN、0,0 及
+   香港範圍以外的座標一律視為缺座標（lat／long 同為 null），
+   避免序列化出現 NaN,NaN 或把缺座標站誤置於 0,0。
+   範圍略寬於香港陸地及水域邊界，容納離島站點。 */
+const HK_LAT_RANGE = [21.9, 22.7];
+const HK_LONG_RANGE = [113.7, 114.6];
+function normalizeLatLong(lat, long) {
+    const toNumber = value => {
+        if (typeof value === "number") return value;
+        if (typeof value === "string" &&
+            /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(value.trim())) {
+            return Number(value.trim());
+        }
+        return NaN;
+    };
+    const la = toNumber(lat), lo = toNumber(long);
+    if (!Number.isFinite(la) || !Number.isFinite(lo) ||
+        la < HK_LAT_RANGE[0] || la > HK_LAT_RANGE[1] ||
+        lo < HK_LONG_RANGE[0] || lo > HK_LONG_RANGE[1]) {
+        return { lat: null, long: null };
+    }
+    return { lat: la, long: lo };
+}
+function hasValidLatLong(entry) {
+    if (!entry) return false;
+    const coord = normalizeLatLong(entry.lat, entry.long);
+    return coord.lat !== null;
+}
+
 function hexToCmyk(hex) {
     const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
     if (!m) return { c: 0, m: 0, y: 0, k: 0 };
@@ -143,26 +174,44 @@ function applyVariantToProject(project, bound, serviceType) {
     return project;
 }
 
-/* 讀取某方向 variant；回程未有記錄時退回去程（單向／循環線／舊草稿）。 */
+/* 讀取某方向 variant。
+   雙向路線回程未有記錄時不得借用去程識別碼（嶼巴 routeId、
+   小巴 routeSeq 等去回程不同，借用會查錯方向）：回傳空值及
+   missing 標記，呼叫者應提示重新搜尋。只有單向／循環線
+   （或未有回程站序的舊草稿）才可退回另一方向識別碼。 */
 function variantForBound(project, bound) {
-    if (!project) return { variantId: "", serviceType: "" };
-    if (bound === "I" && (project.variantIdInbound ||
-        project.serviceTypeInbound || project.inboundVariantId ||
-        project.inboundServiceType)) {
-        return {
-            variantId: project.variantIdInbound || project.inboundVariantId ||
-                project.serviceTypeInbound || project.inboundServiceType || "",
-            serviceType: project.serviceTypeInbound ||
-                project.inboundServiceType || project.variantIdInbound ||
-                project.inboundVariantId || ""
-        };
-    }
-    return {
+    const empty = message => ({
+        variantId: "", serviceType: "", missing: true, message
+    });
+    if (!project) return empty("路線資料缺失，請重新搜尋路線。");
+    const outbound = {
         variantId: project.variantId || project.outboundVariantId ||
             project.serviceType || project.outboundServiceType || "",
         serviceType: project.serviceType || project.outboundServiceType ||
             project.variantId || project.outboundVariantId || ""
     };
+    const inbound = {
+        variantId: project.variantIdInbound || project.inboundVariantId ||
+            project.serviceTypeInbound || project.inboundServiceType || "",
+        serviceType: project.serviceTypeInbound ||
+            project.inboundServiceType || project.variantIdInbound ||
+            project.inboundVariantId || ""
+    };
+    const layout = project.layout ||
+        ((project.inbound || []).length ? "dual" : "single");
+    const canBorrow = layout === "single" || layout === "circular";
+    if (bound === "I") {
+        if (inbound.variantId || inbound.serviceType)
+            return { ...inbound, missing: false, message: "" };
+        if (canBorrow && (outbound.variantId || outbound.serviceType))
+            return { ...outbound, missing: false, message: "" };
+        return empty("回程班次識別缺失，請重新搜尋路線。");
+    }
+    if (outbound.variantId || outbound.serviceType)
+        return { ...outbound, missing: false, message: "" };
+    if (layout === "circular" && (inbound.variantId || inbound.serviceType))
+        return { ...inbound, missing: false, message: "" };
+    return empty("去程班次識別缺失，請重新搜尋路線。");
 }
 
 /* ---------- 條目 <-> 文字 ---------- */
@@ -181,10 +230,12 @@ function serializeEntries(entries) {
         if (e.type === "section") { lines.push("---"); return; }
         const prefix = ENTRY_PREFIX[e.type] || "";
         let line = prefix + (e.tc || "") + (e.en ? " | " + e.en : "");
-        /* 經緯度欄：唔會畫上路線圖，畀 OSM 街道查詢用 */
-        if (e.lat != null && e.long != null) {
+        /* 經緯度欄：不會畫上路線圖，供 OSM 街道查詢用；
+           只輸出正規化後有效的香港座標，絕不輸出 NaN,NaN */
+        const coord = normalizeLatLong(e.lat, e.long);
+        if (coord.lat !== null) {
             if (!e.en) line += " | ";
-            line += ` | ${Number(e.lat).toFixed(6)},${Number(e.long).toFixed(6)}`;
+            line += ` | ${coord.lat.toFixed(6)},${coord.long.toFixed(6)}`;
         }
         lines.push(line);
     });
@@ -192,9 +243,21 @@ function serializeEntries(entries) {
     return lines.join("\n");
 }
 
-/* 解析文字；existing 用來保留座標／站 ID（按中文名配對） */
+/* 解析文字；existing 用來保留座標／站 ID。
+   配對規則：類型＋中文名＋同名次序三者相同才視為同一條目，
+   即第 n 個同類型同名條目配對舊清單第 n 個同類型同名條目；
+   同名街道（road 等）不得取走車站的座標或 stopId，反之亦然。
+   stopId 獨立保留：即使文字已有座標、或舊條目缺座標，
+   配對成功仍保留 stopId；manual 標記同樣只由配對條目繼承。 */
 function parseEntries(text, existing) {
-    const pool = (existing || []).slice();
+    const poolByKey = new Map();
+    (existing || []).forEach(entry => {
+        if (!entry || entry.type === "section") return;
+        const key = `${entry.type || "stop"}\n${entry.tc || ""}`;
+        if (!poolByKey.has(key)) poolByKey.set(key, []);
+        poolByKey.get(key).push(entry);
+    });
+    const seenByKey = new Map();
     const result = [];
     let specialNote = null;
     String(text || "").split("\n").forEach(raw => {
@@ -219,11 +282,17 @@ function parseEntries(text, existing) {
             body = line.slice(1).trim();
         }
         const parts = body.split("|").map(s => s.trim());
-        const entry = { type, tc: parts[0] || "", en: parts[1] || "" };
-        /* 第三欄經緯度（lat,long）：只作 OSM 查詢，唔當站名 */
+        const entry = { type, tc: parts[0] || "", en: parts[1] || "",
+            lat: null, long: null, stopId: "" };
+        /* 第三欄經緯度（lat,long）：只作 OSM 查詢，不作站名；
+           經正規化驗證，無效或香港範圍外視為缺座標 */
         if (parts[2]) {
             const m = parts[2].match(/^(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)$/);
-            if (m) { entry.lat = Number(m[1]); entry.long = Number(m[2]); }
+            if (m) {
+                const coord = normalizeLatLong(m[1], m[2]);
+                entry.lat = coord.lat;
+                entry.long = coord.long;
+            }
         }
         if (specialNote !== null) {
             entry.special = true;
@@ -232,13 +301,22 @@ function parseEntries(text, existing) {
                 entry.specialNote = specialNote;
             }
         }
-        const idx = pool.findIndex(e => e.tc === entry.tc &&
-            (e.lat != null || e.manual));
-        if (idx >= 0 && pool[idx].manual) entry.manual = true;
-        if (idx >= 0) {
-            const old = pool.splice(idx, 1)[0];
-            if (entry.lat == null) { entry.lat = old.lat; entry.long = old.long; }
-            if (old.stopId) entry.stopId = old.stopId;
+        const key = `${type}\n${entry.tc}`;
+        const occurrence = seenByKey.get(key) || 0;
+        seenByKey.set(key, occurrence + 1);
+        const candidates = poolByKey.get(key) || [];
+        const old = occurrence < candidates.length
+            ? candidates[occurrence] : null;
+        if (old) {
+            if (entry.lat === null) {
+                const coord = normalizeLatLong(old.lat, old.long);
+                entry.lat = coord.lat;
+                entry.long = coord.long;
+            }
+            /* stopId 與座標分開保留，不因文字已有座標而丟棄 */
+            if (old.stopId != null && old.stopId !== "")
+                entry.stopId = String(old.stopId);
+            if (old.manual) entry.manual = true;
         }
         result.push(entry);
     });
@@ -278,13 +356,14 @@ function stopToEntry(stop) {
     else if ((stop.tc || "").includes("醫院")) type = "hospital";
     else if ((stop.tc || "").includes("酒店")) type = "hotel";
     else if (isMtrStationName(stop.tc)) type = "mtr";
+    const coord = normalizeLatLong(stop.lat, stop.long);
     return {
         type,
         tc: stop.tc || "",
         en: stop.en || "",
-        lat: stop.lat != null ? Number(stop.lat) : null,
-        long: stop.long != null ? Number(stop.long) : null,
-        stopId: stop.id || ""
+        lat: coord.lat,
+        long: coord.long,
+        stopId: stop.id != null ? String(stop.id) : ""
     };
 }
 

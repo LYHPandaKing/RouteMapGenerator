@@ -231,7 +231,7 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=274"></script>
+<script src="js/eta.js?v=275"></script>
 <script>
 "use strict";
 var project = null;
@@ -260,7 +260,15 @@ var preserveTiming = false;
 var busSnapshots = {}; /* shift -> 切換前保存嘅班次狀態，前車／後車來回即時還原 */
 var followMinEta = null; /* 本站見過嘅最細 ETA（只記本站，唔記下游前車低分鐘） */
 var followNullStreak = 0; /* 無接近證據時連續 null＋下游有車嘅 poll 數 */
+var followNullLastAt = 0; /* 上次 null 確認時刻：兩次確認要相隔最短間隔，
+                             calibrate 排隊即時重跑唔可以湊夠兩次 */
+var NULL_CONFIRM_MIN_MS = 10000;
 var lastUnknownStops = []; /* 逐站載入失敗＝未知，唔當 null */
+var lastPartialStops = []; /* 聯營 partialUnknown 逐站標記 */
+var followHasSuccess = false; /* 首次成功讀取旗標：之後 feed 全失敗保留舊狀態，
+                                 唔俾 schedule=[] 繞過保護 */
+var departNoBus = false; /* 後車開出名次超出真實 depList：暫無後車，唔外推 */
+var lastDepPartial = false; /* 最近一次開出清單係聯營 partial，唔當無班次 */
 var lastEtas = null, lastSegStarts = [], lastDepList = [];
 var departRank = 0, departAt = 0, waitingDepName = "";
 var busSegStart = null; /* 跟隨班次所屬 ETA 分段嘅起點（該班真實下一站） */
@@ -273,7 +281,7 @@ var gpsDepartDone = false; /* 總站開出前 3 分鐘後轉 GPS 判斷離站 */
 var gpsDepartState = null; /* 等開出時 GPS 距離佐證已開出 */
 var gpsCircularBoarding = false; /* 循環線新開跟隨揀尾站總站＝上車開出 */
 var gpsTerminusNearAt = 0, gpsTerminusExpected = null;
-var gpsTermNullStreak = 0, followSession = 0, gpsLastFixKey = "";
+var gpsTermNullStreak = 0, gpsTermNullLastAt = 0, followSession = 0, gpsLastFixKey = "";
 var departOverdueCalibrateFor = 0;
 var gpsDeniedHandled = false; /* 只接受最後一次 calibrate，舊 fetch 唔覆寫新班次 */ /* [{stopIdx, at: epoch ms}] 推算到站時刻 */
 var etaWarning = ""; /* 站數不一致／聯營資料不完整等警告，跟說明顯示 */
@@ -718,16 +726,17 @@ function applyDataUpdate() {
   stopGpsWatch();
   project = cand.project;
   busSnapshots = {}; /* 站序已變，舊班次快照索引作廢 */
-  followNullStreak = 0; /* 更新資料唔當第二次 poll 確認 */
+  followNullStreak = 0; followNullLastAt = 0; /* 更新資料唔當第二次 poll 確認 */
+  preserveTiming = false; departNoBus = false;
   /* 暫態全面重置：舊 ETA／分段／開出／總站確認／過期狀態
      唔可以套用到新站序 */
   gpsState = null; gpsLastDist = null; gpsLastPos = null;
   gpsLastProcessAt = 0; gpsLastFixKey = "";
   gpsDepartState = null; gpsTerminusNearAt = 0;
-  gpsTerminusExpected = null; gpsTermNullStreak = 0;
+  gpsTerminusExpected = null; gpsTermNullStreak = 0; gpsTermNullLastAt = 0;
   gpsErrorCount = 0; gpsWatchdogAt = Date.now();
   lastEtas = null; lastSegStarts = []; lastDepList = [];
-  lastUnknownStops = []; etaWarning = "";
+  lastUnknownStops = []; lastPartialStops = []; etaWarning = "";
   etaUnsupported = false; etaMissingVariant = false;
   pollFailCount = 0; lastPollOkAt = 0;
   departOverdueCalibrateFor = 0;
@@ -746,6 +755,7 @@ function applyDataUpdate() {
     segMins = []; busSegStart = null;
     leaveEnded(); waitingDepart = false;
     departRank = 0; departAt = 0; followMinEta = null;
+    followHasSuccess = false; followStartAt = 0; followAnchorEta = 0;
     gpsMode = false; gpsFallbackEta = false; gpsDepartDone = false;
     gpsCircularBoarding = false;
     setBlackout(false); updateGpsBtn();
@@ -1266,7 +1276,8 @@ function etaPassed(minEta, cur, segPassed, isTerminus, downstreamHas,
 }
 function advanceFollow(prevFirst, firsts, idx, minEta, canReach,
                        segPassed, nextSegStart, lastIdx, rawFirsts,
-                       unknownStops, nullStreak, segMinsArr, etasLists) {
+                       unknownStops, nullStreak, segMinsArr, etasLists,
+                       partialStops, nullLastAt, nowMs) {
   var nextPrev = firsts.slice();
   var cur = firsts[idx];
   var newMin = minEta;
@@ -1277,7 +1288,16 @@ function advanceFollow(prevFirst, firsts, idx, minEta, canReach,
      載入失敗站係未知，唔當 null、唔做下游證據 */
   var raw = rawFirsts || firsts;
   var unknown = unknownStops || [];
+  var partial = partialStops || [];
   var curUnknown = !!unknown[idx];
+  /* 聯營 partial：本站資料不完整（另一間公司班次缺失），
+     回升／null 都唔可以做過站或結束證據，只更新分鐘；
+     分段證據範圍內有 partial 站，分段判斷同樣唔成立 */
+  var curPartial = !!partial[idx];
+  if (segPassed && nextSegStart != null &&
+      partial.slice(idx, nextSegStart + 1).some(function (v) { return v; }))
+    segPassed = false;
+  var now = nowMs == null ? Date.now() : nowMs;
   var downstreamHas = raw.slice(idx + 1).some(function (v, k) {
     return v != null && !unknown[idx + 1 + k]; });
   var closeEvidence = minEta != null && minEta <= 2;
@@ -1288,19 +1308,35 @@ function advanceFollow(prevFirst, firsts, idx, minEta, canReach,
   var downstreamUnknown = raw.slice(idx + 1).some(function (v, k) {
     return !!unknown[idx + 1 + k]; });
   var nextStreak = nullStreak || 0;
-  if (cur != null) nextStreak = 0;
+  var nextNullLastAt = nullLastAt || 0;
+  if (cur != null) { nextStreak = 0; nextNullLastAt = 0; }
+  else if (curPartial) { /* partial null 唔累積、唔清零已累積確認 */ }
   else if (!curUnknown && !closeEvidence &&
-           (downstreamHas || isTerm)) nextStreak = (nullStreak || 0) + 1;
-  else if (!curUnknown && !closeEvidence && !downstreamUnknown)
-    nextStreak = 0; /* 已知全下游無車：唔累積、唔作假車 */
+           (downstreamHas || isTerm)) {
+    /* 兩次 null 確認要相隔最短間隔：calibrate 排隊即時重跑
+       讀到同一狀態，唔可以湊夠兩次就跳站／結束；
+       太密嗰次唔計數、唔更新時間戳，等下次夠間隔先計 */
+    if (!nextStreak || !nextNullLastAt ||
+        now - nextNullLastAt >= NULL_CONFIRM_MIN_MS) {
+      nextStreak = (nullStreak || 0) + 1;
+      nextNullLastAt = now;
+    }
+  }
+  else if (!curUnknown && !closeEvidence && !downstreamUnknown) {
+    nextStreak = 0; nextNullLastAt = 0; /* 已知全下游無車：唔累積、唔作假車 */
+  }
   var nullConfirmed = closeEvidence || nextStreak >= 2;
-  if (curUnknown || !etaPassed(minEta, cur, segPassed, isTerm,
-                                downstreamHas, nullConfirmed))
-    return {idx: idx, minEta: newMin, prevFirst: nextPrev, ended: false,
-            nullStreak: nextStreak};
+  if (curUnknown || curPartial ||
+      !etaPassed(minEta, cur, segPassed, isTerm,
+                 downstreamHas, nullConfirmed))
+    return {idx: idx,
+            minEta: curPartial ? minEta : newMin,
+            prevFirst: curPartial ? prevFirst : nextPrev,
+            ended: false, nullStreak: nextStreak,
+            nullLastAt: nextNullLastAt};
   if (isTerm)
     return {idx: idx, minEta: newMin, prevFirst: nextPrev, ended: true,
-            nullStreak: 0};
+            nullStreak: 0, nullLastAt: 0};
   var target = idx + 1;
   if (cur == null && downstreamHas &&
       (minEta == null || minEta > 2)) {
@@ -1320,25 +1356,49 @@ function advanceFollow(prevFirst, firsts, idx, minEta, canReach,
            (firsts[target] == null || firsts[target] > 1.5))
       target++;
   }
-  /* 跳站目標驗證：目標站 ETA 要同跟隨班次按逐段行車時間
-     推算吻合。ETA 跳變／兩車黐埋分段合併時，目標可能係
-     前車分段（ETA 遠細過推算），唔跳去嗰度，只跳下一站 */
-  if (target > idx + 1 && segMinsArr && firsts[target] != null &&
-      minEta != null) {
-    var expect = Math.max(0, minEta);
-    for (var si = idx; si < target; si++)
-      expect += segMinsArr[si] || 1.5;
-    /* 目標站第一班遠細過推算、但第二班同推算吻合：
-       第一班係前車、跟隨班次係第二班，目標唔係真實下一站，
-       只跳下一站，唔跳去前車分段 */
+  /* 跳站目標驗證（分段大回升跳去分段起點等跨站目標）：
+     目標站 ETA 要同跟隨班次按逐段行車時間推算吻合，
+     太細係前車分段、太大係再後一班分段、第二班先吻合
+     即第一班係前車，任何唔吻合都只跳下一站，
+     唔跟錯前車／後車分段 */
+  var expectAt = function (t) {
+    var e = Math.max(0, minEta || 0);
+    for (var si = idx; si < t; si++)
+      e += (segMinsArr && segMinsArr[si]) || 1.5;
+    return e;
+  };
+  var downgraded = false;
+  if (target > idx + 1 && minEta != null) {
+    var expect = expectAt(target);
+    var travel = expect - Math.max(0, minEta);
+    var tol = Math.max(3.5, travel * 0.45);
     var second = etasLists && etasLists[target]
       ? etasLists[target].slice().sort(function (a, b) { return a - b; })[1]
       : null;
-    if (firsts[target] < expect - Math.max(3, expect * 0.4) ||
+    if (firsts[target] == null || partial[target] || unknown[target] ||
+        Math.abs(firsts[target] - expect) > tol ||
         (second != null &&
          Math.abs(second - expect) < Math.abs(firsts[target] - expect) &&
-         firsts[target] < expect - 1))
+         firsts[target] < expect - 1)) {
       target = idx + 1;
+      downgraded = true;
+    }
+  }
+  /* 跳去下一站驗證：下一站 ETA 已變成再後一班（遠大過按
+     逐段時間推算嘅預期到站），即跟隨班次已經過埋該站，
+     繼續逐站驗證去到吻合嘅站；連總站都遠大過預期
+     即班次已完成，唔重置低水位等下一班遲結束。
+     跨站目標唔吻合而降級嗰次只停下一站（保留低水位，
+     下個 poll 再判），唔即時連跳。partial／未知站
+     ETA 不完整，唔做已過站證據，停喺該站等完整資料 */
+  if (!downgraded && minEta != null) {
+    while (target <= lastIdx && firsts[target] != null &&
+           !partial[target] && !unknown[target] &&
+           firsts[target] > expectAt(target) + 8)
+      target++;
+    if (target > lastIdx)
+      return {idx: lastIdx, minEta: minEta, prevFirst: nextPrev,
+              ended: true, nullStreak: 0, nullLastAt: 0};
   }
   /* 尾班 null＋下游有車、分段大回升都係實證，唔俾 canReach
      估算擋住（背景經過時間已計入 Date.now，錨定估算仍可
@@ -1350,10 +1410,22 @@ function advanceFollow(prevFirst, firsts, idx, minEta, canReach,
     /* 被防誤判擋：保留本站低水位同上一 poll 讀數，下次再判 */
     nextPrev[idx] = prevFirst ? prevFirst[idx] : cur;
     return {idx: idx, minEta: minEta, prevFirst: nextPrev,
-            ended: false, blocked: true, nullStreak: 0};
+            ended: false, blocked: true, nullStreak: nextStreak,
+            nullLastAt: nextNullLastAt};
   }
-  return {idx: target, minEta: firsts[target], prevFirst: nextPrev,
-          ended: false, nullStreak: 0};
+  /* 新站低水位：降級停下一站保留舊低水位；目標 ETA
+     明顯大過預期（可能已係下一班）唔重置低水位做大分鐘，
+     用預期到站做低水位，下個 poll 回升照樣判到過站 */
+  var targetEta = firsts[target];
+  var retMin = downgraded
+    ? Math.min(minEta == null ? expectAt(target) : minEta,
+               expectAt(target))
+    : (targetEta != null && minEta != null &&
+       targetEta > expectAt(target) + 3)
+      ? expectAt(target)
+      : targetEta;
+  return {idx: target, minEta: retMin, prevFirst: nextPrev,
+          ended: false, nullStreak: 0, nullLastAt: 0};
 }
 
 /* 逐站載入失敗分辨（display 層，唔改 eta.js）：
@@ -1430,18 +1502,24 @@ function alignEtaData(data) {
   };
   if (project.layout !== "circular") {
     var etas = data[dir] || [];
+    var partial = (data.partialUnknown &&
+                   data.partialUnknown[dir]) || [];
     return {etas: etas,
             unknown: (data.unknown && data.unknown[dir]) || [],
+            partial: partial,
+            depPartial: !!partial[0],
             depList: depOf(etas[0]),
             mismatch: etas.length !== stops.length};
   }
   var out = data.outbound || [], inn = data.inbound || [];
   var outU = (data.unknown && data.unknown.outbound) || [];
   var innU = (data.unknown && data.unknown.inbound) || [];
+  var outP = (data.partialUnknown && data.partialUnknown.outbound) || [];
+  var innP = (data.partialUnknown && data.partialUnknown.inbound) || [];
   var outCount = stopEntries(project.outbound).length;
-  var combined, combinedU;
+  var combined, combinedU, combinedP;
   if (out.length > outCount) {
-    combined = out; combinedU = outU; /* 九巴全程站序 */
+    combined = out; combinedU = outU; combinedP = outP; /* 九巴全程站序 */
   } else {
     var innEntries = stopEntries(project.inbound);
     var outEntries = stopEntries(project.outbound);
@@ -1449,25 +1527,32 @@ function alignEtaData(data) {
       innEntries[0].tc === outEntries[outEntries.length - 1].tc;
     combined = out.concat(dup ? inn.slice(1) : inn);
     combinedU = outU.concat(dup ? innU.slice(1) : innU);
+    combinedP = outP.concat(dup ? innP.slice(1) : innP);
   }
   var depList = depOf(combined[0]);
-  var aligned, alignedU, mismatch = false;
+  var depPartial = !!combinedP[0];
+  var aligned, alignedU, alignedP, mismatch = false;
   if (combined.length === stops.length + 1) {
     aligned = combined.slice(1); alignedU = combinedU.slice(1);
+    alignedP = combinedP.slice(1);
   } else if (combined.length === stops.length && combined.length) {
     aligned = combined.slice(1).concat([combined[0]]);
     alignedU = combinedU.slice(1).concat([combinedU[0]]);
+    alignedP = combinedP.slice(1).concat([combinedP[0]]);
   } else {
     mismatch = true;
     aligned = combined.slice(1);
     alignedU = combinedU.slice(1);
+    alignedP = combinedP.slice(1);
     while (aligned.length < stops.length) {
-      aligned.push([]); alignedU.push(true);
+      aligned.push([]); alignedU.push(true); alignedP.push(true);
     }
     aligned = aligned.slice(0, stops.length);
     alignedU = alignedU.slice(0, stops.length);
+    alignedP = alignedP.slice(0, stops.length);
   }
-  return {etas: aligned, unknown: alignedU,
+  return {etas: aligned, unknown: alignedU, partial: alignedP,
+          depPartial: depPartial,
           depList: depList, mismatch: mismatch};
 }
 function unknownStopsFromFailures(failures, alignedUnknown) {
@@ -1544,6 +1629,10 @@ function pollCalibrate() {
   return calibrate().then(tick).catch(handlePollError);
 }
 async function calibrateOnce() {
+  /* preserveTiming 用完即清：今次 calibrate 無論早退／失敗／
+     世代作廢都消費咗，唔殘留去下一次新跟隨誤保舊錨定時間 */
+  var preserveThis = preserveTiming;
+  preserveTiming = false;
   /* GPS 跟隨中途停用到站推算：唔 fetch、唔跳站，慳電慳數據。
      總站開出前／到達總站先用返到站時間（見 gpsEtaPhase） */
   if (gpsMode && follow && !gpsEtaPhase()) return;
@@ -1563,12 +1652,15 @@ async function calibrateOnce() {
     }
   }
   if (gen !== calibrateGen || !follow) return; /* 已切換班次／停止跟隨，舊結果作廢唔復活 */
-  /* 整個 feed 失敗（HTTP 錯誤等）唔覆寫上次 schedule／低水位，
-     當 poll 失敗顯示資料過期；首次載入就照行下面拋錯提示 */
+  /* 整個 feed 失敗（HTTP 錯誤等）唔覆寫上次 schedule／分段／
+     低水位，當 poll 失敗計數顯示資料過期。保護按首次成功
+     旗標判斷，唔按 schedule 長度：切換班次／GPS 更正等
+     路徑會先 set schedule=[]，唔可以俾空陣列繞過保護，
+     清走分段再誤報暫未有班次。未成功過先照行下面拋錯提示 */
   var alignedPre = data.unsupported ? null : alignEtaData(data);
   var allUnknown = alignedPre && alignedPre.unknown.length &&
     alignedPre.unknown.every(function (u) { return u; });
-  if ((data.feedError || allUnknown) && schedule && schedule.length) {
+  if ((data.feedError || allUnknown) && followHasSuccess) {
     pollFailCount++;
     etaWarning = "到站資料暫時未能載入";
     tick();
@@ -1605,32 +1697,55 @@ async function calibrateOnce() {
   if (etaMissingVariant)
     warns.push("未有班次識別資料，無法讀取實時到站");
   etaWarning = warns.join("；");
-  lastEtas = etas; lastDepList = depList;
+  followHasSuccess = true;
+  /* 聯營 partial 消費：jointPending／partialFeedError／
+     偵測逾時（eta.js 標 partial）期間資料不完整，
+     只更新顯示分鐘，唔用回升／分段／null／結束做跳站證據，
+     亦唔覆寫完整版分段／開出清單俾前車後車用 */
+  var partialStops = stops.map(function (_, i) {
+    return !!(aligned.partial && aligned.partial[i]);
+  });
+  var jointPartial = !!(data.jointPending || data.partialFeedError);
+  var depPartial = jointPartial || !!aligned.depPartial;
+  lastDepPartial = depPartial;
+  var anyPartial = jointPartial ||
+    partialStops.some(function (v) { return v; });
+  lastEtas = etas;
+  if (!depPartial) lastDepList = depList;
   var rawFirsts = stops.map(function (_, i) {
     var a = (etas[i] || []).slice().sort(function (x, y) { return x - y; });
     return a.length ? a[0] : null;
   });
-  lastFirsts = rawFirsts;
+  if (!anyPartial) lastFirsts = rawFirsts;
   lastUnknownStops = unknownStopsFromFailures(failures, aligned.unknown);
-  lastSegStarts = segStartsOf(rawFirsts, etas, lastUnknownStops);
-  var headwayList = depList.length > 1 ? depList
+  lastPartialStops = partialStops;
+  var segStartsNow = segStartsOf(rawFirsts, etas, lastUnknownStops);
+  if (!anyPartial) lastSegStarts = segStartsNow;
+  var headwayList = depPartial ? []
+    : depList.length > 1 ? depList
+    : partialStops[followIdx] ? []
     : (etas[followIdx] || []).slice().sort(function (x, y) { return x - y; });
   if (headwayList.length > 1 && headwayList[1] > headwayList[0])
     followHeadway = headwayList[1] - headwayList[0];
   var isInit = !schedule;
   if (isInit) {
     followIdx = anchor; prevFirst = null; departRank = 0; departAt = 0;
-    followNullStreak = 0;
-    busSegStart = segContaining(lastSegStarts, anchor);
-    followMinEta = rawFirsts[anchor];
-    if (!preserveTiming) {
+    followNullStreak = 0; followNullLastAt = 0; departNoBus = false;
+    if (jointPartial || partialStops[anchor]) {
+      /* partial 首次讀數唔建立低水位／分段基準，完整資料到先建立 */
+      busSegStart = null; followMinEta = null;
+    } else {
+      busSegStart = segContaining(segStartsNow, anchor);
+      followMinEta = rawFirsts[anchor];
+    }
+    if (!preserveThis) {
       followStartAt = Date.now(); followAnchorIdx = anchor;
       followAnchorEta = rawFirsts[anchor] || 0;
       followAnchorShift = busShift;
     }
-    preserveTiming = false;
   }
-  segMins = segMinsFromEtas(etas);
+  if (!jointPartial || !segMins.length)
+    segMins = segMinsFromEtas(etas);
   /* 防誤判：由錨定位置／時刻計，elapsed 是否合理到達 target 站；
      每段最短約段差一半（至少 0.4 分鐘），太快唔跳等下次 poll */
   function canReach(target) {
@@ -1646,62 +1761,82 @@ async function calibrateOnce() {
      按開出時刻追蹤，唔固定喺上車點 */
   var departEta = null;
   var departOverdue = false;
+  departNoBus = false;
   if (departRank > 0) {
-    if (departAt) {
-      var bestI = -1, bestDiff = Infinity;
-      depList.forEach(function (e, i) {
-        var diff = Math.abs(Date.now() + e * 60000 - departAt);
-        if (diff < bestDiff) { bestDiff = diff; bestI = i; }
-      });
-      if (bestI >= 0 && bestDiff < (followHeadway || 15) * 30000) {
-        departRank = bestI; departEta = depList[bestI];
+    if (depPartial) {
+      /* partial 開出清單只更新分鐘：唔改名次、唔清名次、
+         唔覆寫開出時刻，名次超出 partial 清單亦唔當無後車 */
+      departEta = departRank < depList.length ? depList[departRank]
+        : departAt ? (departAt - Date.now()) / 60000 : null;
+    } else {
+      if (departAt) {
+        var bestI = -1, bestDiff = Infinity;
+        depList.forEach(function (e, i) {
+          var diff = Math.abs(Date.now() + e * 60000 - departAt);
+          if (diff < bestDiff) { bestDiff = diff; bestI = i; }
+        });
+        if (bestI >= 0 && bestDiff < (followHeadway || 15) * 30000) {
+          departRank = bestI; departEta = depList[bestI];
+        }
       }
+      /* 只准真實 depList 名次：名次超出清單唔用班次間距
+         外推不存在嘅開出時間，下面顯示暫無後車 */
+      if (departEta == null && departRank < depList.length)
+        departEta = depList[departRank];
+      if (departEta != null) departAt = Date.now() + departEta * 60000;
+      /* 後車已開出：原開出時刻已過、總站第一班已係再下一班
+         （分鐘明顯未來），清 departRank，唔再將開出倒數塞入
+         本站 ETA 冒充到站分鐘逐 poll 跳站 */
+      if (departRank > 0 && departAt &&
+          Date.now() > departAt + 30000 &&
+          depList.length && depList[0] > 2) {
+        departRank = 0; departEta = null; departAt = 0;
+      } else if (departRank >= depList.length) {
+        departNoBus = true; departEta = null; departAt = 0;
+      }
+      if (departRank === 0) { busSegStart = 0; }
     }
-    if (departEta == null)
-      departEta = depList.length
-        ? depList[Math.min(departRank, depList.length - 1)] +
-          Math.max(0, departRank - (depList.length - 1)) *
-            (followHeadway || 15)
-        : null;
-    if (departEta != null) departAt = Date.now() + departEta * 60000;
-    /* 後車已開出：原開出時刻已過、總站第一班已係再下一班
-       （分鐘明顯未來），清 departRank，唔再將開出倒數塞入
-       本站 ETA 冒充到站分鐘逐 poll 跳站 */
-    if (departRank > 0 && departAt &&
-        Date.now() > departAt + 30000 &&
-        depList.length && depList[0] > 2) {
-      departRank = 0; departEta = null; departAt = 0;
-    }
-    if (departRank === 0) { busSegStart = 0; }
   } else if (followIdx === 0) {
     departEta = etaShifted && depList.length ? depList[0] : rawFirsts[0];
     /* 等開出期間背景返嚟已過原開出時間：保留舊 departAt
        做已開出證據，唔即刻覆寫做下一班；班次取消（無 ETA）
-       就清走舊時間，唔俾 tick 按舊鐘誤解除黑屏 */
+       就清走舊時間，唔俾 tick 按舊鐘誤解除黑屏。
+       partial 清單缺班次唔清舊開出時刻、唔覆寫做另一班 */
     departOverdue = waitingDepart && departAt &&
       Date.now() > departAt + 60000;
-    if (departEta == null) departAt = 0;
+    if (depPartial) {
+      if (!departAt && departEta != null)
+        departAt = Date.now() + departEta * 60000;
+    } else if (departEta == null) departAt = 0;
     else if (!departOverdue) departAt = Date.now() + departEta * 60000;
   }
   /* 分段佐證過站：跟隨班次分段起點原本係本站，
      而家本站分段變成後車分段（起點 < 本站）、
      跟隨班次分段起點已移去下游，即真係過咗本站 */
-  var segHere = segContaining(lastSegStarts, followIdx);
+  var segHere = segContaining(segStartsNow, followIdx);
   var nextSegStart = null;
-  lastSegStarts.forEach(function (st) {
+  segStartsNow.forEach(function (st) {
     if (st > followIdx && nextSegStart == null) nextSegStart = st;
   });
+  /* partial 範圍：聯營未齊、本站 partial、開出清單 partial
+     （後車名次中）、或分段證據範圍內有 partial 站，
+     今次 poll 只更新分鐘，唔做任何跳站／結束判斷 */
+  var partialNow = jointPartial || !!partialStops[followIdx] ||
+    (departRank > 0 && depPartial) ||
+    (nextSegStart != null &&
+     partialStops.slice(followIdx, nextSegStart + 1)
+       .some(function (v) { return v; }));
   /* 分段起點可以喺錨站上游（車未到錨站）：接近時 segHere
      跟住分段起點向錨站移；過站後本站落入後車分段，segHere
      跌返去比跟隨班次分段起點更上游（segDrop）。但分段邊界
      亦可因 ETA 噪聲回退一格，segDrop 只配合本站大回升
      （下一班）先當過站證據，細回升／塞車唔用，防誤跳去
      下游前車分段 */
-  var segDrop = departRank === 0 && busSegStart != null &&
+  var segDrop = !partialNow && departRank === 0 && busSegStart != null &&
     segHere != null && nextSegStart != null &&
     segHere < busSegStart && segHere < followIdx;
   var curRaw = rawFirsts[followIdx];
-  var segPassed = departRank === 0 && busSegStart != null &&
+  var segPassed = !partialNow && departRank === 0 && busSegStart != null &&
     segHere != null && nextSegStart != null &&
     ((busSegStart >= followIdx && segHere < followIdx) ||
      (segDrop && curRaw != null && curRaw >= 8 &&
@@ -1720,14 +1855,20 @@ async function calibrateOnce() {
      低水位，之後回升／null 照常結束。未知唔當完成。 */
   var gpsTermEnded = false;
   if (gpsMode && followIdx >= lastIdx && gpsTerminusNearAt &&
-      !lastUnknownStops[lastIdx]) {
+      !partialNow && !lastUnknownStops[lastIdx]) {
     if (gpsTerminusExpected == null)
       gpsTerminusExpected = Math.max(2, segMins[lastIdx - 1] || 3);
     var termCur = rawFirsts[lastIdx];
     var termOverdue = Date.now() - gpsTerminusNearAt >
       (gpsTerminusExpected + Math.max(5, gpsTerminusExpected)) * 60000;
-    if (termCur == null) gpsTermNullStreak++;
-    else gpsTermNullStreak = 0;
+    if (termCur == null) {
+      /* 兩次 null 確認最短間隔，排隊即時重跑唔湊數 */
+      if (!gpsTermNullStreak || !gpsTermNullLastAt ||
+          Date.now() - gpsTermNullLastAt >= NULL_CONFIRM_MIN_MS) {
+        gpsTermNullStreak++;
+        gpsTermNullLastAt = Date.now();
+      }
+    } else { gpsTermNullStreak = 0; gpsTermNullLastAt = 0; }
     if (gpsTermNullStreak >= 2 ||
         (termCur != null && termCur >= 12 &&
          termCur > gpsTerminusExpected + 8) ||
@@ -1738,46 +1879,101 @@ async function calibrateOnce() {
         : Math.min(followMinEta, termCur);
   }
   /* 等開出過期＋下游分段證據：架車已開出並行到下游分段
-     起點（真實下一站），直接跳去嗰度，唔黑屏等下一班 */
-  var departJump = (departOverdue ||
+     起點（真實下一站），直接跳去嗰度，唔黑屏等下一班。
+     目標驗證：分段起點 ETA 要吻合開出時刻＋逐段行車時間，
+     唔吻合（分段係前車／再後一班）只去第一站，
+     唔跟錯前車分段；partial 期間唔做開出跳站證據 */
+  var departJump = !partialNow && (departOverdue ||
       (waitingDepart && followIdx === 0 && departAt &&
        Date.now() >= departAt - 60000)) &&
     nextSegStart != null && nextSegStart > 0 && !gpsTermEnded;
+  var departJumpTarget = nextSegStart;
+  var departJumpMinEta = nextSegStart != null
+    ? rawFirsts[nextSegStart] : null;
+  if (departJump) {
+    var depTravel = 0;
+    for (var di = 0; di < nextSegStart; di++)
+      depTravel += segMins[di] || 1.5;
+    var depExpect = (departAt - Date.now()) / 60000 + depTravel;
+    var depTargetEta = rawFirsts[nextSegStart];
+    var depSecond = etas[nextSegStart]
+      ? etas[nextSegStart].slice()
+          .sort(function (a, b) { return a - b; })[1]
+      : null;
+    var depTol = Math.max(3.5, depTravel * 0.45);
+    var depTargetOk = depTargetEta != null &&
+      !partialStops[nextSegStart] && !lastUnknownStops[nextSegStart] &&
+      Math.abs(depTargetEta - depExpect) <= depTol &&
+      !(depSecond != null &&
+        Math.abs(depSecond - depExpect) <
+          Math.abs(depTargetEta - depExpect) &&
+        depTargetEta < depExpect - 1);
+    if (!depTargetOk) {
+      departJumpTarget = Math.min(1, lastIdx);
+      /* 保留預期低水位，唔用前車／下一班 ETA 重置 */
+      departJumpMinEta = Math.min(
+        (departAt - Date.now()) / 60000 + (segMins[0] || 1.5), 2);
+    }
+  }
   var gpsTermNullWait = gpsMode && followIdx >= lastIdx &&
     gpsTerminusNearAt && rawFirsts[lastIdx] == null &&
     gpsTermNullStreak < 2 && !gpsTermEnded;
+  /* partial 首次讀數後第一批完整資料：先建立分段／低水位
+     基準，唔即時用無基準狀態跳站 */
+  var baselineNeeded = !partialNow && departRank === 0 &&
+    busSegStart == null && !followEnded && !gpsTermEnded &&
+    !(gpsMode && !gpsFallbackEta && followIdx < lastIdx);
   var adv = gpsTermNullWait
     ? {idx: followIdx, minEta: followMinEta, prevFirst: prevFirst,
-       ended: false, nullStreak: gpsTermNullStreak}
+       ended: false, nullStreak: gpsTermNullStreak,
+       nullLastAt: followNullLastAt}
     : gpsTermEnded
     ? {idx: followIdx, minEta: followMinEta, prevFirst: prevFirst,
-       ended: true, nullStreak: 0}
+       ended: true, nullStreak: 0, nullLastAt: 0}
     : departJump
-    ? {idx: nextSegStart, minEta: rawFirsts[nextSegStart],
-       prevFirst: prevFirst, ended: false, nullStreak: 0}
+    ? {idx: departJumpTarget, minEta: departJumpMinEta,
+       prevFirst: prevFirst, ended: false, nullStreak: 0,
+       nullLastAt: 0}
+    : partialNow
+    ? {idx: followIdx, minEta: followMinEta, prevFirst: prevFirst,
+       ended: false, nullStreak: followNullStreak,
+       nullLastAt: followNullLastAt}
     : (gpsMode && !gpsFallbackEta && followIdx < lastIdx)
     ? {idx: followIdx, minEta: followMinEta, prevFirst: prevFirst,
-       ended: false, nullStreak: followNullStreak}
+       ended: false, nullStreak: followNullStreak,
+       nullLastAt: followNullLastAt}
+    : baselineNeeded
+    ? {idx: followIdx, minEta: rawFirsts[followIdx],
+       prevFirst: busEtas.slice(), ended: false, nullStreak: 0,
+       nullLastAt: 0, baseline: true}
     : advanceFollow(prevFirst, busEtas, followIdx, followMinEta,
                           canReach, segPassed, nextSegStart, lastIdx,
-                          rawFirsts, lastUnknownStops, followNullStreak, segMins, etas);
+                          rawFirsts, lastUnknownStops, followNullStreak,
+                          segMins, etas, partialStops,
+                          followNullLastAt, Date.now());
   followNullStreak = adv.nullStreak || 0;
+  followNullLastAt = adv.nullLastAt || 0;
   if (adv.ended) beginEnded(); /* 到站一刻起計全灰頁 5.5 秒 */
   if (departJump) { waitingDepart = false; departAt = 0;
     gpsDepartDone = true; }
   if (adv.idx !== followIdx) {
     followIdx = adv.idx;
-    busEtas = busEtasChain(etas, followIdx, null, stops.length, segMins);
-    followMinEta = busEtas[followIdx];
-    busSegStart = segContaining(lastSegStarts, followIdx);
+    /* 用 adv 低水位做鏈起點：目標站第一班可能係下一班，
+       唔可以重算鏈時用返嗰個大分鐘重置低水位遲結束 */
+    busEtas = busEtasChain(etas, followIdx, adv.minEta,
+                           stops.length, segMins);
+    followMinEta = adv.minEta;
+    busSegStart = segContaining(segStartsNow, followIdx);
     if (busSegStart == null || busSegStart > followIdx)
       busSegStart = followIdx;
     prevFirst = busEtas.slice();
   } else {
     followMinEta = adv.minEta;
     prevFirst = adv.prevFirst;
-    if (!adv.blocked && !segPassed && !segDrop && busSegStart != null &&
-        busSegStart < followIdx &&
+    if (adv.baseline)
+      busSegStart = segHere == null ? followIdx : segHere;
+    else if (!partialNow && !adv.blocked && !segPassed && !segDrop &&
+        busSegStart != null && busSegStart < followIdx &&
         segHere != null && segHere <= followIdx)
       busSegStart = segHere; /* 班次逐步接近錨站，分段起點跟住移 */
   }
@@ -1793,26 +1989,36 @@ async function calibrateOnce() {
     waitingDepart = false;
     setBlackout(false); /* 多謝頁取代結束黑屏 */
     statusEl.textContent = "實時跟隨到站已結束";
+  } else if (departNoBus) {
+    /* 後車名次超出真實開出清單：顯示暫無後車，唔外推分鐘 */
+    waitingDepart = true; setBlackout(true);
+    statusEl.textContent = "暫無後車";
   } else if (notDeparted && departOverdue && !departJump) {
     /* 無下游分段證據：原班次可能已完成／取消，改等下一班
-       未來開出時間，說明唔再寫過去鐘點 */
+       未來開出時間，說明唔再寫過去鐘點。partial 期間
+       唔改開出時刻，資料齊先判斷 */
     waitingDepart = true; setBlackout(true);
-    departAt = departEta == null ? 0 : Date.now() + departEta * 60000;
-    statusEl.textContent = departEta == null
-      ? "暫未有班次從" + waitingDepName + "開出"
-      : afterMinsText(Math.ceil(departEta), departAt) + "從" +
-        waitingDepName + "開出";
+    if (partialNow) {
+      statusEl.textContent = "開出資料確認中";
+    } else {
+      departAt = departEta == null ? 0 : Date.now() + departEta * 60000;
+      statusEl.textContent = departEta == null
+        ? "暫未有班次從" + waitingDepName + "開出"
+        : afterMinsText(Math.ceil(departEta), departAt) + "從" +
+          waitingDepName + "開出";
+    }
   } else if (notDeparted &&
       (departEta == null || departEta > 3)) {
     waitingDepart = true;
     setBlackout(true);
     statusEl.textContent = departEta == null
-      ? "暫未有班次從" + waitingDepName + "開出"
+      ? (depPartial ? "開出資料確認中"
+         : "暫未有班次從" + waitingDepName + "開出")
       : afterMinsText(Math.ceil(departEta),
           departAt || Date.now() + departEta * 60000) + "從" +
         waitingDepName + "開出";
   } else { waitingDepart = false; setBlackout(false); }
-  if (isInit && !gpsMode && rawFirsts[followIdx] == null && !waitingDepart &&
+  if (isInit && !gpsMode && !partialNow && rawFirsts[followIdx] == null && !waitingDepart &&
       (lastUnknownStops[followIdx] ||
        !rawFirsts.slice(followIdx + 1).some(function (v, k) {
          return v != null && !lastUnknownStops[followIdx + 1 + k]; })))
@@ -1861,6 +2067,10 @@ function tickOnce() {
   /* tick 永不跳站：站序只由 calibrate 嘅 ETA 狀態轉換推進。
      說明永遠讀 followIdx 本站，同畫面下一站同步。 */
   if (waitingDepart) {
+    if (departNoBus) {
+      statusEl.textContent = "暫無後車";
+      return;
+    }
     if (departAt && now >= departAt) {
       /* 背景返嚟已過開出時間：唔寫過去鐘點，即時校準
          分辨已開出跳站／改等下一班 */
@@ -1879,6 +2089,7 @@ function tickOnce() {
         ? afterMinsText(
             Math.max(1, Math.ceil((departAt - now) / 60000)),
             departAt) + "從" + waitingDepName + "開出"
+        : lastDepPartial ? "開出資料確認中"
         : "暫未有班次從" + waitingDepName + "開出";
       return;
     }
@@ -2033,7 +2244,8 @@ function gpsAdvance(ref) {
   var lastIdx = stops.length - 1;
   calibrateGen++; /* 舊 ETA 載入唔好覆寫 GPS 跳站後位置 */
   gpsState = null; gpsLastDist = null;
-  followMinEta = null; followNullStreak = 0; prevFirst = null;
+  followMinEta = null; followNullStreak = 0; followNullLastAt = 0;
+  departNoBus = false; prevFirst = null;
   gpsWatchdogAt = Date.now();
   if (ref >= lastIdx && etaUnsupported) {
     /* 無實時到站可確認（愉景灣等）：GPS 已入總站範圍再離開，
@@ -2051,7 +2263,7 @@ function gpsAdvance(ref) {
   var newIdx = Math.min(ref + 1, lastIdx);
   if (newIdx >= lastIdx) {
     gpsTerminusNearAt = Date.now(); gpsTerminusExpected = null;
-    gpsTermNullStreak = 0;
+    gpsTermNullStreak = 0; gpsTermNullLastAt = 0;
   }
   followIdx = newIdx;
   setIdx(newIdx);
@@ -2254,9 +2466,13 @@ function toggleGps() {
       followIdx = 0; gpsCircularBoarding = true;
     }
     followAnchorIdx = followIdx; followStartAt = Date.now();
+    followAnchorEta = 0; followAnchorShift = 0;
+    preserveTiming = false; followHasSuccess = false;
+    departNoBus = false; lastDepPartial = false; calibrateGen++;
     leaveEnded(); waitingDepart = false;
     schedule = []; prevFirst = null; followMinEta = null;
-    followNullStreak = 0; busShift = 0; departRank = 0;
+    followNullStreak = 0; followNullLastAt = 0;
+    busShift = 0; departRank = 0; departAt = 0; busSegStart = null;
     document.getElementById("followBtn").textContent = "停止跟隨";
     document.getElementById("followBtn").classList.add("active");
     setIdx(followIdx);
@@ -2277,6 +2493,18 @@ async function startFollow() {
   }
   pollFailCount = 0; lastPollOkAt = 0; etaWarning = "";
   var session = ++followSession;
+  /* 新開始強制重置：preserveTiming 殘留、舊錨站／開始時間、
+     舊成功旗標全部清走，錨定今次揀嘅最近車站重新計 */
+  preserveTiming = false; followHasSuccess = false;
+  departNoBus = false; lastDepPartial = false;
+  followNullStreak = 0; followNullLastAt = 0;
+  schedule = null; prevFirst = null; followMinEta = null;
+  busSegStart = null; departRank = 0; departAt = 0;
+  busShift = 0; busSnapshots = {}; waitingDepart = false;
+  followIdx = Number(document.getElementById("nearStation").value || 0);
+  followAnchorIdx = followIdx; followAnchorEta = 0;
+  followAnchorShift = 0; followStartAt = Date.now();
+  calibrateGen++; /* 作廢之前飛行中 poll */
   startRideTimer();
   follow = true;
   document.getElementById("followBtn").textContent = "停止跟隨";
@@ -2306,7 +2534,8 @@ function stopFollow() {
   follow = false;
   calibrateGen++; /* 作廢飛行中載入，返嚟唔令黑屏／狀態復活 */
   gpsDepartState = null; gpsCircularBoarding = false;
-  gpsTerminusNearAt = 0; gpsTerminusExpected = null; gpsTermNullStreak = 0;
+  gpsTerminusNearAt = 0; gpsTerminusExpected = null;
+  gpsTermNullStreak = 0; gpsTermNullLastAt = 0;
   gpsMode = false; gpsFallbackEta = false; gpsState = null;
   gpsLastDist = null; gpsDepartDone = false;
   stopGpsWatch(); updateGpsBtn();
@@ -2315,7 +2544,11 @@ function stopFollow() {
   schedule = null; prevFirst = null; leaveEnded();
   waitingDepart = false; busShift = 0; busSnapshots = {};
   followMinEta = null; departRank = 0; departAt = 0; busSegStart = null;
-  followNullStreak = 0; lastUnknownStops = [];
+  followNullStreak = 0; followNullLastAt = 0; lastUnknownStops = [];
+  lastPartialStops = []; preserveTiming = false;
+  followHasSuccess = false; departNoBus = false; lastDepPartial = false;
+  followStartAt = 0; followAnchorIdx = 0; followAnchorEta = 0;
+  followAnchorShift = 0;
   etaWarning = ""; etaUnsupported = false; etaMissingVariant = false;
   pollFailCount = 0; lastPollOkAt = 0;
   gpsLastFixAt = 0; gpsWatchdogAt = 0; gpsErrorCount = 0;
@@ -2344,6 +2577,7 @@ function saveBusSnapshot() {
     anchorIdx: followAnchorIdx, anchorEta: followAnchorEta,
     anchorShift: followAnchorShift, startAt: followStartAt,
     followMinEta: followMinEta, nullStreak: followNullStreak,
+    nullLastAt: followNullLastAt, departNoBus: departNoBus,
     departRank: departRank,
     departAt: departAt, busSegStart: busSegStart,
     waitingDepName: waitingDepName, savedAt: Date.now()
@@ -2384,6 +2618,9 @@ function restoreBusSnapshot(snap) {
   followAnchorShift = snap.anchorShift; followStartAt = snap.startAt;
   followMinEta = snap.followMinEta;
   followNullStreak = snap.nullStreak || 0;
+  followNullLastAt = snap.nullLastAt || 0;
+  departNoBus = !!snap.departNoBus;
+  preserveTiming = false;
   departRank = snap.departRank || 0;
   departAt = snap.departAt || 0; busSegStart = snap.busSegStart;
   waitingDepName = snap.waitingDepName || "";
@@ -2414,13 +2651,17 @@ function gpsManualStep(d) {
   gpsWatchdogAt = Date.now(); gpsLastFixAt = 0; gpsErrorCount = 0;
   followIdx = newIdx;
   followAnchorIdx = newIdx; followStartAt = Date.now();
-  followMinEta = null; followNullStreak = 0; prevFirst = null;
+  followAnchorEta = 0;
+  preserveTiming = false; departNoBus = false;
+  followMinEta = null; followNullStreak = 0; followNullLastAt = 0;
+  prevFirst = null;
   gpsState = null; gpsLastDist = null; gpsLastPos = null;
   gpsLastProcessAt = 0; /* 下個取樣即處理，唔受節流擋 */
   gpsFallbackEta = false; updateGpsBtn(); /* 重新評估座標 */
   calibrateGen++;
   gpsTerminusNearAt = newIdx >= stops.length - 1 ? Date.now() : 0;
-  gpsTerminusExpected = null;
+  gpsTerminusExpected = null; gpsTermNullStreak = 0;
+  gpsTermNullLastAt = 0;
   if (newIdx > 0) gpsCircularBoarding = false;
   leaveEnded();
   resumeRideTimer(); /* 手動更正離開結束狀態繼續計 */
@@ -2455,10 +2696,8 @@ function shiftBus(d) {
     return;
   }
   if (gpsMode && !gpsFallbackEta) return; /* GPS 模式前車／後車已隱藏 */
-  gpsTerminusNearAt = 0; gpsCircularBoarding = false;
   var target = Math.max(-2, Math.min(2, busShift + d));
   if (target === busShift) return;
-  saveBusSnapshot();
   var snap = busSnapshots[target];
   /* 快照太舊（班次已行遠／已完成）唔還原，重新用分段搵，
      避免㩒前車返去一班已經唔存在嘅車、睇落搵唔到前車 */
@@ -2466,6 +2705,12 @@ function shiftBus(d) {
     delete busSnapshots[target]; snap = null;
   }
   if (snap) {
+    saveBusSnapshot();
+    gpsTerminusNearAt = 0; gpsTermNullStreak = 0;
+    gpsTermNullLastAt = 0; gpsCircularBoarding = false;
+    /* 切換班次作廢飛行中 poll 世代：舊班次 fetch 返嚟
+       唔覆寫新班次，排隊重跑讀新班次資料 */
+    calibrateGen++;
     busShift = target;
     restoreBusSnapshot(snap);
     resetFullToCurrent(); render();
@@ -2483,7 +2728,7 @@ function shiftBus(d) {
       starts.forEach(function (st) { if (st < curSeg) j = st; });
       if (j == null && curSeg === 0) { newDepartRank = 1; j = 0; }
       if (j == null) {
-        statusEl.textContent = "後車位置資料不足";
+        statusEl.textContent = "暫無後車";
         return;
       }
     }
@@ -2505,20 +2750,27 @@ function shiftBus(d) {
       }
     }
   }
+  /* 後車只准真實 depList 名次：超出清單顯示暫無後車，
+     唔切換、唔外推不存在嘅開出時間 */
+  if (newDepartRank > 0 && newDepartRank >= lastDepList.length) {
+    statusEl.textContent = "暫無後車";
+    return;
+  }
+  saveBusSnapshot();
+  gpsTerminusNearAt = 0; gpsTermNullStreak = 0;
+  gpsTermNullLastAt = 0; gpsCircularBoarding = false;
+  calibrateGen++; /* 作廢飛行中 poll，舊班次結果唔覆寫新班次 */
+  preserveTiming = false; departNoBus = false;
   busShift = target;
   followIdx = j;
-  followNullStreak = 0;
+  followNullStreak = 0; followNullLastAt = 0;
   departRank = newDepartRank;
   busSegStart = newDepartRank > 0 ? null : j;
   schedule = []; prevFirst = null;
   leaveEnded();
   resumeRideTimer(); /* 切換前後車離開結束狀態繼續計 */
   if (newDepartRank > 0) {
-    depEtaEst = lastDepList.length
-      ? lastDepList[Math.min(newDepartRank, lastDepList.length - 1)] +
-        Math.max(0, newDepartRank - (lastDepList.length - 1)) *
-          (followHeadway || 15)
-      : null;
+    depEtaEst = lastDepList[newDepartRank];
     departAt = depEtaEst == null ? 0 : Date.now() + depEtaEst * 60000;
   } else departAt = 0;
   followMinEta = newDepartRank > 0 ? depEtaEst

@@ -522,11 +522,17 @@ const EtaApi = (() => {
         let info = null, detectionFailed = false;
         try {
             /* 偵測逾時唔拖住主公司顯示；偵測結果仍入快取，
-               下次 poll 再合併 */
-            info = await Promise.race([
-                jointInfo(String(project.routeNo || "").toUpperCase()),
-                new Promise(res => setTimeout(() => res(null), 3000))
+               下次 poll 再合併。逾時同偵測失敗都要標 partial：
+               未知係咪聯營之前，主公司班次可能唔完整，
+               display 唔可以攞嚟做回升／分段／結束證據 */
+            const raced = await Promise.race([
+                jointInfo(String(project.routeNo || "").toUpperCase())
+                    .then(v => ({ info: v })),
+                new Promise(res => setTimeout(
+                    () => res({ timeout: true }), 3000))
             ]);
+            if (raced.timeout) detectionFailed = true;
+            else info = raced.info;
         } catch (e) {
             info = null; detectionFailed = true;
             /* 偵測失敗只用主公司，唔當無班次 */
@@ -535,8 +541,15 @@ const EtaApi = (() => {
             ? info.ctbRoute : info.kmbRoute);
         if (!info || !projectEndsMatch(project, primaryRoute)) {
             const primary = await primaryJob;
-            if (detectionFailed && primary)
+            if (detectionFailed && primary) {
                 primary.partialFeedError = true;
+                primary.jointPending = true;
+                dirs.forEach(dir => {
+                    primary.partialUnknown[dir] =
+                        (primary.partialUnknown[dir] || [])
+                            .map(() => true);
+                });
+            }
             return primary;
         }
         const otherCompany = primaryCompany === "CTB" ? "KMB" : "CTB";

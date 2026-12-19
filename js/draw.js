@@ -823,6 +823,20 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
 let logoImage = null;
 function setLogoImage(img) { logoImage = img; }
 
+/* 批次匯出逐條改全域繪圖狀態（各路線 Logo、停用實時到站
+   紅圈）之前先快照，完結或失敗時還原，避免匯出後預覽
+   沿用最後一條路線的 Logo／補充資料／總站分行設定。 */
+function snapshotDrawState() {
+    return { hideSupplement, terminusSplit, logoImage, etaOverlay };
+}
+function restoreDrawState(state) {
+    if (!state) return;
+    hideSupplement = !!state.hideSupplement;
+    terminusSplit = !!state.terminusSplit;
+    logoImage = state.logoImage || null;
+    etaOverlay = state.etaOverlay || null;
+}
+
 function drawRightHeader(ctx, project, x, y, w) {
     if (ctx.setGroup) ctx.setGroup("標題");
     const h = 126;
@@ -919,22 +933,51 @@ function packedRowCount(packed, dual) {
         : packed.left.length;
     return Math.ceil(n / packed.cols);
 }
+/* 備註／提示文字換行：以未縮放字體量度並把行數計入高度，
+   長備註不再單行溢出框外。縮放後字體只會相同或更細
+   （備註下限 11px、提示下限 13px），故按未縮放量度的
+   換行在繪畫時仍然放得下。結果存於 row._lines 供繪畫共用，
+   量度與繪畫不可各算一套。 */
+function timetableTextLines(ctx, row, w) {
+    if (!ctx) return [row.text];
+    if (row.kind === "remark") {
+        setFont(ctx, 12.5);
+        return wrapLines(ctx, row.text, (w || 390) - 24);
+    }
+    if (row.kind === "notice") {
+        const ming = /[\u4e00-\u9fff]/.test(row.text);
+        setFont(ctx, 13, ming ? "" : "bold", ming);
+        if (ctx.measureText(row.text).width <= (w || 390) - 36)
+            return [row.text];
+        return wrapLines(ctx, row.text, (w || 390) - 36);
+    }
+    return [row.text];
+}
+function timetableRowHeight(row) {
+    const lines = row._lines ? row._lines.length : 1;
+    if (row.kind === "notice") return 34 + (lines - 1) * 22;
+    if (row.kind === "remark") return lines * 20;
+    return TIMETABLE_ROW_H;
+}
 /* 回傳 { height, titles }：height 為未縮放內容高度；
    每個標題繪畫時另有 2px 固定間距（不隨 scale 縮放），
    故 titles 另計，供量度與 scale 計算扣除。 */
-function timetableSectionsHeight(sections, dual) {
+function timetableSectionsHeight(sections, dual, ctx, w) {
     let height = 0, titles = 0;
     sections.forEach(sec => {
         if (sec.title) { height += 25; titles++; }
+        sec.rows.forEach(r => {
+            if (r.kind !== "row")
+                r._lines = timetableTextLines(ctx, r, w);
+        });
         const packed = packedTimes(sec);
         if (packed) {
             height += packedRowCount(packed, dual) * TIMETABLE_ROW_H;
             sec.rows.filter(r => r.kind !== "row").forEach(r => {
-                height += r.kind === "notice" ? 34 : 20;
+                height += timetableRowHeight(r);
             });
         } else sec.rows.forEach(r => {
-            height += r.kind === "notice" ? 34
-                : r.kind === "remark" ? 20 : TIMETABLE_ROW_H;
+            height += timetableRowHeight(r);
         });
         height += 6;
     });
@@ -968,7 +1011,8 @@ function timetableOriginRaised(ctx, project, w) {
 function measureTimetable(project, ctx, w) {
     const sections = parseTimetable(project.timetableText);
     const { height, titles } =
-        timetableSectionsHeight(sections, timetableIsDual(project));
+        timetableSectionsHeight(sections, timetableIsDual(project),
+            ctx, w || 390);
     const originH = timetableOriginRaised(ctx, project, w || 390) ? 64 : 42;
     /* 46 標題列 + 總站區 + 內容 + 每標題 2px 固定間距 + 8 底部留白 */
     const h = 46 + originH + height + titles * 2 + 8;
@@ -1050,16 +1094,40 @@ function drawTimetable(ctx, project, x, y, w, h) {
 
     /* 與 measureTimetable 共用同一高度計算（packed 行高同為 21px）；
        標題另有每題 2px 固定間距不隨 scale 縮放，計算 scale 時先扣除，
-       確保縮放後內容不超出框底。 */
+       確保縮放後內容不超出框底。
+       最低可讀縮放 0.65：行高 13.65px 仍容得下各字體下限
+       （班次 12.8px、備註 11px、提示 13px／行距 14.3px），
+       再縮細字體會互相重疊。內容過密時停在最低縮放，
+       只畫放得下的部分，餘下在圖上警告條寫明並經
+       reportDrawWarning 通知，不可靜默疊字或遺失。 */
+    const TIMETABLE_MIN_SCALE = 0.65, TIMETABLE_WARN_H = 24;
     const { height: needed, titles } =
-        timetableSectionsHeight(sections, dual);
+        timetableSectionsHeight(sections, dual, ctx, w);
     const avail = y + h - cy - 8;
-    const scale = Math.min(1,
+    const rawScale = Math.min(1,
         Math.max(0, avail - titles * 2) / Math.max(needed, 1));
+    const truncated = rawScale < TIMETABLE_MIN_SCALE;
+    const scale = truncated ? TIMETABLE_MIN_SCALE : rawScale;
     const rowH = TIMETABLE_ROW_H * scale;
+    const bottom = y + h - 8 - (truncated ? TIMETABLE_WARN_H + 4 : 0);
+    let hidden = 0, stopped = false;
+    const sectionUnits = sec => {
+        const packed = packedTimes(sec);
+        if (!packed) return sec.rows.length;
+        return packed.left.length + (dual ? packed.right.length : 0) +
+            sec.rows.filter(r => r.kind !== "row").length;
+    };
+    const remainingFrom = idx => sections.slice(idx)
+        .reduce((sum, sec) => sum + sectionUnits(sec), 0);
 
-    sections.forEach(sec => {
+    sections.forEach((sec, secIdx) => {
+        if (stopped) return;
         if (sec.title) {
+            if (cy + 25 * scale + 2 > bottom + 0.5) {
+                hidden += remainingFrom(secIdx);
+                stopped = true;
+                return;
+            }
             ctx.fillStyle = timetableTitleColor(sec.title);
             ctx.fillRect(x + 4, cy, w - 8, 23 * scale + 2);
             ctx.fillStyle = "#ffffff";
@@ -1071,6 +1139,10 @@ function drawTimetable(ctx, project, x, y, w, h) {
         }
         const packed = packedTimes(sec);
         if (packed) {
+            const rowsN = packedRowCount(packed, dual);
+            /* 過密時只畫放得下的整行逐班時間，餘下計入警告 */
+            const rowsFit = Math.max(0, Math.min(rowsN,
+                Math.floor((bottom - cy + 0.5) / rowH)));
             ctx.fillStyle = "#000";
             setFont(ctx, Math.min(14.5, (colW - 14) / packed.cols / 2.75,
                 Math.max(7.5, rowH * 0.85)));
@@ -1079,40 +1151,65 @@ function drawTimetable(ctx, project, x, y, w, h) {
                 times.forEach((time, i) => {
                     const col = i % packed.cols;
                     const rowIdx = Math.floor(i / packed.cols);
+                    if (rowIdx >= rowsFit) return;
                     ctx.fillText(time, ox + 8 + col * ((colW - 14) / packed.cols),
                         cy + rowIdx * rowH + rowH / 2);
                 });
             };
             drawPacked(x, packed.left);
             if (dual) {
-                const rowsN = packedRowCount(packed, dual);
                 ctx.strokeStyle = "#bbb";
                 ctx.lineWidth = 1;
                 ctx.beginPath();
                 ctx.moveTo(x + colW, cy);
-                ctx.lineTo(x + colW, cy + rowsN * rowH);
+                ctx.lineTo(x + colW, cy + rowsFit * rowH);
                 ctx.stroke();
                 drawPacked(x + colW, packed.right);
             }
-            cy += packedRowCount(packed, dual) * rowH;
+            cy += rowsFit * rowH;
+            if (rowsFit < rowsN) {
+                const hiddenTimes = times => times.filter((time, i) =>
+                    Math.floor(i / packed.cols) >= rowsFit).length;
+                hidden += hiddenTimes(packed.left) +
+                    (dual ? hiddenTimes(packed.right) : 0) +
+                    sec.rows.filter(r => r.kind !== "row").length +
+                    remainingFrom(secIdx + 1);
+                stopped = true;
+                return;
+            }
         }
-        sec.rows.forEach(row => {
-            if (packed && row.kind === "row") return;
+        sec.rows.forEach((row, rowIdx) => {
+            if (stopped || (packed && row.kind === "row")) return;
+            if (cy + timetableRowHeight(row) * scale > bottom + 0.5) {
+                hidden += sec.rows.slice(rowIdx)
+                    .filter(r => !(packed && r.kind === "row")).length +
+                    remainingFrom(secIdx + 1);
+                stopped = true;
+                return;
+            }
             if (row.kind === "notice") {
                 ctx.fillStyle = COL.roadRed;
                 ctx.textAlign = "center";
                 const ming = /[\u4e00-\u9fff]/.test(row.text);
-                const size = fitFontSize(ctx, row.text, w - 36, 23,
-                    ming ? "" : "bold", 13, ming);
+                const lines = row._lines || [row.text];
+                const size = lines.length > 1 ? 13
+                    : fitFontSize(ctx, row.text, w - 36, 23,
+                        ming ? "" : "bold", 13, ming);
                 setFont(ctx, size, ming ? "" : "bold", ming);
-                ctx.fillText(row.text, x + w / 2, cy + 17 * scale);
-                cy += 34 * scale;
+                lines.forEach((line, i) => {
+                    ctx.fillText(line, x + w / 2,
+                        cy + 17 * scale + i * 22 * scale);
+                });
+                cy += timetableRowHeight(row) * scale;
             } else if (row.kind === "remark") {
                 ctx.fillStyle = "#333";
                 ctx.textAlign = "left";
                 setFont(ctx, Math.max(11, 12.5 * scale));
-                ctx.fillText(row.text, x + 12, cy + 10 * scale);
-                cy += 20 * scale;
+                (row._lines || [row.text]).forEach((line, i) => {
+                    ctx.fillText(line, x + 12,
+                        cy + 10 * scale + i * 20 * scale);
+                });
+                cy += timetableRowHeight(row) * scale;
             } else {
                 ctx.fillStyle = "#000";
                 const drawHalf = (ox, half) => {
@@ -1138,8 +1235,25 @@ function drawTimetable(ctx, project, x, y, w, h) {
                 cy += rowH;
             }
         });
-        cy += 6 * scale;
+        if (!stopped) cy += 6 * scale;
     });
+    if (hidden > 0) {
+        const message =
+            `警告：尚有 ${hidden} 項時間表內容因空間不足未顯示`;
+        const warnY = y + h - TIMETABLE_WARN_H - 4;
+        ctx.fillStyle = COL.signRed;
+        ctx.fillRect(x + 3, warnY, w - 6, TIMETABLE_WARN_H);
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        setFont(ctx, fitFontSize(ctx, message, w - 24, 15, "bold", 10,
+            true), "bold", true);
+        ctx.fillText(message, x + w / 2, warnY + TIMETABLE_WARN_H / 2 + 1);
+        reportDrawWarning(ctx, {
+            type: "timetable-overflow", hidden,
+            message: message + "，請縮減時間表內容後再匯出。"
+        });
+    }
 }
 
 function drawFareTable(ctx, project, x, y, w, h) {

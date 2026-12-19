@@ -33,11 +33,33 @@ const OsmStreets = (() => {
         return "road";
     }
 
-    /* entries: 現有條目陣列；回傳插入街道後的新陣列 */
+    const STOP_TYPES = ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"];
+    const STREET_TYPES = ["road", "tunnel", "highway"];
+    /* 座標經 model.js 唯一正規化；無效座標視為缺座標 */
+    function coordOf(entry) {
+        if (typeof normalizeLatLong === "function")
+            return normalizeLatLong(entry && entry.lat, entry && entry.long);
+        return { lat: null, long: null };
+    }
+
+    /* entries: 現有條目陣列；回傳插入街道後的新陣列。
+       重跑規則：
+       - 手動加入的街道（manual）按原索引位置保留，不被 OSM 結果取代，
+         同段 OSM 生成的同名街道不重複加入；
+       - 非手動舊街道由新結果取代；
+       - 缺座標站點保留原位、次序不變，街道只按有座標站點
+         之間的路段加入，並以 result.osmWarnings 提示未能確定
+         街道與缺座標站點的先後。 */
     async function addStreets(entries) {
-        const stops = entries.filter(e =>
-            ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"].includes(e.type) &&
-            e.lat != null && e.long != null);
+        const list = Array.isArray(entries) ? entries : [];
+        const stops = [];
+        list.forEach((entry, index) => {
+            if (!STOP_TYPES.includes(entry.type)) return;
+            const coord = coordOf(entry);
+            if (coord.lat === null) return;
+            stops.push({ ...entry, lat: coord.lat, long: coord.long,
+                originalIndex: index });
+        });
         if (stops.length < 2) {
             throw new Error("站點缺少座標，請先由搜尋載入路線再試。");
         }
@@ -100,35 +122,78 @@ const OsmStreets = (() => {
             });
         });
 
-        /* 重組條目：保留原有非街道條目，在站與站之間插入街道 */
+        /* 重組條目：按原索引逐條處理，保留原有非街道條目
+           及手動街道的原位，在有座標站與站之間插入新街道。
+           缺座標站不計入路段索引，其相對次序保持不變。 */
         const result = [];
-        let stopIndex = -1;
+        const warnings = [];
+        const missingStops = list.filter(entry =>
+            STOP_TYPES.includes(entry.type) && coordOf(entry).lat === null);
+        if (missingStops.length) {
+            warnings.push("以下站點缺少有效座標，途經街道按有座標" +
+                "站點之間的路段加入，未能確定街道與該等站點的先後：" +
+                missingStops.map(e => e.tc || "（未命名站點）").join("、") +
+                "。請檢查街道位置。");
+        }
+        let preservedManual = 0;
+        let coordStopIndex = -1;
         let lastStreet = "";
-        entries.forEach(entry => {
-            if (["road", "tunnel", "highway"].includes(entry.type)) {
-                return; /* 舊街道行由新結果取代 */
+        let lastStreetTc = "";
+        /* 每段已保留的手動街道名，生成同名街道時不重複加入 */
+        const manualNamesByLeg = new Map();
+        list.forEach(entry => {
+            if (STREET_TYPES.includes(entry.type)) {
+                if (!entry.manual) return; /* 非手動舊街道由新結果取代 */
+                const leg = coordStopIndex;
+                if (!manualNamesByLeg.has(leg))
+                    manualNamesByLeg.set(leg, new Set());
+                manualNamesByLeg.get(leg).add(entry.tc || "");
+                const coord = coordOf(entry);
+                result.push({ ...entry, lat: coord.lat, long: coord.long });
+                preservedManual++;
+                lastStreet = "";
+                lastStreetTc = entry.tc || "";
+                return;
             }
-            const isStop = ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"].includes(entry.type) &&
-                entry.lat != null && entry.long != null;
-            if (isStop) {
-                stopIndex++;
-                if (stopIndex > 0) {
-                    const streets = legStreets[stopIndex - 1] || [];
+            const isCoordStop = STOP_TYPES.includes(entry.type) &&
+                coordOf(entry).lat !== null;
+            if (isCoordStop) {
+                coordStopIndex++;
+                if (coordStopIndex > 0) {
+                    const leg = coordStopIndex - 1;
+                    const manualNames = manualNamesByLeg.get(leg) ||
+                        new Set();
+                    const streets = legStreets[leg] || [];
                     streets.forEach(name => {
-                        if (name === lastStreet) return;
                         const parts = splitName(name);
+                        if (name === lastStreet ||
+                            parts.tc === lastStreetTc) return;
+                        if (manualNames.has(parts.tc)) return;
                         if (parts.tc === entry.tc) return;
                         result.push({
                             type: classifyStreet(name),
                             tc: parts.tc,
-                            en: abbreviateEn(parts.en)
+                            en: abbreviateEn(parts.en),
+                            lat: null, long: null, stopId: ""
                         });
                         lastStreet = name;
+                        lastStreetTc = parts.tc;
                     });
                 }
             }
-            result.push(entry);
+            if (STOP_TYPES.includes(entry.type)) {
+                const coord = coordOf(entry);
+                result.push({ ...entry, lat: coord.lat, long: coord.long });
+            } else {
+                result.push({ ...entry });
+            }
         });
+        if (preservedManual) {
+            warnings.push(`已保留 ${preservedManual} 行手動加入的` +
+                "街道／隧道／公路於原來位置，未被 OSM 結果取代。");
+        }
+        result.osmWarnings = warnings;
+        result.preservedManualStreets = preservedManual;
         return result;
     }
 

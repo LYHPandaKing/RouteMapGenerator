@@ -91,9 +91,34 @@ const GovData = (() => {
         return `${String(hour).padStart(2, "0")}:${m}`;
     }
 
+    /* 時間一律以數值分鐘（startMin／endMin）作內部表示及排序：
+       GTFS 跨午夜寫法 25:30 即 1530 分鐘，保留大於 1440，
+       只在顯示時才取餘數轉回 01:30；不可先取餘數再比較，
+       否則 23:00–25:30 會變成 23:00–01:30 而展開不到任何班次。 */
+    function parseMin(t) {
+        const p = String(t || "").split(":").map(Number);
+        if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) return NaN;
+        return p[0] * 60 + p[1];
+    }
+    function fmtMin(min) {
+        const m = ((Math.round(min) % 1440) + 1440) % 1440;
+        return String(Math.floor(m / 60)).padStart(2, "0") + ":" +
+            String(m % 60).padStart(2, "0");
+    }
+    /* 班次間隔最少 1 分鐘：headway_secs 為 0–29 秒時四捨五入
+       會變成 0，逐班展開時步距為 0 將無限迴圈。 */
+    function headwayMins(secs) {
+        const n = Math.round(Number(secs) / 60);
+        return Number.isFinite(n) ? Math.max(1, n) : 1;
+    }
+
     /* 合併連續時段：班次相差 ≤2 分鐘視為同一時段，顯示範圍 */
     function mergeBands(bands) {
-        const sorted = bands.slice().sort((a, b) => a.start.localeCompare(b.start));
+        const startOf = b => Number.isFinite(b.startMin)
+            ? b.startMin : parseMin(b.start);
+        const endOf = b => Number.isFinite(b.endMin)
+            ? b.endMin : parseMin(b.end);
+        const sorted = bands.slice().sort((a, b) => startOf(a) - startOf(b));
         /* 逐班次時間表（每班一段）：分組整理成時段＋班次範圍，
            像九巴時間表，唔好逐班塞入去 */
         if (sorted.length > 24) {
@@ -104,6 +129,8 @@ const GovData = (() => {
                 groups.push({
                     start: chunk[0].start,
                     end: chunk[chunk.length - 1].end,
+                    startMin: startOf(chunk[0]),
+                    endMin: endOf(chunk[chunk.length - 1]),
                     min: Math.min(...chunk.map(b => b.headway)),
                     max: Math.max(...chunk.map(b => b.headway))
                 });
@@ -113,16 +140,19 @@ const GovData = (() => {
         const merged = [];
         sorted.forEach(band => {
             const last = merged[merged.length - 1];
-            /* 相鄰時段班次接近就合併成範圍，避免逐段五行密麻麻 */
-            if (last && last.end === band.start &&
+            /* 相鄰時段班次接近就合併成範圍，避免逐段五行密麻麻；
+               相鄰以數值分鐘判斷，25:30 與其後時段才可正確銜接 */
+            if (last && last.endMin === startOf(band) &&
                 Math.max(last.max, band.headway) -
                     Math.min(last.min, band.headway) <= 6) {
                 last.end = band.end;
+                last.endMin = endOf(band);
                 last.min = Math.min(last.min, band.headway);
                 last.max = Math.max(last.max, band.headway);
             } else {
                 merged.push({
                     start: band.start, end: band.end,
+                    startMin: startOf(band), endMin: endOf(band),
                     min: band.headway, max: band.headway
                 });
             }
@@ -131,9 +161,14 @@ const GovData = (() => {
     }
 
     function bandsToLines(bands) {
+        /* 每行保留數值 startMin 供混合排序使用；顯示字串是
+           「05:00 - 07:00」範圍，不可再由字串解析排序鍵，
+           否則分鐘部分會變成 NaN，排序結果不確定。 */
         return mergeBands(bands).map(b => ({
             time: `${fmtTime(b.start)} - ${fmtTime(b.end)}`,
-            freq: b.min === b.max ? `${b.min}` : `${b.min}-${b.max}`
+            freq: b.min === b.max ? `${b.min}` : `${b.min}-${b.max}`,
+            startMin: Number.isFinite(b.startMin)
+                ? b.startMin : parseMin(b.start)
         }));
     }
 
@@ -184,9 +219,17 @@ const GovData = (() => {
                 const direction = base ? (seg === 1 ? base : 3 - base) : seg;
                 const f = freq[t.trip_id];
                 if (f) {
+                    const startMin = parseMin(f.start_time);
+                    let endMin = parseMin(f.end_time);
+                    if (!Number.isFinite(startMin) ||
+                        !Number.isFinite(endMin)) return;
+                    /* 跨午夜：GTFS 寫 25:30 即保留 1530 分鐘；
+                       若數據寫成 23:00–01:30，結束視為翌日。 */
+                    if (endMin < startMin) endMin += 1440;
                     groups.forEach(group => bands[group][direction].push({
                         start: f.start_time, end: f.end_time,
-                        headway: Math.round(Number(f.headway_secs) / 60)
+                        startMin, endMin,
+                        headway: headwayMins(f.headway_secs)
                     }));
                 } else {
                     const hhmm = t.trip_id.split("-").pop();
@@ -207,34 +250,46 @@ const GovData = (() => {
         const present = {};
         const groupLines = {};
         ["weekday", "saturday", "sunday"].forEach(group => {
-            const toMin = t => { const p = t.split(":").map(Number);
-                return p[0] * 60 + p[1]; };
             const dirLines = dir => {
                 const bandList = bands[group][dir];
-                const fixedTimes = [...new Set(fixed[group][dir])].sort();
+                /* 固定班次以數值分鐘去重及排序：25:30 保留為
+                   1530，與時段展開到同一分鐘時只顯示一次；
+                   凌晨 01:30（90 分鐘）與 25:30 屬不同班次。 */
+                const fixedMins = [...new Set(fixed[group][dir]
+                    .map(parseMin).filter(Number.isFinite))]
+                    .sort((a, b) => a - b);
                 if (mode === "trips") {
-                    /* 逐班時間：frequencies 按班次間隔展開 */
-                    const times = new Set(fixedTimes);
+                    /* 逐班時間：frequencies 按班次間隔展開；
+                       步距最少 1 分鐘，跨午夜以大於 1440 的
+                       內部分鐘展開，顯示時才轉回 00:xx／01:xx。 */
+                    const times = new Set(fixedMins);
                     bandList.forEach(b => {
-                        for (let t = toMin(fmtTime(b.start));
-                            t <= toMin(fmtTime(b.end)); t += b.headway) {
-                            times.add(String(Math.floor(t / 60)).padStart(2, "0")
-                                + ":" + String(t % 60).padStart(2, "0"));
+                        const step = Math.max(1, b.headway || 1);
+                        let guard = 0;
+                        for (let t = b.startMin; t <= b.endMin;
+                            t += step) {
+                            times.add(t);
+                            /* 畸形數據防護：展開上限一星期分鐘數 */
+                            if (++guard > 10080) break;
                         }
                     });
-                    return [...times].sort()
-                        .map(time => ({ time, freq: "" }));
+                    return [...times].sort((a, b) => a - b)
+                        .map(min => ({ time: fmtMin(min), freq: "",
+                            startMin: min }));
                 }
                 const lines2 = bandsToLines(bandList);
-                /* 混合：一邊有班次間隔，另一邊或同時有固定班次 */
-                fixedTimes.forEach(time => {
+                /* 混合：一邊有班次間隔，另一邊或同時有固定班次；
+                   是否落在時段內以數值分鐘判斷，跨午夜時段
+                   內的 25:30 固定班次不重複顯示。 */
+                fixedMins.forEach(min => {
                     const inBand = bandList.some(b =>
-                        toMin(fmtTime(b.start)) <= toMin(time) &&
-                        toMin(time) <= toMin(fmtTime(b.end)));
-                    if (!inBand) lines2.push({ time, freq: "" });
+                        b.startMin <= min && min <= b.endMin);
+                    if (!inBand) lines2.push({ time: fmtMin(min),
+                        freq: "", startMin: min });
                 });
-                lines2.sort((a, b) => toMin(a.time) - toMin(b.time));
-                if (!bandList.length && fixedTimes.length === 1)
+                /* 只按保留的數值 startMin 排序，不解析範圍字串 */
+                lines2.sort((a, b) => a.startMin - b.startMin);
+                if (!bandList.length && fixedMins.length === 1)
                     lines2.push({ time: "（一班）", freq: "" });
                 return lines2;
             };

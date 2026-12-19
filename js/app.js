@@ -7,6 +7,13 @@ const APP = {
     editTarget: "outbound",
     variants: [],
     circularStops: null,
+    hkbusData: null,
+    hkbusApplied: null,
+    hkbusImporting: false,
+    hkbusAbort: null,
+    searchGeneration: 0,
+    hkbusGeneration: 0,
+    loadGeneration: 0,
     canvas: null,
     ctx: null
 };
@@ -63,6 +70,90 @@ function isLwbRoute(routeNo) {
         /^S(1|64)/.test(routeNo) || /^R(8|33|42)$/.test(routeNo) ||
         /^X(1|33|36|40|42|43|47)/.test(routeNo) ||
         /^N(42|64)/.test(routeNo);
+}
+
+/* 營運公司代碼對應：company 為搜尋／實時到站／運輸署查詢所用代碼，
+   preset 為歡迎牌等公司資料。龍運查詢歸九巴數據；新巴、九廣鐵路、
+   中巴等現時查詢不支援，保留原代碼並明示，不冒充其他公司查詢。 */
+const OPERATOR_COMPANY = {
+    KMB: { company: "KMB", preset: "kmb", name: "九巴" },
+    LWB: { company: "KMB", preset: "lwb", name: "龍運" },
+    CTB: { company: "CTB", preset: "ctb", name: "城巴" },
+    NWFB: { company: "NWFB", preset: "nwfb", name: "新巴", unsupported: true },
+    NLB: { company: "NLB", preset: "nlb", name: "嶼巴" },
+    MTR: { company: "MTR", preset: "mtr", name: "港鐵巴士" },
+    KCR: { company: "KCR", preset: "kcr", name: "九廣鐵路", unsupported: true },
+    CMB: { company: "CMB", preset: "blank", name: "中巴", unsupported: true },
+    GMB: { company: "GMB", preset: "blank", name: "專線小巴" },
+    DB: { company: "DB", preset: "blank", name: "愉景灣巴士" }
+};
+const SUPPORTED_COMPANIES = ["KMB", "CTB", "NLB", "GMB", "MTR", "DB"];
+function ensureCompanyOption(code) {
+    const select = $("companySelect");
+    if (!select || !code) return;
+    if (![...select.options].some(o => o.value === code)) {
+        const info = OPERATOR_COMPANY[code];
+        const option = document.createElement("option");
+        option.value = code;
+        option.textContent = info
+            ? `${info.name} ${code}（不支援實時及運輸署查詢）`
+            : `${code}（不支援實時及運輸署查詢）`;
+        select.appendChild(option);
+    }
+}
+/* 統一清除上一條路線的搜尋／匯入狀態：搜尋、匯入、資料庫載入
+   互相清除 variants、方向選項、hkbus 版本選單及逐站編輯殘留，
+   並令進行中的舊請求失效。keep 參數保留即將套用的新狀態。 */
+function resetRouteSession(keep) {
+    keep = keep || {};
+    APP.searchGeneration++;
+    APP.loadGeneration++;
+    if (!keep.hkbus) {
+        APP.hkbusGeneration++;
+        if (APP.hkbusAbort) { APP.hkbusAbort.abort(); APP.hkbusAbort = null; }
+        APP.hkbusData = null;
+        APP.hkbusApplied = null;
+        ["hkbusRouteVersion", "hkbusTtVersion", "hkbusFareVersion"]
+            .forEach(id => {
+                const el = $(id);
+                if (el) {
+                    fillSelectOptions(el,
+                        [{ value: -1, label: "（未匯入）" }]);
+                    el.value = "-1";
+                }
+            });
+        APP.hkbusImporting = false;
+        const btn = $("hkbusImportBtn");
+        if (btn) {
+            btn.disabled = false;
+            btn.dataset.armed = "";
+            btn.textContent = "匯入";
+        }
+    }
+    if (!keep.variants) {
+        APP.variants = [];
+        ["outboundSelect", "returnSelect"].forEach(id => {
+            const el = $(id);
+            if (el) {
+                fillSelectOptions(el,
+                    [{ value: -1, label: "請先搜尋路線" }]);
+                el.value = "-1";
+            }
+        });
+    }
+    APP.circularStops = null;
+    const loop = $("loopPoint");
+    if (loop) fillSelectOptions(loop, [{ value: "", label: "自動選擇" }]);
+    APP.editTarget = "outbound";
+    const editTarget = $("editTarget");
+    if (editTarget) editTarget.value = "outbound";
+    if (typeof setEtaOverlay === "function") setEtaOverlay(null);
+    APP.etaData = null;
+}
+function refreshEntryRows() {
+    const rows = $("entryRows");
+    if (rows && !rows.hidden && APP.renderEntryRows)
+        APP.renderEntryRows();
 }
 
 /* ---------- localStorage 寫入失敗提示 ----------
@@ -366,8 +457,15 @@ function uiToProject() {
 function projectToUI() {
     /* 入 UI 前一律清洗：匯入／草稿／分享連結的畸形欄位
        （terminusTop: null、sectionColors 惡意字串等）在此歸一化 */
+    const rawCompany = APP.project && APP.project.company;
     APP.project = sanitizeProjectData(APP.project) || defaultProject();
+    /* 清洗會把不支援公司代碼變回九巴；保留原代碼，
+       避免全線位置及運輸署查詢錯用其他公司 */
+    if (rawCompany && OPERATOR_COMPANY[rawCompany] &&
+        OPERATOR_COMPANY[rawCompany].unsupported)
+        APP.project.company = rawCompany;
     const p = APP.project;
+    ensureCompanyOption(p.company);
     $("routeInput").value = p.routeNo || "";
     $("companySelect").value = p.company || "KMB";
     $("layoutMode").value = p.layout;
@@ -406,6 +504,7 @@ function projectToUI() {
     $("effectiveDate").value = p.effectiveDate || "";
     buildSectionColorUI();
     syncSpecialColorUI();
+    refreshEntryRows();
 }
 
 /* ---------- 分段顏色（官方常用色＋自訂 CMYK） ---------- */
@@ -578,136 +677,388 @@ function bindEvents() {
         syncThemeBtn();
     });
     $("searchBtn").addEventListener("click", searchRoute);
-    /* ---------- 香港巴士大典已取消路線匯入 ---------- */
-    const applyHkbusVersions = () => {
+    /* ---------- 香港巴士大典路線匯入 ---------- */
+    /* 逐部分套用：走線、時間表、收費分開處理，改動一項不覆寫
+       其他部分的手動修改；新版本無資料的欄位明確清空並提示。 */
+    const hkbusStatus = msg => { $("hkbusStatus").textContent = msg; };
+    const hkbusSelected = () => {
         const data = APP.hkbusData;
-        if (!data) return;
-        const rv = data.routeVersions[+$("hkbusRouteVersion").value || 0];
-        const tv = data.timetableVersions[+$("hkbusTtVersion").value || 0];
-        const fv = data.fareVersions[+$("hkbusFareVersion").value || 0];
-        const p = APP.project;
-        const toEntries = stops => {
-            const entries = [];
-            stops.forEach(s => {
-                if (fv && fv.section && s.tc === fv.section.from &&
-                    /分段/.test(s.remark || ""))
-                    entries.push({ type: "section", tc: "", en: "" });
-                const e = stopToEntry(s);
-                if (s.mtr && e.type === "stop") e.type = "mtr";
-                entries.push(e);
-            });
-            return entries;
+        if (!data) return {};
+        const pick = (id, versions) => {
+            const idx = Number($(id).value);
+            return idx >= 0 && versions[idx]
+                ? { idx, version: versions[idx] } : { idx: -1, version: null };
         };
-        p.outbound = toEntries(rv.outbound);
-        p.inbound = toEntries(rv.inbound);
-        const circ = !rv.inbound.length && rv.outbound.length > 2 &&
-            (rv.outbound[0].tc === rv.outbound[rv.outbound.length - 1].tc ||
-             /循環/.test(rv.label + data.title));
-        p.layout = rv.inbound.length ? "dual" : circ ? "circular" : "single";
-        const first = rv.outbound[0];
-        const last = rv.outbound[rv.outbound.length - 1];
-        p.terminusTop = { tc: first.tc, en: first.en || "" };
-        p.terminusBottom = { tc: last.tc, en: last.en || "" };
-        if (tv) {
-            p.timetableText = tv.text;
-            p.showFreq = /\|\s*\d/.test(tv.text);
-        }
-        if (fv && fv.fullFare != null) {
-            p.fareText = fv.fullFare === 0
-                ? "全程 | Full Fare | 免費"
-                : `全程 | Full Fare | $${fv.fullFare.toFixed(1)}`;
-            if (fv.sections && fv.sections.length) {
-                fv.sections.forEach(sec => {
-                    p.fareText += `\n${sec.from}往${sec.to} | ${sec.from} | $${sec.fare.toFixed(1)}`;
+        return {
+            data,
+            route: pick("hkbusRouteVersion", data.routeVersions),
+            tt: pick("hkbusTtVersion", data.timetableVersions),
+            fare: pick("hkbusFareVersion", data.fareVersions)
+        };
+    };
+    const hkbusSnapshot = part => {
+        const p = APP.project;
+        if (part === "route")
+            return JSON.stringify([serializeEntries(p.outbound),
+                serializeEntries(p.inbound),
+                p.terminusTop, p.terminusBottom, p.layout]);
+        if (part === "tt") return p.timetableText || "";
+        if (part === "fare") return p.fareText || "";
+        if (part === "interchange") return p.interchangeText || "";
+        return "";
+    };
+    /* 呼叫前先 uiToProject 同步手動修改；套用過程中不可再同步，
+       否則舊 UI 站序會覆寫剛套用的新走線 */
+    const hkbusManuallyEdited = part => {
+        if (!APP.hkbusApplied ||
+            APP.hkbusApplied[part] == null) return false;
+        return hkbusSnapshot(part) !== APP.hkbusApplied[part];
+    };
+    const stopEnLookup = () => {
+        const map = new Map();
+        [...APP.project.outbound, ...APP.project.inbound].forEach(e => {
+            if (e.tc && e.en && !map.has(e.tc)) map.set(e.tc, e.en);
+        });
+        const data = APP.hkbusData;
+        if (data) data.routeVersions.forEach(v =>
+            [...v.outbound, ...v.inbound].forEach(s => {
+                if (s.tc && s.en && !map.has(s.tc)) map.set(s.tc, s.en);
+            }));
+        return map;
+    };
+    /* 按收費分段在各方向插入界線；只調整界線，不動站點內容 */
+    const applyFareBoundaries = fareVersion => {
+        const warnings = [];
+        const sections = fareVersion && fareVersion.sections
+            ? fareVersion.sections : [];
+        ["outbound", "inbound"].forEach(dir => {
+            const entries = (APP.project[dir] || [])
+                .filter(e => e.type !== "section");
+            const stopTcs = entries.filter(e =>
+                ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"]
+                    .includes(e.type)).map(e => e.tc);
+            const boundaryAt = new Set();
+            sections.forEach(sec => {
+                const secDir = sec.direction || "";
+                if (secDir && secDir !== dir) return;
+                const idx = stopTcs.indexOf(sec.from);
+                if (idx > 0) boundaryAt.add(sec.from);
+                else if (idx < 0 && secDir === dir)
+                    warnings.push(
+                        `分段站「${sec.from}」不在${dir === "outbound" ? "去程" : "回程"}站序，未能插入界線。`);
+            });
+            const rebuilt = [];
+            entries.forEach(e => {
+                if (boundaryAt.has(e.tc) &&
+                    ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"]
+                        .includes(e.type))
+                    rebuilt.push({ type: "section", tc: "", en: "" });
+                rebuilt.push(e);
+            });
+            APP.project[dir] = rebuilt;
+        });
+        return warnings;
+    };
+    const applyHkbusPart = (part, options) => {
+        options = options || {};
+        const sel = hkbusSelected();
+        const data = sel.data;
+        if (!data) return [];
+        const p = APP.project;
+        const warnings = [];
+        if (!APP.hkbusApplied) APP.hkbusApplied = {};
+        if (part === "route") {
+            const rv = sel.route.version;
+            if (!rv) {
+                p.outbound = []; p.inbound = [];
+                p.terminusTop = { tc: "", en: "" };
+                p.terminusBottom = { tc: "", en: "" };
+                warnings.push("走線版本無資料，站點及總站已清空。");
+            } else {
+                const toEntries = stops => stops.map(s => {
+                    const e = stopToEntry(s);
+                    if (s.mtr && e.type === "stop") e.type = "mtr";
+                    return e;
                 });
-            } else if (fv.section) {
-                const fromStop = rv.outbound.find(s => s.tc === fv.section.from);
-                p.fareText += `\n${fv.section.from}往${last.tc} | From ${fromStop && fromStop.en ? fromStop.en : fv.section.from} | $${fv.section.fare.toFixed(1)}`;
+                p.outbound = toEntries(rv.outbound);
+                p.inbound = toEntries(rv.inbound);
+                const circ = !rv.inbound.length && rv.outbound.length > 2 &&
+                    (rv.outbound[0].tc ===
+                        rv.outbound[rv.outbound.length - 1].tc ||
+                     /循環/.test(rv.label + data.title));
+                p.layout = rv.inbound.length ? "dual"
+                    : circ ? "circular" : "single";
+                const first = rv.outbound[0] || { tc: "", en: "" };
+                const last = rv.outbound[rv.outbound.length - 1] ||
+                    { tc: "", en: "" };
+                p.terminusTop = { tc: first.tc, en: first.en || "" };
+                p.terminusBottom = { tc: last.tc, en: last.en || "" };
+                p.terminusTopLeft = { tc: "", en: "" };
+                p.terminusBottomLeft = { tc: "", en: "" };
+                APP.circularStops = null;
+                warnings.push(...applyFareBoundaries(sel.fare.version));
+            }
+            const eff = rv ? data.dateOf(rv.label) : "";
+            if (eff) p.effectiveDate = eff;
+            else if (!options.keepEffectiveDate) {
+                p.effectiveDate = "";
+                warnings.push("所選走線版本未有完整日期，生效日期已清空。");
+            }
+            /* 轉乘優惠按走線年代配對；未有手動修改才同步套用 */
+            const ii = data.pairVersionIndex(
+                rv ? rv.label : "", data.interchangeVersions || []);
+            if (!hkbusManuallyEdited("interchange")) {
+                p.interchangeText = ii >= 0
+                    ? data.interchangeVersions[ii].text : "";
+                APP.hkbusApplied.interchange = p.interchangeText;
+            } else if (ii >= 0) {
+                warnings.push("轉乘優惠已手動修改，未有按新走線年代覆寫。");
+            }
+        } else if (part === "tt") {
+            const tv = sel.tt.version;
+            if (tv && tv.text) {
+                p.timetableText = tv.text;
+                p.showFreq = /\|\s*\d/.test(tv.text);
+            } else {
+                p.timetableText = "";
+                p.showFreq = false;
+                warnings.push("所選時間表版本無資料，時間表已清空。");
+            }
+        } else if (part === "fare") {
+            const fv = sel.fare.version;
+            if (fv && (fv.fullFare != null ||
+                    (fv.sections && fv.sections.length))) {
+                const enMap = stopEnLookup();
+                const lines = [];
+                const byDir = fv.fullFaresByDirection || {};
+                if (fv.fullFare === 0 && !fv.sections.length) {
+                    lines.push("全程 | Full Fare | 免費");
+                } else if (fv.fullFare != null) {
+                    lines.push(
+                        `全程 | Full Fare | $${fv.fullFare.toFixed(1)}`);
+                }
+                (fv.sections || []).forEach(sec => {
+                    const fromEn = enMap.get(sec.from) || "";
+                    const toEn = sec.to ? enMap.get(sec.to) || "" : "";
+                    const en = fromEn && toEn ? `${fromEn} to ${toEn}`
+                        : fromEn ? `From ${fromEn}` : "";
+                    const label = sec.to ? `${sec.from}往${sec.to}`
+                        : `${sec.from}起`;
+                    lines.push(`${label} | ${en} | $${sec.fare.toFixed(1)}`);
+                });
+                p.fareText = lines.join("\n");
+                const dirs = new Set((fv.sections || [])
+                    .map(s => s.direction).filter(Boolean));
+                p.fareMode = dirs.size > 1 ||
+                    (byDir.outbound != null && byDir.inbound != null &&
+                     byDir.outbound !== byDir.inbound) ? "dual" : "single";
+                warnings.push(...applyFareBoundaries(fv));
+            } else {
+                p.fareText = "";
+                p.fareMode = "single";
+                warnings.push(...applyFareBoundaries(null));
+                warnings.push("所選收費版本無資料，收費表及分段界線已清空。");
             }
         }
-        if (data.interchangeText) p.interchangeText = data.interchangeText;
-        const eff = data.dateOf(rv.label) || (tv && data.dateOf(tv.label)) ||
-            (fv && data.dateOf(fv.label));
-        if (eff) p.effectiveDate = eff;
         projectToUI();
         generatePreview();
+        APP.hkbusApplied[part] = hkbusSnapshot(part);
+        if (part === "fare")
+            APP.hkbusApplied.route = hkbusSnapshot("route");
+        return warnings;
+    };
+    const applyHkbusAll = () => {
+        const warnings = [...new Set([
+            ...applyHkbusPart("route", { keepEffectiveDate: true }),
+            ...applyHkbusPart("tt"),
+            ...applyHkbusPart("fare")
+        ])];
+        const sel = hkbusSelected();
+        const eff = (sel.route.version &&
+                sel.data.dateOf(sel.route.version.label)) ||
+            (sel.tt.version && sel.data.dateOf(sel.tt.version.label)) ||
+            (sel.fare.version && sel.data.dateOf(sel.fare.version.label));
+        APP.project.effectiveDate = eff || "";
+        if (!eff) warnings.push("所選版本未有完整日期，生效日期已清空。");
+        projectToUI();
+        generatePreview();
+        ["route", "tt", "fare", "interchange"].forEach(part =>
+            APP.hkbusApplied[part] = hkbusSnapshot(part));
+        return warnings;
     };
     $("hkbusRouteVersion").addEventListener("change", () => {
-        /* 走線版本日期同步揀返同年代時間表 */
         const data = APP.hkbusData;
-        if (data) {
-            const rv = data.routeVersions[+$("hkbusRouteVersion").value || 0];
-            const date = data.dateOf(rv.label);
-            const ti = data.timetableVersions.findIndex(v =>
-                data.dateOf(v.label) === date);
-            if (ti >= 0) $("hkbusTtVersion").value = ti;
-        }
-        applyHkbusVersions();
+        if (!data) return;
+        uiToProject();
+        const sel = hkbusSelected();
+        const rv = sel.route.version;
+        const warnings = [];
+        /* 改走線同步配對時間表及收費；配對不到留空並警告，
+           已手動修改的部分先詢問，不直接覆寫 */
+        const paired = {
+            tt: data.pairVersionIndex(rv ? rv.label : "",
+                data.timetableVersions),
+            fare: data.pairVersionIndex(rv ? rv.label : "",
+                data.fareVersions)
+        };
+        const prevIdx = {
+            tt: APP.hkbusApplied ? APP.hkbusApplied.ttIdx : -1,
+            fare: APP.hkbusApplied ? APP.hkbusApplied.fareIdx : -1
+        };
+        const toApply = [];
+        [["tt", "hkbusTtVersion", "時間表"],
+         ["fare", "hkbusFareVersion", "收費"]].forEach(
+            ([part, id, label]) => {
+                if (paired[part] < 0) {
+                    warnings.push(
+                        `${label}未能按新走線年代配對，已留空，請自行選擇版本。`);
+                    if (hkbusManuallyEdited(part)) {
+                        $(id).value = String(prevIdx[part] != null
+                            ? prevIdx[part] : -1);
+                        warnings.push(
+                            `${label}已手動修改，未有清空現有內容。`);
+                    } else {
+                        $(id).value = "-1";
+                        toApply.push(part);
+                    }
+                    return;
+                }
+                if (paired[part] === prevIdx[part]) {
+                    $(id).value = String(paired[part]);
+                    return;
+                }
+                if (hkbusManuallyEdited(part) &&
+                    !confirm(`走線已更改，配對的${label}版本不同。` +
+                        `套用將覆寫現有${label}（包括手動修改），繼續？`)) {
+                    $(id).value = String(prevIdx[part] != null
+                        ? prevIdx[part] : -1);
+                    warnings.push(`${label}保留現有內容，未有套用配對版本。`);
+                    return;
+                }
+                $(id).value = String(paired[part]);
+                toApply.push(part);
+            });
+        warnings.push(...applyHkbusPart("route"));
+        toApply.forEach(part => warnings.push(...applyHkbusPart(part)));
+        APP.hkbusApplied.routeIdx = sel.route.idx;
+        APP.hkbusApplied.ttIdx = Number($("hkbusTtVersion").value);
+        APP.hkbusApplied.fareIdx = Number($("hkbusFareVersion").value);
+        hkbusStatus(warnings.length ? warnings.join(" ")
+            : "已套用所選走線版本，時間表及收費已按年代配對。");
     });
-    ["hkbusTtVersion", "hkbusFareVersion"].forEach(id =>
-        $(id).addEventListener("change", applyHkbusVersions));
+    [["hkbusTtVersion", "tt", "時間表"],
+     ["hkbusFareVersion", "fare", "收費"]].forEach(([id, part, label]) => {
+        $(id).addEventListener("change", () => {
+            if (!APP.hkbusData) return;
+            uiToProject();
+            if (hkbusManuallyEdited(part) &&
+                !confirm(`套用所選${label}版本將覆寫現有${label}` +
+                    "（包括手動修改），繼續？")) {
+                const prev = APP.hkbusApplied
+                    ? APP.hkbusApplied[part + "Idx"] : -1;
+                $(id).value = String(prev != null ? prev : -1);
+                hkbusStatus(`${label}保留現有內容，未有套用所選版本。`);
+                return;
+            }
+            const warnings = applyHkbusPart(part);
+            APP.hkbusApplied[part + "Idx"] = Number($(id).value);
+            hkbusStatus(warnings.length ? warnings.join(" ")
+                : `已套用所選${label}版本，其他部分保持不變。`);
+        });
+    });
     $("hkbusImportBtn").addEventListener("click", async () => {
+        if (APP.hkbusImporting) {
+            hkbusStatus("匯入進行中，請稍候。");
+            return;
+        }
         const url = $("hkbusUrl").value.trim();
-        const status = $("hkbusStatus");
-        if (!url) { status.textContent = "請先貼上路線頁面連結。"; return; }
+        if (!url) { hkbusStatus("請先貼上路線頁面連結。"); return; }
         const btn = $("hkbusImportBtn");
         if (btn.dataset.armed !== url) {
             btn.dataset.armed = url;
             btn.textContent = "確認清除並匯入";
-            status.textContent = "提示：使用此功能將會直接清除現在上述項目填寫的任何資訊，並以匯入的已取消路線資料取代。確定請再按「確認清除並匯入」。";
+            hkbusStatus("提示：使用此功能將會直接清除現在上述項目填寫的任何資訊，並以匯入的路線資料取代。確定請再按「確認清除並匯入」。");
             return;
         }
         btn.dataset.armed = "";
         btn.textContent = "匯入";
-        status.textContent = "讀取中…";
+        APP.hkbusImporting = true;
+        btn.disabled = true;
+        const generation = ++APP.hkbusGeneration;
+        APP.searchGeneration++;
+        APP.loadGeneration++;
+        const controller = new AbortController();
+        APP.hkbusAbort = controller;
+        hkbusStatus("讀取中…");
         try {
-            const data = await HkbusImport.importFromUrl(url);
+            const data = await HkbusImport.importFromUrl(url,
+                { signal: controller.signal });
+            if (generation !== APP.hkbusGeneration) return;
+            resetRouteSession({ hkbus: true });
             APP.hkbusData = data;
+            APP.hkbusApplied = {};
             const p = defaultProject();
             p.routeNo = data.routeNo;
-            /* 營運公司：hkbus data 代碼優先，其次標題／內文；
-               唔吻合網站預設（中巴等）轉空白，唔預設九巴 */
-            const codeMap = { KMB: "kmb", LWB: "lwb", CTB: "ctb",
-                NWFB: "nwfb", NLB: "nlb", MTR: "mtr", KCR: "kcr" };
-            const presetKey = codeMap[data.operatorCode] ||
-                (/龍運/.test(data.title) ? "lwb" :
-                 /城巴/.test(data.title) ? "ctb" :
-                 /新巴/.test(data.title) ? "nwfb" :
-                 /嶼巴|新大嶼山/.test(data.title) ? "nlb" :
-                 /港鐵/.test(data.title) ? "mtr" :
-                 /九廣/.test(data.title) ? "kcr" :
-                 /九巴/.test(data.title) ? "kmb" : "blank");
-            applyCompanyPreset(p, presetKey);
+            /* 同步 project.company 與歡迎牌：按營運公司代碼，
+               不支援查詢的公司保留原代碼並明示 */
+            const codes = data.operatorCodes && data.operatorCodes.length
+                ? data.operatorCodes : [data.operatorCode];
+            const info = OPERATOR_COMPANY[codes[0]];
+            let companyNote = "";
+            if (info) {
+                p.company = info.company;
+                applyCompanyPreset(p, info.preset);
+                if (info.unsupported)
+                    companyNote = `${info.name}現時不支援全線巴士位置及運輸署查詢，已保留公司代碼 ${info.company}，不會以其他公司查詢。`;
+                if (codes.length > 1)
+                    companyNote += `此路線由 ${codes.join("、")} 聯營，查詢公司設為 ${info.company}。`;
+            } else {
+                p.company = codes[0] || "";
+                applyCompanyPreset(p, "blank");
+                companyNote = "未能確定營運公司，公司資料已留空，全線巴士位置及運輸署查詢不適用。";
+            }
+            ensureCompanyOption(p.company);
             APP.project = p;
-            APP.circularStops = null;
-            APP.editTarget = "outbound";
-            $("editTarget").value = "outbound";
             const fill = (id, versions) => {
-                fillSelectOptions($(id), versions.length
-                    ? versions.map((v, i) => ({ value: i, label: v.label }))
-                    : [{ value: 0, label: "（無資料）" }]);
+                fillSelectOptions($(id),
+                    [{ value: -1, label: "（未選擇／無資料）" }]
+                        .concat(versions.map((v, i) =>
+                            ({ value: i, label: v.label }))));
             };
             fill("hkbusRouteVersion", data.routeVersions);
             fill("hkbusTtVersion", data.timetableVersions);
             fill("hkbusFareVersion", data.fareVersions);
-            if (data.defaults) {
-                $("hkbusRouteVersion").value = data.defaults.route;
-                $("hkbusTtVersion").value = data.defaults.tt;
-                $("hkbusFareVersion").value = data.defaults.fare;
-            }
-            applyHkbusVersions();
+            $("hkbusRouteVersion").value = String(data.defaults.route);
+            $("hkbusTtVersion").value = String(data.defaults.tt);
+            $("hkbusFareVersion").value = String(data.defaults.fare);
+            const warnings = applyHkbusAll();
+            APP.hkbusApplied.routeIdx = data.defaults.route;
+            APP.hkbusApplied.ttIdx = data.defaults.tt;
+            APP.hkbusApplied.fareIdx = data.defaults.fare;
             loadPresetLogo();
-            const rv = data.routeVersions[data.defaults ? data.defaults.route : 0];
-            const noEn = [...rv.outbound, ...rv.inbound]
-                .filter(s => !s.en).length;
-            status.textContent = `已匯入「${data.title}」：走線 ${data.routeVersions.length} 個版本、時間表 ${data.timetableVersions.length} 個、收費 ${data.fareVersions.length} 個，可在上方下拉列表自選` +
+            const rv = data.routeVersions[data.defaults.route];
+            const noEn = rv ? [...rv.outbound, ...rv.inbound]
+                .filter(s => !s.en).length : 0;
+            hkbusStatus(`已匯入「${data.title}」：走線 ${data.routeVersions.length} 個版本、時間表 ${data.timetableVersions.length} 個、收費 ${data.fareVersions.length} 個，可在上方下拉列表逐項自選` +
                 (noEn ? `；目前版本 ${noEn} 站未找到英文名` : "") +
-                "。生效日期已按所選版本同步。資料請自行核對。";
+                "。資料請自行核對。" +
+                (companyNote ? " " + companyNote : "") +
+                (data.warnings && data.warnings.length
+                    ? " " + data.warnings.join(" ") : "") +
+                (warnings.length ? " " + warnings.join(" ") : ""));
         } catch (err) {
-            status.textContent = err.message || "匯入失敗。";
+            if (generation !== APP.hkbusGeneration) return;
+            resetRouteSession();
+            hkbusStatus((err.message || "匯入失敗。") +
+                "舊版本選單及方向選項已清除。");
+        } finally {
+            if (generation === APP.hkbusGeneration) {
+                APP.hkbusImporting = false;
+                btn.disabled = false;
+                if (APP.hkbusAbort === controller) APP.hkbusAbort = null;
+            }
         }
     });
-
     let etaTimer = null, etaBlinkTimer = null, etaOn = false;
     APP.refreshEtaIfOn = async () => {
         if (!etaOn) return;
@@ -742,6 +1093,17 @@ function bindEvents() {
     };
     const refreshEta = async () => {
         uiToProject();
+        if (!SUPPORTED_COMPANIES.includes(APP.project.company)) {
+            updateStatus("目前公司不支援全線巴士位置查詢，不會以其他公司資料取代。", "error");
+            if (etaOn) {
+                etaOn = false;
+                clearInterval(etaTimer);
+                $("etaOverlayBtn").textContent = "全線巴士位置";
+                $("etaInfo").hidden = true;
+                setEtaOverlay(null);
+            }
+            return false;
+        }
         if (!APP.project.routeNo || !APP.project.outbound.length) {
             updateStatus("請先搜尋路線，才可顯示全線巴士位置。", "error");
             return false;
@@ -884,31 +1246,39 @@ function bindEvents() {
         if (e.key === "Enter") searchRoute();
     });
     $("outboundSelect").addEventListener("change", async () => {
+        const generation = ++APP.loadGeneration;
         APP.loading = true;
         try {
             syncInboundSelection();
-            await loadOutbound();
-            if (APP.project.layout === "dual") await loadInbound();
+            await loadOutbound(generation);
+            if (generation !== APP.loadGeneration) return;
+            if (APP.project.layout === "dual")
+                await loadInbound(generation);
+            if (generation !== APP.loadGeneration) return;
         } catch (err) {
-            updateStatus(`載入失敗：${err.message}`, "error");
+            if (generation === APP.loadGeneration)
+                updateStatus(`載入失敗：${err.message}`, "error");
         } finally {
-            /* 部分失敗（例如去程成功、回程失敗）都要重置，
-               否則之後編輯／草稿儲存會被 loading 旗標擋住 */
-            APP.loading = false;
+            if (generation === APP.loadGeneration) APP.loading = false;
         }
+        if (generation !== APP.loadGeneration) return;
         projectToUI();
         generatePreview();
         if (APP.refreshEtaIfOn) APP.refreshEtaIfOn();
     });
     $("returnSelect").addEventListener("change", async () => {
+        const generation = ++APP.loadGeneration;
         APP.loading = true;
         try {
-            await loadInbound();
+            await loadInbound(generation);
+            if (generation !== APP.loadGeneration) return;
         } catch (err) {
-            updateStatus(`載入失敗：${err.message}`, "error");
+            if (generation === APP.loadGeneration)
+                updateStatus(`載入失敗：${err.message}`, "error");
         } finally {
-            APP.loading = false;
+            if (generation === APP.loadGeneration) APP.loading = false;
         }
+        if (generation !== APP.loadGeneration) return;
         projectToUI();
         generatePreview();
         if (APP.refreshEtaIfOn) APP.refreshEtaIfOn();
@@ -1027,7 +1397,9 @@ function bindEvents() {
         }
         return out;
     };
+    let stopSearchGeneration = 0;
     $("stopSearch").addEventListener("input", async e => {
+        const generation = ++stopSearchGeneration;
         const q = e.target.value.trim().toLowerCase();
         const box = $("stopResults");
         if (q.length < 1) { box.replaceChildren(); return; }
@@ -1043,6 +1415,7 @@ function bindEvents() {
                 stopIndex = cleanStopIndex(
                     await (await fetch("assets/stop-index.json")).json());
             }
+            if (generation !== stopSearchGeneration) return;
         }
         const hits = rankStopHits(stopIndex, q);
         box.replaceChildren();
@@ -1319,8 +1692,9 @@ function insertMarker(prefix) {
 
 /* ---------- 搜尋與載入 ---------- */
 
-function variantLabel(v) {
-    const special = APP.project.company === "KMB" && Number(v.service_type) > 1
+function variantLabel(v, company) {
+    const special = (company || APP.project.company) === "KMB" &&
+        Number(v.service_type) > 1
         ? `（特別班次 ${v.service_type}）` : "";
     const region = v.regionLabel ? `（${v.regionLabel}）` : "";
     return `${v.orig_tc} → ${v.dest_tc}${special}${region}`;
@@ -1332,16 +1706,33 @@ async function searchRoute() {
         updateStatus("請輸入路線號碼。", "error");
         return;
     }
+    const company = $("companySelect").value;
+    if (!SUPPORTED_COMPANIES.includes(company)) {
+        updateStatus("目前公司不支援搜尋，請先選擇支援的巴士公司。", "error");
+        return;
+    }
+    /* 只接受最後一次搜尋結果；舊請求回來時直接丟棄 */
+    const generation = ++APP.searchGeneration;
+    APP.hkbusGeneration++;
+    if (APP.hkbusAbort) { APP.hkbusAbort.abort(); APP.hkbusAbort = null; }
+    APP.hkbusImporting = false;
+    const importBtn = $("hkbusImportBtn");
+    if (importBtn) importBtn.disabled = false;
+    resetRouteSession();
+    APP.searchGeneration = generation;
     updateStatus(`搜尋路線 ${routeNo} 中…`);
     $("searchBtn").disabled = true;
     let loadStarted = false;
+    const stale = () => generation !== APP.searchGeneration;
     try {
-        const company = $("companySelect").value;
         const variants = await BusApi.getRouteVariants(company, routeNo);
+        if (stale()) return;
         if (!variants.length) {
             const similar = await BusApi.getSimilarRoutes(company, routeNo);
+            if (stale()) return;
             updateStatus(`找不到路線 ${routeNo}` +
-                (similar.length ? `，相近路線：${similar.join("、")}` : "。"), "error");
+                (similar.length ? `，相近路線：${similar.join("、")}` : "。") +
+                "舊方向選項及版本選單已清除。", "error");
             return;
         }
         APP.variants = variants;
@@ -1349,10 +1740,13 @@ async function searchRoute() {
         const inbound = variants.filter(v => v.bound === "I");
 
         fillSelectOptions($("outboundSelect"),
-            outbound.map((v, i) => ({ value: i, label: variantLabel(v) })));
+            outbound.map((v, i) => ({ value: i,
+                label: variantLabel(v, company) })));
         fillSelectOptions($("returnSelect"),
-            inbound.map((v, i) => ({ value: i, label: variantLabel(v) }))
+            inbound.map((v, i) => ({ value: i,
+                label: variantLabel(v, company) }))
                 .concat([{ value: -1, label: "不使用（單向）" }]));
+        $("outboundSelect").value = outbound.length ? "0" : "-1";
 
         APP.project = defaultProject();
         APP.project.routeNo = routeNo;
@@ -1363,23 +1757,22 @@ async function searchRoute() {
             company === "KMB" ? (isLwbRoute(routeNo) ? "lwb" : "kmb") :
             { CTB: "ctb", NLB: "nlb", MTR: "mtr" }[company] || "blank");
         syncInboundSelection();
-        APP.circularStops = null;
-        /* 新路線清除舊時間表／車費，避免撈錯上一條 */
         APP.project.timetableText =
             "[星期一至星期五 Mondays to Fridays]\n" +
             "[星期六 Saturdays]\n" +
             "[星期日及假期 Sundays & Holidays]\n";
         APP.project.fareText = "";
-        APP.editTarget = "outbound";
-        $("editTarget").value = "outbound";
 
         loadStarted = true;
         APP.loading = true;
+        const loadGen = ++APP.loadGeneration;
         try {
-            await loadOutbound();
-            if (APP.project.layout === "dual") await loadInbound();
+            await loadOutbound(loadGen);
+            if (stale()) return;
+            if (APP.project.layout === "dual") await loadInbound(loadGen);
+            if (stale()) return;
         } finally {
-            APP.loading = false;
+            if (!stale()) APP.loading = false;
         }
         projectToUI();
         loadPresetLogo();
@@ -1391,18 +1784,18 @@ async function searchRoute() {
             (inCount ? `、回程 ${inCount} 項` : "") +
             `，模式：${{ dual: "雙向", single: "單向", circular: "循環線" }[APP.project.layout]}。`, "success");
     } catch (err) {
-        /* 部分失敗（例如去程成功、回程 API 失敗）：先把已載入
-           部分同步到 UI 再預覽，避免舊 UI 內容覆寫新項目 */
+        if (stale()) return;
         if (loadStarted) {
             try { projectToUI(); generatePreview(); } catch (e) {}
         }
         updateStatus(`載入失敗：${err.message}`, "error");
     } finally {
-        APP.loading = false;
-        $("searchBtn").disabled = false;
+        if (!stale()) {
+            APP.loading = false;
+            $("searchBtn").disabled = false;
+        }
     }
 }
-
 /* 去程同回程要同一條路線配對（小巴同號跨區唔可以撈亂） */
 function syncInboundSelection() {
     const outbound = APP.variants.filter(v => v.bound === "O");
@@ -1426,11 +1819,14 @@ function selectedVariant(bound) {
     return idx >= 0 ? list[idx] : null;
 }
 
-async function loadOutbound() {
+async function loadOutbound(generation) {
     const variant = selectedVariant("O");
     if (!variant) return;
+    const company = APP.project.company || "KMB";
+    const routeNo = APP.project.routeNo;
     const stops = await BusApi.getRouteStops(
-        APP.project.company || "KMB", APP.project.routeNo, "O", variant.service_type);
+        company, routeNo, "O", variant.service_type);
+    if (generation != null && generation !== APP.loadGeneration) return;
     APP.project.terminusTop = { tc: variant.orig_tc, en: variant.orig_en };
     if (APP.project.layout === "circular") {
         APP.circularStops = stops;
@@ -1461,15 +1857,18 @@ async function loadOutbound() {
     schedulePreview();
 }
 
-async function loadInbound() {
+async function loadInbound(generation) {
     const variant = selectedVariant("I");
     if (!variant) {
         APP.project.inbound = [];
         schedulePreview();
         return;
     }
+    const company = APP.project.company || "KMB";
+    const routeNo = APP.project.routeNo;
     const stops = await BusApi.getRouteStops(
-        APP.project.company || "KMB", APP.project.routeNo, "I", variant.service_type);
+        company, routeNo, "I", variant.service_type);
+    if (generation != null && generation !== APP.loadGeneration) return;
     APP.project.inbound = stops.map(stopToEntry);
     if (APP.editTarget === "inbound") {
         $("entryList").value = serializeEntries(APP.project.inbound);
@@ -1542,8 +1941,11 @@ async function addOsmStreets() {
     $("osmStatus").className = "status";
     try {
         const counts = [];
+        const osmWarnings = [];
         for (const target of targets) {
             APP.project[target] = await OsmStreets.addStreets(APP.project[target]);
+            if (APP.project[target].osmWarnings)
+                osmWarnings.push(...APP.project[target].osmWarnings);
             counts.push(APP.project[target]
                 .filter(e => ["road", "tunnel", "highway"].includes(e.type)).length);
         }
@@ -1552,6 +1954,8 @@ async function addOsmStreets() {
         $("osmStatus").innerText = targets.length > 1
             ? `已加入途經街道／隧道／公路：去程 ${counts[0]} 行、回程 ${counts[1]} 行，請按實際情況增刪修訂。`
             : `已加入 ${counts[0]} 行途經街道／隧道／公路，請按實際情況增刪修訂。`;
+        if (osmWarnings.length)
+            $("osmStatus").innerText += " " + [...new Set(osmWarnings)].join(" ");
         $("osmStatus").className = "status status-success";
     } catch (err) {
         $("osmStatus").innerText = `加入街道失敗：${err.message}`;
@@ -1565,6 +1969,10 @@ async function addOsmStreets() {
 
 async function loadGovData() {
     uiToProject();
+    if (!SUPPORTED_COMPANIES.includes(APP.project.company)) {
+        govStatus("目前公司不支援運輸署查詢，不會以其他公司資料取代。", "error");
+        return;
+    }
     if (!APP.project.routeNo || !APP.project.outbound.length) {
         govStatus("請先搜尋並載入路線。", "error");
         return;
@@ -1677,10 +2085,9 @@ function renderDatabaseList() {
         const loadBtn = document.createElement("button");
         loadBtn.textContent = "載入";
         loadBtn.addEventListener("click", () => {
+            resetRouteSession();
             APP.project = sanitizeProjectData(route,
                 { requireRouteNo: true }) || defaultProject();
-            APP.circularStops = null;
-            APP.variants = [];
             projectToUI();
             generatePreview();
             updateStatus(`已由資料庫載入路線 ${route.routeNo}。`, "success");

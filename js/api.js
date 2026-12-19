@@ -3,6 +3,15 @@
    api.js — 九巴開放資料 API (data.etabus.gov.hk)
 ====================================================== */
 
+/* 座標一律經 model.js 的 normalizeLatLong 正規化（唯一實作）；
+   model.js 在本檔之後載入，但所有呼叫均在載入完成後發生。
+   若正規化函數不存在，寧可回傳缺座標，不可回傳 NaN 或 0,0。 */
+function normalizeStopCoord(lat, long) {
+    if (typeof normalizeLatLong === "function")
+        return normalizeLatLong(lat, long);
+    return { lat: null, long: null };
+}
+
 const KmbApi = (() => {
 
     const BASE = "https://data.etabus.gov.hk/v1/transport/kmb";
@@ -53,18 +62,20 @@ const KmbApi = (() => {
         }
         try {
             const data = await fetchJson(`${BASE}/stop/${stopId}`);
+            const coord = normalizeStopCoord(data.lat, data.long);
             const stop = {
                 id: stopId,
-                /* 個別新站可能未入站名表（API 回空資料），唔好顯示站 ID */
+                /* 個別新站可能未入站名表（API 回空資料），不要顯示站 ID */
                 tc: data.name_tc || "（站名待更新）",
                 en: data.name_en || "Name pending",
-                lat: data.lat,
-                long: data.long
+                lat: coord.lat,
+                long: coord.long
             };
             stopCache.set(stopId, stop);
             return stop;
         } catch (err) {
-            return { id: stopId, tc: "（站名待更新）", en: "Name pending" };
+            return { id: stopId, tc: "（站名待更新）", en: "Name pending",
+                lat: null, long: null };
         }
     }
 
@@ -240,6 +251,104 @@ const BusApi = (() => {
         if (!dbCache) dbCache = await (await fetch("assets/db-routes.json")).json();
         return dbCache;
     }
+    /* 城巴 route-stop 快取：核實方向存在與載入站序共用，
+       避免同一方向重複請求 */
+    const ctbRouteStopCache = new Map();
+    async function ctbRouteStops(routeNo, bound) {
+        const dir = bound === "O" ? "outbound" : "inbound";
+        const cacheKey = `${routeNo}|${dir}`;
+        if (ctbRouteStopCache.has(cacheKey))
+            return ctbRouteStopCache.get(cacheKey);
+        let data;
+        try {
+            data = (await fetchRaw(
+                `https://rt.data.gov.hk/v2/transport/citybus/route-stop/CTB/${encodeURIComponent(routeNo)}/${dir}`)).data;
+        } catch (err) {
+            /* 不存在的方向可能回空陣列，亦可能回 404／422，
+               兩者均視為該方向無站序；其他錯誤照常拋出 */
+            if (/API 回應錯誤 \((404|422)\)/.test(err.message || "")) {
+                ctbRouteStopCache.set(cacheKey, []);
+                return [];
+            }
+            throw err;
+        }
+        const sorted = (data || []).slice()
+            .sort((a, b) => Number(a.seq) - Number(b.seq));
+        ctbRouteStopCache.set(cacheKey, sorted);
+        return sorted;
+    }
+    /* 嶼巴方向判定：路線表本身未有方向欄位（只有 routeId、
+       routeName、overnightRoute、specialRoute），故先看記錄
+       有否方向欄位（dir／direction／bound 等，日後 API 新增
+       亦可直接採用），沒有才按起訖站互換配對：
+       同一對起訖站（連同通宵／特別標記）為一組，
+       與組內首條同向者為去程、起訖互換者為回程，
+       不再單按清單次序把第二條以後一律當回程。
+       pairId 以無方向的起訖組合識別，令去回程正確配對。 */
+    function nlbVariants(matches) {
+        const splitName = (name, isEn) => {
+            const parts = String(name || "")
+                .split(isEn ? /\s*(?:>|→|\bto\b)\s*/i : /\s*(?:>|→|至)\s*/)
+                .map(x => x.trim()).filter(Boolean);
+            return { orig: parts[0] || "", dest: parts[1] || "" };
+        };
+        const explicitBound = r => {
+            const raw = r.dir ?? r.direction ?? r.bound ??
+                r.routeDirection ?? r.directionId;
+            if (raw == null || raw === "") return null;
+            const value = String(raw).trim().toUpperCase();
+            if (["O", "OUTBOUND", "1", "去程"].includes(value)) return "O";
+            if (["I", "INBOUND", "2", "回程"].includes(value)) return "I";
+            return null;
+        };
+        const records = matches.map(r => {
+            const tc = splitName(r.routeName_c, false);
+            const en = splitName(r.routeName_e, true);
+            const flags = `${r.overnightRoute ? "N" : ""}` +
+                `${r.specialRoute ? "S" : ""}`;
+            const termini = [tc.orig, tc.dest].sort().join("|");
+            return {
+                raw: r, tc, en, flags,
+                explicit: explicitBound(r),
+                pairId: `NLB|${termini}|${flags}`,
+                circular: /循環/.test(r.routeName_c || "") ||
+                    (tc.orig && tc.orig === tc.dest)
+            };
+        });
+        const groupFirst = new Map();
+        return records.map(rec => {
+            /* 只有一條記錄即單向服務，以去程呈現其起訖站序 */
+            let bound = records.length === 1 ? "O" : rec.explicit;
+            if (rec.circular) bound = "O";
+            if (!bound) {
+                const first = groupFirst.get(rec.pairId);
+                if (!first) {
+                    groupFirst.set(rec.pairId, rec);
+                    bound = "O";
+                } else if (rec.tc.orig === first.tc.dest &&
+                    rec.tc.dest === first.tc.orig &&
+                    rec.tc.orig !== rec.tc.dest) {
+                    bound = "I";
+                } else {
+                    /* 與首條同向：另一班次的去程，不是回程 */
+                    bound = "O";
+                }
+            } else if (!groupFirst.has(rec.pairId)) {
+                groupFirst.set(rec.pairId, rec);
+            }
+            const labels = [];
+            if (rec.raw.overnightRoute) labels.push("通宵班次");
+            if (rec.raw.specialRoute) labels.push("特別班次");
+            return {
+                bound,
+                service_type: String(rec.raw.routeId),
+                pairId: rec.pairId,
+                orig_tc: rec.tc.orig, orig_en: rec.en.orig,
+                dest_tc: rec.tc.dest, dest_en: rec.en.dest,
+                regionLabel: labels.join("・")
+            };
+        });
+    }
     async function getRouteVariantsInner(company, routeNo) {
         if (company === "DB") {
             const list = await dbData();
@@ -255,32 +364,46 @@ const BusApi = (() => {
         if (company === "GMB") return gmbVariants(routeNo);
         if (company === "CTB") {
             const list = await ctbRoutes();
-            return list.filter(r => String(r.route).toUpperCase() === routeNo)
-                .flatMap(r => [
-                    { bound: "O", service_type: "1", orig_tc: r.orig_tc,
-                      orig_en: r.orig_en, dest_tc: r.dest_tc, dest_en: r.dest_en },
-                    { bound: "I", service_type: "1", orig_tc: r.dest_tc,
-                      orig_en: r.dest_en, dest_tc: r.orig_tc, dest_en: r.orig_en }
-                ]);
+            const matches = list.filter(
+                r => String(r.route).toUpperCase() === routeNo);
+            const variants = [];
+            for (const r of matches) {
+                /* 城巴路線表只有起訖站，未有方向欄位：必須查
+                   route-stop 核實每個方向真的有站序，才生成該方向。
+                   單向／循環線不得生成不存在的回程。
+                   起訖相同或目的地標明循環線者只生成去程（全程）。 */
+                const isCircular = /循環/.test(r.dest_tc || "") ||
+                    (r.orig_tc && r.orig_tc === r.dest_tc);
+                const outboundStops = await ctbRouteStops(routeNo, "O");
+                if (outboundStops.length) {
+                    variants.push({
+                        bound: "O", service_type: "1", pairId: "CTB",
+                        orig_tc: r.orig_tc, orig_en: r.orig_en,
+                        dest_tc: r.dest_tc, dest_en: r.dest_en
+                    });
+                }
+                if (!isCircular) {
+                    const inboundStops = await ctbRouteStops(routeNo, "I");
+                    if (inboundStops.length) {
+                        variants.push({
+                            bound: "I", service_type: "1", pairId: "CTB",
+                            orig_tc: r.dest_tc, orig_en: r.dest_en,
+                            dest_tc: r.orig_tc, dest_en: r.orig_en
+                        });
+                    }
+                }
+            }
+            return variants;
         }
         if (company === "NLB") {
             const list = await nlbRoutes();
             const matches = list.filter(
                 r => String(r.routeNo).toUpperCase() === routeNo);
-            return matches.map((r, i) => {
-                const tc = (r.routeName_c || "").split(">").map(x => x.trim());
-                const en = (r.routeName_e || "").split(">").map(x => x.trim());
-                return {
-                    bound: i === 0 ? "O" : "I",
-                    service_type: String(r.routeId),
-                    orig_tc: tc[0] || "", orig_en: en[0] || "",
-                    dest_tc: tc[1] || "", dest_en: en[1] || ""
-                };
-            });
+            return nlbVariants(matches);
         }
         return KmbApi.getRouteVariants(routeNo);
     }
-    async function getSimilarRoutes(company, routeNo) {
+    async function getSimilarRoutesInner(company, routeNo) {
         if (company === "DB") {
             const list = await dbData();
             return [...new Set(list.map(r => r.route)
@@ -324,12 +447,13 @@ const BusApi = (() => {
         try {
             const d = (await fetchRaw(
                 `https://rt.data.gov.hk/v2/transport/citybus/stop/${id}`)).data;
+            const coord = normalizeStopCoord(d.lat, d.long);
             const stop = { id, tc: d.name_tc || id, en: d.name_en || "",
-                lat: d.lat, long: d.long };
+                lat: coord.lat, long: coord.long };
             ctbStopCache.set(id, stop);
             return stop;
         } catch (e) {
-            return { id, tc: id, en: "" };
+            return { id, tc: id, en: "", lat: null, long: null };
         }
     }
     const gmbStopCache = new Map();
@@ -339,20 +463,26 @@ const BusApi = (() => {
             const r = list.find(x => x.route === routeNo &&
                 x.long === serviceType &&
                 (x.dir === "1") === (bound === "O"));
-            return r ? r.stops.map((s, i) => ({ id: String(i), tc: s.tc,
-                en: "", lat: Number(s.lat), long: Number(s.long) })) : [];
+            return r ? r.stops.map((s, i) => {
+                const coord = normalizeStopCoord(s.lat, s.long);
+                return { id: String(i), tc: s.tc, en: "",
+                    lat: coord.lat, long: coord.long };
+            }) : [];
         }
         if (company === "MTR") {
             const { stops } = await mtrData();
             return stops.filter(s => s.REFERENCE_ID === serviceType &&
                     s.DIRECTION === bound)
                 .sort((a, b) => Number(a.STATION_SEQNO) - Number(b.STATION_SEQNO))
-                .map(s => ({
-                    id: s.STATION_ID, tc: s.STATION_NAME_CHI,
-                    en: s.STATION_NAME_ENG,
-                    lat: Number(s.STATION_LATITUDE),
-                    long: Number(s.STATION_LONGITUDE)
-                }));
+                .map(s => {
+                    const coord = normalizeStopCoord(
+                        s.STATION_LATITUDE, s.STATION_LONGITUDE);
+                    return {
+                        id: s.STATION_ID, tc: s.STATION_NAME_CHI,
+                        en: s.STATION_NAME_ENG,
+                        lat: coord.lat, long: coord.long
+                    };
+                });
         }
         if (company === "GMB") {
             const [routeId, seq] = String(serviceType).split("-");
@@ -373,24 +503,26 @@ const BusApi = (() => {
                         gmbStopCache.set(s.stop_id, { lat, long });
                     } catch (e) { /* 座標失敗不阻擋，亦不快取失敗，下次可重試 */ }
                 }
-                return { id: String(s.stop_id), tc: s.name_tc, en: s.name_en, lat, long };
+                const coord = normalizeStopCoord(lat, long);
+                return { id: String(s.stop_id), tc: s.name_tc,
+                    en: s.name_en, lat: coord.lat, long: coord.long };
             }));
         }
         if (company === "CTB") {
-            const dir = bound === "O" ? "outbound" : "inbound";
-            const data = (await fetchRaw(
-                `https://rt.data.gov.hk/v2/transport/citybus/route-stop/CTB/${encodeURIComponent(routeNo)}/${dir}`)).data;
-            const sorted = (data || []).slice()
-                .sort((a, b) => Number(a.seq) - Number(b.seq));
+            const sorted = await ctbRouteStops(routeNo, bound);
             return Promise.all(sorted.map(item => ctbStop(item.stop)));
         }
         if (company === "NLB") {
             const data = await fetchRaw(
                 `https://rt.data.gov.hk/v2/transport/nlb/stop.php?action=list&routeId=${encodeURIComponent(serviceType)}`);
-            return (data.stops || []).map(s => ({
-                id: String(s.stopId), tc: s.stopName_c || "",
-                en: s.stopName_e || "", lat: s.latitude, long: s.longitude
-            }));
+            return (data.stops || []).map(s => {
+                const coord = normalizeStopCoord(s.latitude, s.longitude);
+                return {
+                    id: String(s.stopId), tc: s.stopName_c || "",
+                    en: s.stopName_e || "",
+                    lat: coord.lat, long: coord.long
+                };
+            });
         }
         return KmbApi.getRouteStops(routeNo, bound, serviceType);
     }
@@ -398,6 +530,7 @@ const BusApi = (() => {
         KmbApi.clearCache();
         Object.keys(caches).forEach(k => delete caches[k]);
         ctbStopCache.clear();
+        ctbRouteStopCache.clear();
         gmbStopCache.clear();
         /* 即時重新攞各公司路線表驗證更新 */
         const counts = {};
@@ -425,9 +558,40 @@ const BusApi = (() => {
         v.serviceType = id;
         return v;
     }
+    /* 搜尋世代 token：每次 getRouteVariants 開始新一代搜尋。
+       較舊搜尋（或其站序載入）完成時若已有新搜尋開始，
+       一律拋出 STALE_SEARCH 錯誤並且不寫入 variant，
+       避免舊結果覆寫新搜尋的路線。同方向站序載入亦有
+       獨立 token，快速切換班次時舊載入不會覆寫新選擇。
+       呼叫者應辨識 error.code === "STALE_SEARCH" 並靜默捨棄。 */
+    let searchGeneration = 0;
+    const stopsGeneration = { O: 0, I: 0 };
+    function staleSearchError() {
+        const err = new Error("已有較新的搜尋，舊搜尋結果已捨棄。");
+        err.name = "StaleSearchError";
+        err.code = "STALE_SEARCH";
+        return err;
+    }
+    function isStaleSearchError(err) {
+        return !!err && err.code === "STALE_SEARCH";
+    }
     async function getRouteVariants(company, routeNo) {
-        const variants = await getRouteVariantsInner(company, routeNo);
+        const generation = ++searchGeneration;
+        let variants;
+        try {
+            variants = await getRouteVariantsInner(company, routeNo);
+        } catch (err) {
+            if (generation !== searchGeneration) throw staleSearchError();
+            throw err;
+        }
+        if (generation !== searchGeneration) throw staleSearchError();
         return (variants || []).map(annotateVariant);
+    }
+    async function getSimilarRoutes(company, routeNo) {
+        const generation = searchGeneration;
+        const similar = await getSimilarRoutesInner(company, routeNo);
+        if (generation !== searchGeneration) throw staleSearchError();
+        return similar;
     }
 
     let lastVariant = null;
@@ -462,15 +626,71 @@ const BusApi = (() => {
             }
         } catch (e) { /* 無全域 APP（如測試環境）時不阻擋載入 */ }
     }
+    /* 空站序時清除該方向舊 variant，避免實時到站以
+       已不存在的站序配對舊班次識別碼 */
+    function clearProjectVariant(company, routeNo, bound) {
+        if (lastVariant && lastVariant.company === company &&
+            String(lastVariant.routeNo).toUpperCase() ===
+                String(routeNo || "").toUpperCase() &&
+            lastVariant.bound === bound) {
+            lastVariant = null;
+        }
+        try {
+            const app = typeof APP !== "undefined" ? APP : null;
+            const project = app && app.project;
+            if (!project) return;
+            if (String(project.routeNo || "").toUpperCase() !==
+                String(routeNo || "").toUpperCase()) return;
+            if ((project.company || "KMB") !== company) return;
+            if (bound === "I") {
+                project.variantIdInbound = "";
+                project.serviceTypeInbound = "";
+                project.inboundVariantId = "";
+                project.inboundServiceType = "";
+            } else {
+                project.variantId = "";
+                project.serviceType = "";
+                project.outboundVariantId = "";
+                project.outboundServiceType = "";
+                if (project.layout === "circular") {
+                    project.variantIdInbound = "";
+                    project.serviceTypeInbound = "";
+                    project.inboundVariantId = "";
+                    project.inboundServiceType = "";
+                }
+            }
+        } catch (e) { /* 無全域 APP 時不阻擋載入 */ }
+    }
     async function getRouteStops(company, routeNo, bound, serviceType) {
-        const stops = await getRouteStopsInner(
-            company, routeNo, bound, serviceType);
-        stampProjectVariant(company, routeNo, bound, serviceType);
+        const generation = searchGeneration;
+        const loadGeneration = ++stopsGeneration[bound === "I" ? "I" : "O"];
+        let stops;
+        try {
+            stops = await getRouteStopsInner(
+                company, routeNo, bound, serviceType);
+        } catch (err) {
+            if (generation !== searchGeneration ||
+                loadGeneration !== stopsGeneration[bound === "I" ? "I" : "O"])
+                throw staleSearchError();
+            throw err;
+        }
+        if (generation !== searchGeneration ||
+            loadGeneration !== stopsGeneration[bound === "I" ? "I" : "O"])
+            throw staleSearchError();
+        /* 空站序不寫入 variant，並清除該方向舊識別碼 */
+        if (!Array.isArray(stops) || !stops.length) {
+            clearProjectVariant(company, routeNo, bound);
+            return [];
+        }
+        if (serviceType != null && serviceType !== "")
+            stampProjectVariant(company, routeNo, bound, serviceType);
         return stops;
     }
     return {
         getRouteVariants, getSimilarRoutes, getRouteStops, refreshAll,
         getLastVariant: () => lastVariant,
-        getLastPartialError: () => lastPartialError
+        getLastPartialError: () => lastPartialError,
+        getSearchGeneration: () => searchGeneration,
+        isStaleSearchError
     };
 })();
