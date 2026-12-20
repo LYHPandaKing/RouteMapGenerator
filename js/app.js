@@ -647,6 +647,181 @@ function cleanStopIndex(value) {
         }));
 }
 
+/* ---------- 站點搜尋：同名近距離合併、街道方向 ---------- */
+/* 公司名稱統一成代碼顯示（城巴→CTB 等），未知公司保留原名 */
+const STOP_COMPANY_ALIASES = {
+    "城巴": "CTB", "九巴": "KMB", "九龍巴士": "KMB",
+    "龍運": "LWB", "龍運巴士": "LWB", "嶼巴": "NLB",
+    "新大嶼山巴士": "NLB", "新巴": "NWFB", "港鐵巴士": "港鐵巴士"
+};
+function stopCompanyList(co) {
+    const out = [];
+    String(co || "").split(/[+&/／、]/).forEach(part => {
+        const name = STOP_COMPANY_ALIASES[part.trim()] || part.trim();
+        if (name && !out.includes(name)) out.push(name);
+    });
+    return out;
+}
+function stopDistanceMeters(a, b) {
+    const p = Math.PI / 180, R = 6371000;
+    const dLat = (b.lat - a.lat) * p, dLon = (b.long - a.long) * p;
+    const h = Math.sin(dLat / 2) ** 2 +
+        Math.cos(a.lat * p) * Math.cos(b.lat * p) *
+        Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+}
+/* 站名主體：去逗號後街道後綴、斜線後別名同標點空白 */
+function stopBaseName(tc) {
+    return String(tc || "").trim().split(/[/／]/)[0].split(/[,，]/)[0]
+        .toLowerCase().replace(/[\s　\-－()（）]/g, "");
+}
+/* 同名（主體相同，或一邊係另一邊前綴如「弼街」與「弼街 始創中心」）
+   而且相距 20 米內視為同一站合併，列出全部公司；
+   對面行車線站通常相距更遠，不會誤合併。 */
+function mergeNearbyStopHits(hits, limit) {
+    const out = [];
+    for (const s of hits) {
+        const base = stopBaseName(s.tc);
+        const enBase = String(s.en || "").split(/[,，]/)[0].trim()
+            .toLowerCase();
+        const dup = out.find(k => {
+            if (stopDistanceMeters(k, s) > 20) return false;
+            const kBase = stopBaseName(k.tc);
+            if (base && kBase && (base === kBase ||
+                (Math.min(base.length, kBase.length) >= 2 &&
+                    (base.startsWith(kBase) || kBase.startsWith(base)))))
+                return true;
+            const kEn = String(k.en || "").split(/[,，]/)[0].trim()
+                .toLowerCase();
+            return !!enBase && enBase === kEn;
+        });
+        if (dup) {
+            stopCompanyList(s.co).forEach(co => {
+                if (!dup.companies.includes(co)) dup.companies.push(co);
+            });
+            dup.co = dup.companies.join(" & ");
+            /* 顯示名取較短較乾淨嗰個，英文名缺失時借用 */
+            if (s.tc.length < dup.tc.length &&
+                stopBaseName(s.tc).length <= stopBaseName(dup.tc).length)
+                dup.tc = s.tc;
+            if (!dup.en && s.en) dup.en = s.en.split(/[,，]/)[0].trim();
+            continue;
+        }
+        if (out.length < (limit || 12)) {
+            const companies = stopCompanyList(s.co);
+            out.push({ ...s, companies, co: companies.join(" & ") });
+        }
+    }
+    return out;
+}
+/* 站名逗號後綴若係街道名（城巴格式「站名, 街道」）就取用；
+   「近…」「…天橋」等位置描述不當街道 */
+function stopStreetSuffix(tc) {
+    const parts = String(tc || "").split(/[,，]/);
+    if (parts.length < 2) return "";
+    const suffix = parts[parts.length - 1].trim();
+    if (!suffix || /^(近|對面| opposite)/i.test(suffix)) return "";
+    if (/(天橋|行人橋|隧道口)$/.test(suffix)) return "";
+    return /(街|道|路|公路|幹線|走廊|橋|徑|里|坊)$/.test(suffix)
+        ? suffix : "";
+}
+/* OSM 道路名常為「中文 English」，取中文部分 */
+function osmStreetTc(name) {
+    const text = String(name || "").trim();
+    const m = text.match(/^([^\x00-\x7F][^\x00-\x7F\s]*)\s+[A-Za-z]/);
+    return m ? m[1] : text;
+}
+/* 行車方向向量（東=x、北=y）轉方位標籤：接近四方位用
+   東／南／西／北行（如亞皆老街略斜仍稱西行），
+   明顯斜向先用東北行等 */
+function streetDirectionLabel(vx, vy) {
+    if (!vx && !vy) return "";
+    const dirs = ["東行", "東北行", "北行", "西北行",
+        "西行", "西南行", "南行", "東南行"];
+    const angle = ((Math.atan2(vy, vx) * 180 / Math.PI) + 360) % 360;
+    const cardinal = Math.round(angle / 90) * 90;
+    if (Math.abs(angle - cardinal) <= 30 ||
+        Math.abs(angle - cardinal) >= 330)
+        return dirs[(cardinal / 45) % 8];
+    return dirs[Math.round(angle / 45) % 8];
+}
+/* 由 Nominatim 最近道路 + OSM way 幾何推算所在街道與行車方向。
+   街道名優先用站名逗號後綴，否則用 OSM 最近道路；
+   方向：單程路用 way 節點次序（oneway=-1 反轉），並驗證站喺
+   行車方向左邊（香港靠左行駛，站應喺左邊行人路）；
+   雙程路用站相對道路中心線邊一邊推算（南邊行人路＝西行等）。
+   唔肯定（距離太遠、站貼中心線、後綴與 OSM 道路不符）只回街道名。 */
+function computeStopStreetInfo(stop, reverse, wayFull) {
+    const suffix = stopStreetSuffix(stop && stop.tc);
+    const roadRaw = reverse && reverse.address && reverse.address.road ||
+        (reverse && reverse.category === "highway" ? reverse.name : "");
+    const roadTc = osmStreetTc(roadRaw);
+    const street = suffix || roadTc;
+    if (!street) return null;
+    let direction = "";
+    const suffixMatches = !suffix || !roadTc ||
+        roadTc === suffix || roadTc.includes(suffix) ||
+        suffix.includes(roadTc);
+    if (wayFull && roadTc && suffixMatches &&
+        Array.isArray(wayFull.elements)) {
+        const nodes = {};
+        wayFull.elements.forEach(e => {
+            if (e.type === "node") nodes[e.id] = e;
+        });
+        const way = wayFull.elements.find(e => e.type === "way" &&
+            String(e.id) === String(reverse.osm_id)) ||
+            wayFull.elements.find(e => e.type === "way" &&
+                e.tags && e.tags.highway);
+        const coords = way ? (way.nodes || [])
+            .map(id => nodes[id]).filter(Boolean) : [];
+        const kx = 111320 * Math.cos(stop.lat * Math.PI / 180);
+        const ky = 110540;
+        let best = null;
+        for (let i = 0; i + 1 < coords.length; i++) {
+            const A = [(coords[i].lon - stop.long) * kx,
+                (coords[i].lat - stop.lat) * ky];
+            const B = [(coords[i + 1].lon - stop.long) * kx,
+                (coords[i + 1].lat - stop.lat) * ky];
+            const dx = B[0] - A[0], dy = B[1] - A[1];
+            const len2 = dx * dx + dy * dy;
+            if (!len2) continue;
+            const t = Math.max(0, Math.min(1,
+                (-A[0] * dx - A[1] * dy) / len2));
+            const cx = A[0] + t * dx, cy = A[1] + t * dy;
+            const dist = Math.hypot(cx, cy);
+            if (!best || dist < best.dist)
+                best = { dist, offset: [-cx, -cy], vec: [dx, dy],
+                    segLen: Math.sqrt(len2) };
+        }
+        if (best && best.dist <= 45 && best.segLen >= 3) {
+            const oneway = String(way.tags && way.tags.oneway || "")
+                .toLowerCase();
+            if (["yes", "true", "1", "-1"].includes(oneway)) {
+                const sign = oneway === "-1" ? -1 : 1;
+                let vx = best.vec[0] * sign, vy = best.vec[1] * sign;
+                /* 最近路段太短時改用成條 way 首尾方向（須同向） */
+                if (best.segLen < 10 && coords.length > 1) {
+                    const first = coords[0], last = coords[coords.length - 1];
+                    const ox = (last.lon - first.lon) * kx * sign;
+                    const oy = (last.lat - first.lat) * ky * sign;
+                    if (Math.hypot(ox, oy) >= 10 && ox * vx + oy * vy > 0) {
+                        vx = ox; vy = oy;
+                    }
+                }
+                /* 站應喺行車方向左邊；喺右邊代表最近嘅係對面
+                   行車線，方向不可信 */
+                if (vx * best.offset[1] - vy * best.offset[0] >= -2)
+                    direction = streetDirectionLabel(vx, vy);
+            } else if (best.dist >= 4) {
+                /* 雙程路：靠左行駛，行車方向＝站偏移向量順時針轉90° */
+                direction = streetDirectionLabel(
+                    best.offset[1], -best.offset[0]);
+            }
+        }
+    }
+    return { street, direction, label: street + direction };
+}
+
 function updateStatus(message, type) {
     const el = $("searchStatus");
     el.innerText = message;
@@ -1361,12 +1536,9 @@ function bindEvents() {
     };
     let stopIndex = null;
     /* 站點搜尋排序：完全相同／開頭相同優先，有英文名優先，
-       同名近距離重複站（不同公司來源）合併顯示，缺英文名時借用重複站英文名 */
+       同名 20 米內重複站（不同公司來源）合併顯示全部公司，
+       缺英文名時借用重複站英文名 */
     const rankStopHits = (index, q) => {
-        const norm = s => (s || "").toLowerCase()
-            .replace(/[\s　,，/／\-－()（）]/g, "");
-        const baseName = tc => norm((tc || "").trim().split("/")[0]
-            .split(/[,，]/)[0]);
         const score = s => {
             const tc = (s.tc || "").trim().toLowerCase();
             const en = (s.en || "").trim().toLowerCase();
@@ -1383,19 +1555,61 @@ function bindEvents() {
                 (a.en ? 0 : 1) - (b.en ? 0 : 1) ||
                 a.tc.length - b.tc.length ||
                 a.tc.localeCompare(b.tc, "zh-Hant"));
-        const out = [];
-        for (const s of hits) {
-            const dup = out.find(k => baseName(k.tc) === baseName(s.tc) &&
-                Math.abs(k.lat - s.lat) < 0.001 &&
-                Math.abs(k.long - s.long) < 0.001);
-            if (dup) {
-                if (!dup.en && s.en)
-                    dup.en = s.en.split(",")[0].trim();
-                continue;
-            }
-            if (out.length < 12) out.push(s);
-        }
-        return out;
+        return mergeNearbyStopHits(hits, 12);
+    };
+    /* 街道方向非同步補充：搜尋結果即時顯示，停頓 500ms 後先
+       逐項查 Nominatim 最近道路 + OSM way 幾何（並行上限 2，
+       按座標快取），失敗靜默保留原顯示，唔阻塞搜尋 */
+    const stopStreetCache = new Map();
+    let stopStreetTimer = null;
+    const fetchJsonTimeout = async (url, ms) => {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), ms || 8000);
+        try {
+            const r = await fetch(url, { signal: ctrl.signal });
+            if (!r.ok) throw new Error(String(r.status));
+            return await r.json();
+        } finally { clearTimeout(timer); }
+    };
+    const supplementStopStreets = (items, generation) => {
+        clearTimeout(stopStreetTimer);
+        stopStreetTimer = setTimeout(async () => {
+            if (generation !== stopSearchGeneration) return;
+            const queue = items.slice();
+            const worker = async () => {
+                while (queue.length) {
+                    if (generation !== stopSearchGeneration) return;
+                    const { s, span } = queue.shift();
+                    const key = s.lat.toFixed(5) + "," + s.long.toFixed(5);
+                    let info = stopStreetCache.get(key);
+                    if (info === undefined) {
+                        info = null;
+                        try {
+                            const reverse = await fetchJsonTimeout(
+                                "https://nominatim.openstreetmap.org/reverse" +
+                                "?format=jsonv2&zoom=17&lat=" + s.lat +
+                                "&lon=" + s.long);
+                            let wayFull = null;
+                            if (reverse && reverse.osm_type === "way" &&
+                                reverse.osm_id) {
+                                try {
+                                    wayFull = await fetchJsonTimeout(
+                                        "https://api.openstreetmap.org/api/0.6/way/" +
+                                        encodeURIComponent(reverse.osm_id) +
+                                        "/full.json");
+                                } catch (e) {}
+                            }
+                            info = computeStopStreetInfo(s, reverse, wayFull);
+                        } catch (e) {}
+                        stopStreetCache.set(key, info);
+                    }
+                    if (info && generation === stopSearchGeneration &&
+                        span.isConnected)
+                        span.textContent = `【${info.label}】`;
+                }
+            };
+            await Promise.all([worker(), worker()]);
+        }, 500);
     };
     let stopSearchGeneration = 0;
     $("stopSearch").addEventListener("input", async e => {
@@ -1419,12 +1633,21 @@ function bindEvents() {
         }
         const hits = rankStopHits(stopIndex, q);
         box.replaceChildren();
+        const streetItems = [];
         hits.forEach(s => {
             const b = document.createElement("button");
             b.className = "stop-result";
-            b.textContent = `${s.tc}${s.en ? " " + s.en : ""} `;
+            b.appendChild(document.createTextNode(s.tc));
+            /* 街道方向：後綴街道即時顯示，方向其後非同步補上 */
+            const streetSpan = document.createElement("span");
+            const suffix = stopStreetSuffix(s.tc);
+            if (suffix) streetSpan.textContent = `【${suffix}】`;
+            b.appendChild(streetSpan);
+            streetItems.push({ s, span: streetSpan });
+            if (s.en)
+                b.appendChild(document.createTextNode(" " + s.en));
             const small = document.createElement("small");
-            small.textContent = `${s.co} · ${s.lat}, ${s.long}`;
+            small.textContent = ` ${s.co} · ${s.lat}, ${s.long}`;
             b.appendChild(small);
             b.addEventListener("click", () => {
                 uiToProject();
@@ -1440,6 +1663,8 @@ function bindEvents() {
             });
             box.appendChild(b);
         });
+        if (streetItems.length)
+            supplementStopStreets(streetItems, generation);
         if (!hits.length) box.textContent = "找不到相符站點。";
     });
     $("entryModeBtn").addEventListener("click", () => {
