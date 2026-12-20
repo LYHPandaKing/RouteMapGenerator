@@ -1513,16 +1513,20 @@ function bindEvents() {
                 b.className = "entry-icon-btn";
                 b.title = label === "↑" ? "上移" : label === "↓" ? "下移" : "刪除";
                 b.setAttribute("aria-label", b.title);
-                b.addEventListener("click", () => { fn();
+                /* 按下時才取現行陣列：renderEntryRows／generatePreview
+                   內的 uiToProject 會以 parseEntries 換上新陣列，
+                   若閉包捉住繪製當刻的舊陣列，第一次操作後
+                   之後的刪除／移動只會改舊陣列、畫面無反應 */
+                b.addEventListener("click", () => {
+                    fn(APP.project[APP.editTarget]);
                     $("entryList").value = serializeEntries(APP.project[APP.editTarget]);
                     renderEntryRows(); generatePreview(); });
                 return b;
             };
-            const arr = APP.project[APP.editTarget];
             row.append(input,
-                mk("↑", () => { if (i > 0) [arr[i-1], arr[i]] = [arr[i], arr[i-1]]; }),
-                mk("↓", () => { if (i < arr.length-1) [arr[i+1], arr[i]] = [arr[i], arr[i+1]]; }),
-                mk("✕", () => arr.splice(i, 1)));
+                mk("↑", arr => { if (i > 0) [arr[i-1], arr[i]] = [arr[i], arr[i-1]]; }),
+                mk("↓", arr => { if (i < arr.length-1) [arr[i+1], arr[i]] = [arr[i], arr[i+1]]; }),
+                mk("✕", arr => arr.splice(i, 1)));
             box.appendChild(row);
         });
         const add = document.createElement("button");
