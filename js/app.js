@@ -957,12 +957,13 @@ function bindEvents() {
                 });
                 p.outbound = toEntries(rv.outbound);
                 p.inbound = toEntries(rv.inbound);
-                const circ = !rv.inbound.length && rv.outbound.length > 2 &&
-                    (rv.outbound[0].tc ===
-                        rv.outbound[rv.outbound.length - 1].tc ||
-                     /循環/.test(rv.label + data.title));
-                p.layout = rv.inbound.length ? "dual"
-                    : circ ? "circular" : "single";
+                const circ = rv.outbound.length > 2 &&
+                    (/循環/.test(rv.label + data.title) ||
+                     (!rv.inbound.length &&
+                      rv.outbound[0].tc ===
+                        rv.outbound[rv.outbound.length - 1].tc));
+                p.layout = circ ? "circular"
+                    : rv.inbound.length ? "dual" : "single";
                 const first = rv.outbound[0] || { tc: "", en: "" };
                 const last = rv.outbound[rv.outbound.length - 1] ||
                     { tc: "", en: "" };
@@ -971,7 +972,65 @@ function bindEvents() {
                 p.terminusTopLeft = { tc: "", en: "" };
                 p.terminusBottomLeft = { tc: "", en: "" };
                 APP.circularStops = null;
+                /* 收費分段先按原始站序插入，之後分欄時
+                   界線隨條目去左右欄，唔好分欄後先搵唔到
+                   另一半嘅分段站。 */
                 warnings.push(...applyFareBoundaries(sel.fare.version));
+                if (circ && rv.inbound.length) {
+                    /* hkbus 已分去／回兩表嘅循環線：去程尾站
+                       即循環點，繪製時只喺左欄顯示；
+                       循環點下拉按全程站序畀用戶再校正。 */
+                    APP.circularStops = rv.outbound
+                        .concat(rv.inbound.slice(1))
+                        .map(s => ({ id: s.id || "", tc: s.tc,
+                            en: s.en || "", lat: s.lat, long: s.long }));
+                    populateLoopPoints(rv.outbound.length - 1);
+                } else if (circ) {
+                    /* hkbus 單表全程循環線：按站序中點分左右欄，
+                       去程尾站同回程首站同為循環點（繪製只顯示
+                       左欄），尾站重複總站剔除；文字資料保留
+                       喺兩欄，循環點位置請用戶喺下拉確認。 */
+                    const entries = p.outbound;
+                    const stopTypes = ["stop", "bbi", "hospital",
+                        "hotel", "mtr", "kcr"];
+                    const stopCount = entries.filter(e =>
+                        stopTypes.includes(e.type)).length;
+                    const loopIdx = Math.floor(stopCount / 2);
+                    let seen = -1, splitAt = -1;
+                    entries.forEach((e, i) => {
+                        if (!stopTypes.includes(e.type)) return;
+                        seen++;
+                        if (seen === loopIdx) splitAt = i;
+                    });
+                    if (splitAt > 0) {
+                        const loop = entries[splitAt];
+                        p.outbound = entries.slice(0, splitAt + 1);
+                        let inbound = entries.slice(splitAt);
+                        const inStops = inbound.filter(e =>
+                            stopTypes.includes(e.type));
+                        const firstStop = entries.find(e =>
+                            stopTypes.includes(e.type));
+                        const lastIn = inStops[inStops.length - 1];
+                        if (inStops.length > 1 && firstStop && lastIn &&
+                            ((lastIn.stopId && firstStop.stopId &&
+                              String(lastIn.stopId) ===
+                                String(firstStop.stopId)) ||
+                             lastIn.tc === firstStop.tc))
+                            inbound = inbound.filter(e => e !== lastIn);
+                        p.inbound = inbound;
+                        p.terminusBottom = {
+                            tc: (loop.tc || "")
+                                .replace(/（循環線）|\(循環線\)/g, "")
+                                .trim(),
+                            en: loop.en || ""
+                        };
+                        APP.circularStops = rv.outbound.map(s => ({
+                            id: s.id || "", tc: s.tc, en: s.en || "",
+                            lat: s.lat, long: s.long }));
+                        populateLoopPoints(loopIdx);
+                        warnings.push("循環線已分左右兩欄，循環點暫按站序中點選擇，請在「循環點」確認實際位置。");
+                    }
+                }
             }
             const eff = rv ? data.dateOf(rv.label) : "";
             if (eff) p.effectiveDate = eff;

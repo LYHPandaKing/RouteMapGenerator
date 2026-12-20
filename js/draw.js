@@ -353,9 +353,16 @@ function drawEntryColumn(ctx, entries, opts) {
     const enSize = Math.max(9.5, tcSize * 0.86);
 
     const stopPositions = [];
+    /* 隱藏條目（循環線右欄循環點）仍保留版面位置：
+       其他站位置、收費分段界線同 ETA 小數站序對齊不變，
+       只唔畫站名、黃點同圖標。 */
+    const hiddenEntries = opts.hiddenEntries || null;
+    const isHidden = entry => !!(hiddenEntries &&
+        hiddenEntries.has(entry));
     /* 隧道／公路／轉車站標誌位置：只喺互相重疊時先縮細嗰幾個 */
     const lineIconCys = plan.items
-        .filter(it => ["tunnel", "highway", "bbi"].includes(it.entry.type))
+        .filter(it => !isHidden(it.entry) &&
+            ["tunnel", "highway", "bbi"].includes(it.entry.type))
         .map(it => opts.top + it.cy);
     let stopIdx = -1;
     plan.items.forEach(item => {
@@ -365,6 +372,7 @@ function drawEntryColumn(ctx, entries, opts) {
             stopIdx++;
             stopPositions.push({ cy, idx: stopIdx });
         }
+        if (isHidden(entry)) return;
         const isRoadLike = ["road", "tunnel", "highway"].includes(entry.type);
         const color = isRoadLike ? COL.roadRed : "#000000";
 
@@ -505,8 +513,10 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         if (stops.length < 3) return entries;
         return entries.filter(e => {
             if (e === stops[0] && isTerminusStop(e)) return false;
-            /* 循環線循環點唔隱藏：下方白框係地區稱呼，
-               唔代替站名同黃色站點 */
+            /* 循環線左欄循環點唔隱藏：下方白框係地區稱呼，
+               唔代替站名同黃色站點；右欄同一循環點按官方
+               只隱藏繪製（見下方 hiddenLoopEntry），
+               版面位置保留作分段／ETA 對齊。 */
             if (hideLast && e === stops[stops.length - 1] &&
                 isTerminusStop(e)) return false;
             return true;
@@ -516,6 +526,62 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     const outbound = visible(project.outbound || [], !circular);
     const inboundRev = visible((project.inbound || []).slice().reverse(),
         !circular);
+    /* 官方循環線：循環點只喺左欄出現。搜尋／手動分欄同
+       hkbus 匯入都係去程尾站＝回程首站＝循環點；右欄嗰個
+       只唔畫名／黃點／圖標，文字編輯資料同版面位置保留。
+       左欄無同一站（例如用戶已刪左欄循環點）就唔隱藏右欄，
+       避免循環點完全消失；唔受「隱藏首尾總站」開關影響。 */
+    const stopTypes = ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"];
+    const sameLoopStop = (a, b) => {
+        if (!a || !b) return false;
+        if (a.stopId && b.stopId &&
+            String(a.stopId) === String(b.stopId)) return true;
+        const nameHit = (x, y, min) => {
+            const nx = normName(x), ny = normName(y);
+            return !!(nx && ny && (nx === ny ||
+                (Math.min(nx.length, ny.length) >= min &&
+                    (nx.includes(ny) || ny.includes(nx)))));
+        };
+        if (nameHit(a.tc, b.tc, 3) ||
+            nameHit(String(a.en || "").toLowerCase(),
+                String(b.en || "").toLowerCase(), 5)) return true;
+        const latA = Number(a.lat), longA = Number(a.long);
+        const latB = Number(b.lat), longB = Number(b.long);
+        if ([latA, longA, latB, longB].every(isFinite) &&
+            !(latA === 0 && longA === 0) &&
+            !(latB === 0 && longB === 0)) {
+            const dLat = (latA - latB) * 111320;
+            const dLong = (longA - longB) * 111320 *
+                Math.cos(latA * Math.PI / 180);
+            /* 同一站補充資料不同：座標近乎重合而且站名有
+               部分脗合先當同一站；座標相同但站名完全不同
+               （資料誤差／另一站）唔誤認做循環點。 */
+            if (Math.hypot(dLat, dLong) <= 10 &&
+                (nameHit(a.tc, b.tc, 2) ||
+                 nameHit(String(a.en || "").toLowerCase(),
+                     String(b.en || "").toLowerCase(), 4) ||
+                 !a.tc || !b.tc)) return true;
+        }
+        return false;
+    };
+    let hiddenLoopEntry = null;
+    if (circular) {
+        const outStops = outbound.filter(e => stopTypes.includes(e.type));
+        const inStops = (project.inbound || [])
+            .filter(e => stopTypes.includes(e.type));
+        const rightLoop = outStops[outStops.length - 1];
+        const leftLoop = inStops[0];
+        /* 左欄循環點必須真係會畫出（喺 inboundRev 入面），
+           先隱藏右欄嗰個。 */
+        /* 分欄時兩邊循環點可以係同一物件參照，隱藏集合
+           只傳入右欄繪製，左欄照常顯示。 */
+        if (rightLoop && leftLoop &&
+            inboundRev.includes(leftLoop) &&
+            sameLoopStop(rightLoop, leftLoop))
+            hiddenLoopEntry = rightLoop;
+    }
+    const hiddenLoopEntries = hiddenLoopEntry
+        ? new Set([hiddenLoopEntry]) : null;
     const firstHidden = entries => {
         if (project.hideTermini === false) return 0;
         const stops = entries.filter(e =>
@@ -615,7 +681,7 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     ctx.strokeRect(x, mapTop, w, mapH);
 
     /* 特殊站框：框住連續特殊條目，底色可改，說明直書外側 */
-    const drawSpecialBoxes = (plan, boxX, boxW, noteSide) => {
+    const drawSpecialBoxes = (plan, boxX, boxW, noteSide, hidden) => {
         if (!plan) return;
         let start = null;
         const flush = endIdx => {
@@ -648,15 +714,18 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
             start = null;
         };
         plan.items.forEach((item, i) => {
-            if (item.entry.special && start === null) start = i;
-            if (!item.entry.special && start !== null) flush(i - 1);
+            const special = item.entry.special &&
+                !(hidden && hidden.has(item.entry));
+            if (special && start === null) start = i;
+            if (!special && start !== null) flush(i - 1);
         });
         flush(plan.items.length - 1);
     };
     if (project.layout === "single") {
         drawSpecialBoxes(outPlan, singleLineX, x + w - singleLineX, "right");
     } else {
-        drawSpecialBoxes(outPlan, rightLineX, x + w - rightLineX, "right");
+        drawSpecialBoxes(outPlan, rightLineX, x + w - rightLineX, "right",
+            hiddenLoopEntries);
         drawSpecialBoxes(inPlan, x, leftLineX - x, "left");
     }
 
@@ -715,6 +784,7 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         drawEntryColumn(ctx, outbound, {
             lineX: rightLineX, side: "right", top: mapTop, height: mapH,
             mapX: x, mapW: w, plan: outPlan,
+            hiddenEntries: hiddenLoopEntries,
             etaBuses: etaOverlay ? etaOverlay.outbound : null, etaOffset: outEtaOffset, etaOriginY: y + topBandH / 2, etaDestY: mapBottom + bottomBandH / 2, etaTotal: EtaStopCount(project.outbound),
             centerX: x + w / 2
         });
