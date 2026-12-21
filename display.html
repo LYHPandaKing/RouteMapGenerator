@@ -125,6 +125,7 @@
     letter-spacing:.08em; line-height:1.08; }
   .names span.passed { color:#8a8a8a; }
   .names span.current { color:#222; font-weight:700; }
+  .names span.welcome.current { color:#222; font-weight:700; }
   /* 粉紅線頁碼（Lo 個人建議，非官方版面）：右下角細字灰色，
      保留原本總頁數唔按餘下行程重排；只有一頁唔顯示。
      renderFull 多頁時 panel 底部留空位，唔遮站名。 */
@@ -231,7 +232,7 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=278"></script>
+<script src="js/eta.js?v=279"></script>
 <script>
 "use strict";
 var project = null;
@@ -244,7 +245,7 @@ var views = ["list", "full", "next"];
 var fullPage = 0; /* 粉紅線目前顯示頁（可係未來頁預覽） */
 var circularLoopIdx = -1; /* 循環點喺 stops 嘅索引，過咗黑牌轉另一端總站 */
 var endedFullShownAt = 0; /* 結束先出粉紅線全灰頁，之後多謝頁 */
-var endedPhase = ""; /* "" 未結束 / "full" 全灰頁 / "thanks" 多謝頁 */
+var endedPhase = ""; /* "" 未結束 / "full" 全灰頁首 5.5 秒 / "rotate" 到達後輪換 */
 var endedThanksTimer = null, endedSeq = 0;
 var follow = false;
 var followTimer = null;
@@ -252,6 +253,8 @@ var tickTimer = null;
 var schedule = null;
 var prevFirst = null;
 var followEnded = false;
+var welcomeStage = false; /* 未關門開出／仍在總站上客：顯示歡迎階段，
+                             唔好提早播報首站（跟隨／GPS／手動一致） */
 var followIdx = 0;
 var followStartAt = 0, followAnchorIdx = 0, followAnchorEta = 0;
 var busShift = 0, waitingDepart = false, segMins = [], canReachFn = null;
@@ -366,12 +369,14 @@ function scheduleEndedThanks() {
   endedThanksTimer = setTimeout(function () {
     if (!followEnded || endedSeq !== seq || endedPhase !== "full")
       return; /* 已離開結束／切換班次，舊定時作廢 */
-    endedPhase = "thanks";
+    endedPhase = "rotate";
+    view = "list"; /* 全灰頁後按官方輪換：清單（只餘總站）-> 粉紅全灰 -> 大字多謝 */
     render();
   }, remain);
 }
 function beginEnded() {
   if (followEnded && endedPhase) return; /* 已結束，唔重置計時 */
+  welcomeStage = false;
   followEnded = true;
   endedPhase = "full";
   endedFullShownAt = Date.now();
@@ -399,6 +404,20 @@ function esc(s) {
   return String(s || "").replace(/[&<>"]/g, function (c) {
     return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];
   });
+}
+/* 顯示站序索引：歡迎階段 -1（歡迎格），播報首站起 0..，
+   到達總站 followEnded 另行處理。followIdx 本身不變，
+   ETA／GPS 推算唔受顯示階段影響。 */
+function effIdx() {
+  if (idx < 0) return -1;
+  return (welcomeStage && !followEnded &&
+    (project.welcomeTc || project.welcomeEn)) ? -1 : idx;
+}
+function setWelcomeStage(on) {
+  var v = !!on && !!(project && (project.welcomeTc || project.welcomeEn));
+  if (welcomeStage === v) return;
+  welcomeStage = v;
+  if (view === "full") fullPage = currentFullPage();
 }
 /* 與 js/app.js encodeShare 相同格式：g.<gzip base64url> / r.<raw base64url> */
 async function decodeShare(text) {
@@ -484,7 +503,7 @@ function dispStop(e) {
    idx > 循環點索引即已過循環點。 */
 function circularAfterLoop() {
   return project && project.layout === "circular" &&
-    circularLoopIdx >= 0 && idx > circularLoopIdx;
+    circularLoopIdx >= 0 && effIdx() > circularLoopIdx;
 }
 function destName(afterLoop) {
   if (!project) return "";
@@ -748,7 +767,7 @@ function applyDataUpdate() {
     /* 路線／公司／模式／班次識別已變：舊跟隨班次唔存在，
        全面重置，請重新選擇最近車站再跟隨 */
     if (follow) stopFollow();
-    dir = "outbound"; idx = -1; fullPage = 0;
+    dir = "outbound"; idx = -1; fullPage = 0; welcomeStage = true;
     nearStationChosen = false;
     followIdx = 0; followAnchorIdx = 0; busShift = 0;
     schedule = null; prevFirst = null; lastFirsts = null;
@@ -819,7 +838,7 @@ function renderNext() {
   panel.style.padding = "";
   /* 站序第一項係歡迎乘搭（idx -1）：大字畫面先顯示歡迎，
      推進一項（idx 0）先顯示第一站，唔一來直接第一站 */
-  if (idx < 0 && (project.welcomeTc || project.welcomeEn)) {
+  if (effIdx() < 0 && (project.welcomeTc || project.welcomeEn)) {
     panel.innerHTML =
       '<div class="next-name" style="margin-top:6%">' +
       esc(project.welcomeTc || "") + "</div>" +
@@ -828,7 +847,7 @@ function renderNext() {
           esc(project.welcomeEn) + "</div>" : "");
     return;
   }
-  var s = dispStop(stops[Math.max(0, idx)] || {tc: "", en: ""});
+  var s = dispStop(stops[Math.max(0, effIdx())] || {tc: "", en: ""});
   panel.innerHTML =
     '<div class="next-label">下一站:</div>' +
     '<div class="next-name">' + esc(s.tc) + "</div>" +
@@ -869,7 +888,7 @@ function renderList() {
     '<stop offset="0" stop-color="#ff8a7a"/><stop offset=".7" stop-color="#d21f26"/>' +
     '</radialGradient></defs>';
   for (var k = 1; k <= 5; k++) {
-    var j = idx + k;
+    var j = effIdx() + k;
     if (j >= stops.length) break;
     var s = dispStop(stops[j]), sl = slots[k - 1];
     html += '<text x="' + sl.tx + '" y="' + sl.ty + '" font-size="' +
@@ -881,9 +900,9 @@ function renderList() {
       esc(s.en.toUpperCase()) + '</text>';
   }
   /* 清單同大字一致：idx -1 底行係歡迎乘搭，之後先第一站 */
-  var cur = idx < 0
+  var cur = effIdx() < 0
     ? {tc: project.welcomeTc || "", en: project.welcomeEn || ""}
-    : dispStop(stops[idx]);
+    : dispStop(stops[effIdx()]);
   html += '<line x1="92" y1="575.5" x2="362" y2="575.5" stroke="#c8102e" stroke-width="4"/>' +
     '<text x="92" y="617" font-size="' + fitSize(cur.tc, 92, 30, 1).toFixed(1) +
     '" fill="#c8102e" font-family="' + ming + '">' + esc(cur.tc) + '</text>';
@@ -910,7 +929,7 @@ function fullPageCount() {
 }
 function currentFullPage() {
   return Math.min(fullPageCount() - 1,
-    Math.max(0, Math.floor((idx + 1) / 23)));
+    Math.max(0, Math.floor((effIdx() + 1) / 23)));
 }
 /* 官方輪換（Lo 實機確認）：清單 -> 粉紅線逐頁中文 ->
    下一站大字 -> 清單，每頁約 5.5 秒，轉頁硬切無動畫。
@@ -934,15 +953,24 @@ function renderFull() {
   var welcome = project.welcomeTc || "";
   /* 下一站粗字；抵達總站結束狀態全部站名變灰、無粗字，
      最尾總站圓點保持粉紅（唔加 passed） */
-  var nextIdx = Math.max(0, idx);
+  /* 四階段粉紅線：
+     歡迎（effIdx -1）冇藍箭嘴、全黑字、歡迎直排粗體、
+       開出／目的地總站圓點粉紅；
+     播報首站起（effIdx >=0）歡迎格灰、已過站灰、
+       下一站粗體、藍箭嘴喺上一站與下一站之間；
+     駛往總站總站粗體粉紅點；到達全灰無粗體無箭嘴、
+       總站點仍粉紅（dotPassed 例外處理）。 */
+  var eIdx = effIdx();
   var cells = [{tc: welcome, welcome: true, ring: true,
-      state: followEnded || idx >= 0 ? "passed" : ""}].concat(
+      state: followEnded ? "passed"
+        : eIdx < 0 ? "current" : "passed"}].concat(
     stops.map(function (s0, i) {
       var s = dispStop(s0);
       var term = i === stops.length - 1;
       return {tc: s.tc, firstStop: i === 0, ring: term, term: term,
         state: followEnded ? "passed"
-          : i < idx ? "passed" : (i === nextIdx ? "current" : "")};
+          : eIdx < 0 ? ""
+          : i < eIdx ? "passed" : (i === eIdx ? "current" : "")};
     }));
   var pageSize = 23;
   if (fullPage < currentFullPage()) fullPage = currentFullPage();
@@ -975,8 +1003,8 @@ function renderFull() {
     row.cells.forEach(function (c, k) {
       /* 下一站藍箭嘴喺上一個已過站點與下一站點之間：
          尖端停喺下一站點左邊 3px，唔踏站點。
-         初始未開車（idx 0）默認喺歡迎格，箭嘴喺歡迎點
-         與下一站之間。下一站剛好係第二行粉紅線開頭（k=0）
+         播報首站（effIdx 0）箭嘴喺歡迎點與首站之間；
+         歡迎階段冇 current 站，唔畫箭嘴。下一站剛好係第二行粉紅線開頭（k=0）
          亦要顯示：箭嘴置於該站點前（左邊 padding 區），
          尖端唔踏點。 */
       var isNext = c.state === "current" && !c.welcome;
@@ -1042,14 +1070,21 @@ function render() {
        setTimeout 轉多謝頁，總站點粉紅），之後多謝頁停留 */
     if (!endedPhase) beginEnded(); /* 保底：結束時刻未登記 */
     if (endedPhase === "full" &&
-        Date.now() - endedFullShownAt >= 5500)
-      endedPhase = "thanks"; /* 定時被背景節流時 render 補轉 */
+        Date.now() - endedFullShownAt >= 5500) {
+      endedPhase = "rotate"; view = "list";
+    } /* 定時被背景節流時 render 補轉 */
     if (endedPhase === "full" && stops.length) {
       if (!endedThanksTimer) scheduleEndedThanks();
       view = "full"; fullPage = fullPageCount() - 1;
       renderFull(); return;
     }
-    renderThanks(); return;
+    /* 到達總站輪換：清單只餘總站（五灰波保留）、
+       粉紅線全灰無粗體無箭嘴總站點粉紅、大字多謝乘搭 */
+    if (view === "list") renderList();
+    else if (view === "full") {
+      fullPage = fullPageCount() - 1; renderFull();
+    } else renderThanks();
+    return;
   }
   if (endedPhase || endedFullShownAt) leaveEnded();
   if (!stops.length) {
@@ -1072,18 +1107,38 @@ function setIdx(i) {
   document.getElementById("nearStation").value = String(Math.max(0, idx));
   render();
 }
-/* 跟隨實時到站期間鎖定手動操作，直至喺控制列取消跟隨 */
-function step(d) { if (follow) return; setIdx(idx + d); }
+/* 跟隨實時到站期間鎖定手動操作，直至喺控制列取消跟隨。
+   手動四階段：歡迎(-1) -> 首站(0) -> ... -> 總站(last)
+   -> 再下一步到達總站（全灰 5.5 秒後輪換）；到達後退一步
+   返駛往總站。 */
+function step(d) {
+  if (follow) return;
+  if (followEnded) {
+    if (d < 0) {
+      leaveEnded(); resumeRideTimer();
+      idx = stops.length - 1; setWelcomeStage(false); render();
+    }
+    return;
+  }
+  if (d > 0 && idx >= stops.length - 1 && stops.length) {
+    beginEnded(); render(); return;
+  }
+  setWelcomeStage(false);
+  setIdx(idx + d);
+  if (idx < 0) setWelcomeStage(true);
+}
 
 /* 自動輪換畫面，每頁約 5.5 秒（官方 5-6 秒，Lo 實機片）；
    到總站多謝頁停留唔再輪換，直至停止跟隨／切換班次 */
 setInterval(function () {
   if (followEnded) {
-    /* 全灰頁轉多謝頁由到站起計嘅 setTimeout 負責；
-       呢度只做背景節流補底，唔好每 5.5 秒重畫拖長停留 */
-    if (endedPhase === "full" &&
-        Date.now() - endedFullShownAt >= 5500) render();
-    return;
+    /* 首個全灰頁準確 5.5 秒由到站起計 setTimeout 負責；
+       之後到達階段照官方次序輪換清單->粉紅->大字多謝 */
+    if (endedPhase === "full") {
+      if (Date.now() - endedFullShownAt >= 5500) render();
+      return;
+    }
+    advanceView(); render(); return;
   }
   advanceView();
   render();
@@ -1113,6 +1168,7 @@ screen.addEventListener("touchend", function (e) {
 screen.addEventListener("click", function (e) {
   if (follow) return;
   if (e.target.closest(".header")) {
+    if (followEnded && endedPhase === "full") return;
     advanceView(); render();
     return;
   }
@@ -1131,7 +1187,7 @@ document.getElementById("dirBtn").addEventListener("click", function () {
   if (follow) return;
   dir = dir === "outbound" ? "inbound" : "outbound";
   nearStationChosen = false;
-  idx = -1; fullPage = 0; loadStops(); render();
+  idx = -1; fullPage = 0; welcomeStage = true; loadStops(); render();
 });
 document.getElementById("ctlToggle").addEventListener("click", function () {
   var c = document.getElementById("controls");
@@ -2028,8 +2084,11 @@ async function calibrateOnce() {
       ? "最近車站到站資料暫時未能載入"
       : "最近車站暫無到站資料");
   schedule = buildSchedule(busEtas, followIdx, Date.now());
+  /* 未開出（總站上客）顯示歡迎階段；一有開出／過首站證據
+     followIdx 推進或 notDeparted 解除，即播報首站 */
+  setWelcomeStage(!followEnded && (!!notDeparted || departNoBus));
   if (idx !== followIdx) setIdx(followIdx);
-  else if (followEnded) render(); /* idx 無變都要出多謝頁 */
+  else render(); /* 歡迎階段／結束切換 idx 無變都要重畫 */
   if (gpsMode) {
     if (followEnded) stopGpsWatch();
     else {
@@ -2093,6 +2152,12 @@ function tickOnce() {
         : "暫未有班次從" + waitingDepName + "開出";
       return;
     }
+  }
+  if (welcomeStage && !followEnded && departAt && now < departAt) {
+    statusEl.textContent = afterMinsText(
+      Math.max(1, Math.ceil((departAt - now) / 60000)), departAt) +
+      "從" + waitingDepName + "開出";
+    return;
   }
   if (gpsMode && !gpsFallbackEta && !waitingDepart && !followEnded &&
       followIdx < stops.length - 1) {
@@ -2241,6 +2306,7 @@ function stopGpsWatch() {
   gpsWatchId = null;
 }
 function gpsAdvance(ref) {
+  setWelcomeStage(false); /* 已離站，播報下一站 */
   var lastIdx = stops.length - 1;
   calibrateGen++; /* 舊 ETA 載入唔好覆寫 GPS 跳站後位置 */
   gpsState = null; gpsLastDist = null;
@@ -2317,6 +2383,7 @@ function gpsProcess(pos, gen) {
     if (rd.advance && dDep >= 60) { /* 46米飄移唔誤判開出 */
       calibrateGen++;
       waitingDepart = false; gpsDepartDone = true;
+      setWelcomeStage(false); /* GPS 證實已開出，播報首站 */
       gpsDepartState = null; gpsState = null; gpsLastDist = null;
       gpsWatchdogAt = Date.now();
       setBlackout(false);
@@ -2475,6 +2542,7 @@ function toggleGps() {
     busShift = 0; departRank = 0; departAt = 0; busSegStart = null;
     document.getElementById("followBtn").textContent = "停止跟隨";
     document.getElementById("followBtn").classList.add("active");
+    setWelcomeStage(followIdx === 0);
     setIdx(followIdx);
     ensureFollowTimers();
   }
@@ -2505,6 +2573,7 @@ async function startFollow() {
   followAnchorIdx = followIdx; followAnchorEta = 0;
   followAnchorShift = 0; followStartAt = Date.now();
   calibrateGen++; /* 作廢之前飛行中 poll */
+  setWelcomeStage(followIdx === 0);
   startRideTimer();
   follow = true;
   document.getElementById("followBtn").textContent = "停止跟隨";
@@ -2554,6 +2623,7 @@ function stopFollow() {
   gpsLastFixAt = 0; gpsWatchdogAt = 0; gpsErrorCount = 0;
   gpsLastPos = null; gpsLastFixKey = "";
   setBlackout(false);
+  welcomeStage = idx < 0;
   render(); /* 清走多謝頁，回復正常輪換畫面 */
   document.getElementById("followBtn").textContent = "跟隨實時到站";
   document.getElementById("followBtn").classList.remove("active");
@@ -2566,7 +2636,8 @@ function saveBusSnapshot() {
   busSnapshots[busShift] = {
     followIdx: followIdx, idx: idx, schedule: schedule,
     prevFirst: prevFirst, waitingDepart: waitingDepart,
-    followEnded: followEnded, status: statusEl.textContent,
+    followEnded: followEnded, welcomeStage: welcomeStage,
+    view: view, status: statusEl.textContent,
     /* 結束階段＋全灰頁已停留時間＋該班凍結／當刻乘車時間，
        切返已結束班次唔跳過全灰頁、唔顯示另一班最終時間 */
     endedPhase: endedPhase,
@@ -2587,15 +2658,18 @@ function restoreBusSnapshot(snap) {
   followIdx = snap.followIdx;
   schedule = snap.schedule; prevFirst = null; /* 還原後舊讀數作廢，唔好同新 ETA 誤判過站 */
   waitingDepart = snap.waitingDepart;
+  welcomeStage = !!snap.welcomeStage;
   if (snap.followEnded) {
     /* 還原該班結束階段：全灰頁按保存時已停留時間續計
        餘下秒數先轉多謝頁；已係多謝頁就直接多謝頁。
        乘車時間凍結返該班自己嘅最終時間 */
     followEnded = true;
-    endedPhase = snap.endedPhase === "thanks" ? "thanks" : "full";
+    endedPhase = (snap.endedPhase === "thanks" ||
+      snap.endedPhase === "rotate") ? "rotate" : "full";
     endedFullShownAt = Date.now() - (snap.endedFullElapsed || 0);
     endedSeq++;
-    view = "full"; fullPage = fullPageCount() - 1;
+    view = endedPhase === "rotate" ? (snap.view || "next") : "full";
+    fullPage = fullPageCount() - 1;
     if (snap.rideElapsed != null && rideStartAt) {
       rideFrozenElapsed = snap.rideElapsed;
       clearInterval(rideTimerInterval); rideTimerInterval = null;
@@ -2664,6 +2738,7 @@ function gpsManualStep(d) {
   gpsTermNullLastAt = 0;
   if (newIdx > 0) gpsCircularBoarding = false;
   leaveEnded();
+  setWelcomeStage(newIdx === 0);
   resumeRideTimer(); /* 手動更正離開結束狀態繼續計 */
   if (newIdx > 0) { waitingDepart = false; gpsDepartDone = true; }
   setBlackout(waitingDepart);
@@ -2788,6 +2863,7 @@ function shiftBus(d) {
         : (lastFirsts ? lastFirsts[0] : null)) : null);
   waitingDepart = j === 0 && (depEtaNow == null || depEtaNow > 3);
   setBlackout(waitingDepart);
+  setWelcomeStage(j === 0); /* 未開出班次歡迎階段，開出先播報首站 */
   setIdx(j);
   resetFullToCurrent(); render();
   document.getElementById("nearStation").value = String(j);
@@ -2812,7 +2888,10 @@ document.getElementById("gpsBtn").addEventListener("click", toggleGps);
 document.getElementById("nearStation").addEventListener("change",
   function () {
     nearStationChosen = true;
-    if (!follow) setIdx(Number(this.value || 0));
+    if (!follow) {
+      leaveEnded(); setWelcomeStage(false);
+      setIdx(Number(this.value || 0));
+    }
   });
 /* 背景暫停 GPS 慳電，返前景先續；關頁即停。
    iOS Safari 背景節流／暫停 timer，poll 會錯過過站轉變：
