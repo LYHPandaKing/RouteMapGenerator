@@ -54,20 +54,30 @@ function parseNpy(buf){
  const v=new DataView(buf);const major=v.getUint8(6);
  const hlen=major===1?v.getUint16(8,true):v.getUint32(8,true);
  const off=(major===1?10:12)+hlen;
+ /* 直接 view 原 buffer，唔 slice 複製成份嵌入表（合計約 165 MB） */
+ if(off%4===0)return new Float32Array(buf,off,(buf.byteLength-off)/4);
  return new Float32Array(buf.slice(off));}
 async function session(name,getFile,progress){
  if(sessions[name])return sessions[name];
  const o=await loadOrt();
  const model=await getFile(name+".onnx");
  if(!model)throw new Error("本機未有 "+name+".onnx，請先下載英文模型或匯入 zip。");
- const opts={executionProviders:o.__eps,graphOptimizationLevel:"all"};
+ /* 外部權重只交一份、路徑用模型內寫死嘅 <name>.onnx.data（已核實
+    talker_prefill／decode／code_predictor 圖內 location）。
+    舊版交兩份同名唔同路徑，talker 472 MB 即刻變 944 MB JS buffer，
+    ORT 再複製入 WASM，係英文 reload 主因。 */
+ const opts=o.__opts();
  const dataName=name.startsWith("talker_")?"talker.onnx.data":name+".onnx.data";
  const data=await getFile(dataName);
- if(data)opts.externalData=[{path:dataName,data:new Uint8Array(await data.arrayBuffer())},
-   {path:name+".onnx.data",data:new Uint8Array(await data.arrayBuffer())}];
+ if(data)opts.externalData=[{path:name+".onnx.data",
+   data:new Uint8Array(await data.arrayBuffer())}];
  progress("載入 "+name+"（"+Math.round(model.size/1048576)+" MB）");
  sessions[name]=await o.InferenceSession.create(new Uint8Array(await model.arrayBuffer()),opts);
  return sessions[name];}
+async function releaseOne(name){
+ if(sessions[name]){try{await sessions[name].release();}catch(e){}
+  delete sessions[name];}}
+function disp(t){try{if(t&&t.dispose)t.dispose();}catch(e){}}
 async function loadEmbeddings(getFile,progress){
  if(emb)return emb;
  const load=async n=>{const f=await getFile(n);if(!f)throw new Error("本機未有 "+n);
@@ -220,11 +230,12 @@ function wavBlob(x,sr){
 async function generate(text,getFile,progress){
  if(!preset)throw new Error("未有內置參考聲線 preset，請重新整理頁面再試。");
  const t0=performance.now(),o=await loadOrt();
- await loadEmbeddings(getFile,progress);
  const tok=await loadTokenizer(getFile);
  const enc=s=>Array.from(tok.encode(s,{add_special_tokens:false}));
  const inputIds=enc("<|im_start|>assistant\n"+text+"<|im_end|>\n<|im_start|>assistant\n");
  const refIds=enc("<|im_start|>assistant\n"+preset.refText+"<|im_end|>\n");
+ tokenizer=null; /* 詞表結構用完即放，唔同嵌入表同時佔記憶體 */
+ await loadEmbeddings(getFile,progress);
  const combined=[...refIds.slice(3,-2),...inputIds.slice(3,-5)];
  const need=[...new Set([...inputIds.slice(0,3),...combined,CFG.tts_pad,CFG.tts_bos,CFG.tts_eos])];
  progress("取文字嵌入（"+need.length+" 行，分片載入）");
@@ -244,6 +255,7 @@ async function generate(text,getFile,progress){
  {const e=new Float32Array(CFG.H),c=codecRow(CFG.codec_pad);
   for(let i=0;i<CFG.H;i++)e[i]=bos[i]+c[i];seq.push(e);}
  const textEmb=proj(combined),T1=combined.length+1;
+ rows.clear();emb.fc1w=emb.fc1b=emb.fc2w=emb.fc2b=null; /* 投影權重用完即放 */
  for(let n=0;n<T1;n++){const e=new Float32Array(CFG.H),c=codecRow(CFG.codec_pad);
   const src=n<combined.length?textEmb.subarray(n*CFG.H,(n+1)*CFG.H):eos;
   for(let i=0;i<CFG.H;i++)e[i]=src[i]+c[i];seq.push(e);}
@@ -256,15 +268,19 @@ async function generate(text,getFile,progress){
   for(let i=0;i<CFG.H;i++)e[i]=pad[i]+c[i];seq.push(e);}
  for(const frame of preset.refCodes){const e=frameEmbed(frame);
   for(let i=0;i<CFG.H;i++)e[i]+=pad[i];seq.push(e);}
+ emb.cp=null; /* cp 嵌入表 120 MB：prefill 參考幀用完即放，
+    decode 階段 session 載入完先重新讀入，唔同權重 buffer 疊加 */
  const T=seq.length,prefill=new Float32Array(T*CFG.H);
  seq.forEach((e,i)=>prefill.set(e,i*CFG.H));
  const pos=new BigInt64Array(3*T);
  for(let r=0;r<3;r++)for(let i=0;i<T;i++)pos[r*T+i]=BigInt(i);
  progress("預填 "+T+" 個位置（WebGPU 優先，否則 WASM）");
  const pre=await session("talker_prefill",getFile,progress);
- let out=await pre.run({inputs_embeds:new o.Tensor("float32",prefill,[1,T,CFG.H]),
+ const preIn={inputs_embeds:new o.Tensor("float32",prefill,[1,T,CFG.H]),
   attention_mask:new o.Tensor("int64",new BigInt64Array(T).fill(1n),[1,T]),
-  position_ids:new o.Tensor("int64",pos,[3,1,T])});
+  position_ids:new o.Tensor("int64",pos,[3,1,T])};
+ let out=await pre.run(preIn);
+ Object.values(preIn).forEach(disp);seq.length=0;
  const names=Object.keys(out);
  let logits=out[names[0]],hidden=out[names[1]];
  let pastK=out[names[2]],pastV=out[names[3]];
@@ -274,8 +290,19 @@ async function generate(text,getFile,progress){
    return new o.Tensor("float32",data,[arr.length,...d]);};
   const kv=names.slice(2).map(n=>out[n]);
   pastK=stack(kv.filter((_,i)=>i%2===0));pastV=stack(kv.filter((_,i)=>i%2===1));}
+ /* prefill 用完即釋放，唔同 decode＋code_predictor 三個大 session 同時存在；
+    KV 輸出複製成獨立 tensor 先放 session，避免引用已釋放記憶體 */
+ pastK=new o.Tensor("float32",pastK.data.slice(),pastK.dims);
+ pastV=new o.Tensor("float32",pastV.data.slice(),pastV.dims);
+ logits=new o.Tensor("float32",logits.data.slice(),logits.dims);
+ hidden=new o.Tensor("float32",hidden.data.slice(),hidden.dims);
+ Object.values(out).forEach(disp);out=null;
+ await releaseOne("talker_prefill");
  const dec=await session("talker_decode",getFile,progress);
  const cp=await session("code_predictor",getFile,progress);
+ emb.cp=[];for(let i=0;i<15;i++){const cf=await getFile("cp_codec_embedding_"+i+".npy");
+  if(!cf)throw new Error("本機未有 cp_codec_embedding_"+i+".npy");
+  emb.cp.push(parseNpy(await cf.arrayBuffer()));}
  const rand=rng(20261225),seen=new Set(),allCodes=[];
  const maxFrames=Math.min(375,Math.ceil(text.length*1.2)+75);
  let cur=T;
@@ -297,32 +324,44 @@ async function generate(text,getFile,progress){
    const cn=Object.keys(cpOut);
    const cpLogits=cpOut[cn[0]].data;
    const tokId=sample(Float32Array.from(cpLogits.subarray(cpLogits.length-2048)),rand,new Set(),2);
-   frame.push(tokId);cpK=cpOut[cn[1]];cpV=cpOut[cn[2]];
+   frame.push(tokId);disp(cpK);disp(cpV);disp(cpOut[cn[0]]);
+   cpK=cpOut[cn[1]];cpV=cpOut[cn[2]];
    cpIn=emb.cp[g].subarray(tokId*CFG.H,(tokId+1)*CFG.H).slice();}
+  disp(cpK);disp(cpV);
   allCodes.push(frame);
   if(step%10===0)progress("生成中：第 "+(step+1)+" 幀（每幀 80 毫秒），已用 "+
    ((performance.now()-t0)/1000).toFixed(0)+" 秒");
   const next=frameEmbed(frame);
   for(let i=0;i<CFG.H;i++)next[i]+=pad[i];
   const dpos=new BigInt64Array(3).fill(BigInt(cur));
-  out=await dec.run({inputs_embeds:new o.Tensor("float32",next,[1,1,CFG.H]),
+  const decIn={inputs_embeds:new o.Tensor("float32",next,[1,1,CFG.H]),
    attention_mask:new o.Tensor("int64",new BigInt64Array(cur+1).fill(1n),[1,cur+1]),
-   position_ids:new o.Tensor("int64",dpos,[3,1,1]),past_keys:pastK,past_values:pastV});
+   position_ids:new o.Tensor("int64",dpos,[3,1,1]),past_keys:pastK,past_values:pastV};
+  out=await dec.run(decIn);
+  disp(decIn.inputs_embeds);disp(decIn.attention_mask);disp(decIn.position_ids);
   const dn=Object.keys(out);
+  disp(logits);disp(hidden);disp(pastK);disp(pastV);
   logits=out[dn[0]];hidden=out[dn[1]];pastK=out[dn[2]];pastV=out[dn[3]];
   cur++;}
  if(!allCodes.length)throw new Error("未生成任何音訊幀。");
+ disp(logits);disp(hidden);disp(pastK);disp(pastV);
+ await releaseOne("talker_decode");await releaseOne("code_predictor");
+ emb=null; /* 嵌入表放晒先載入 codec 解碼器 */
  progress("解碼音訊（"+allCodes.length+" 幀）");
  const decoder=await session("tok_decoder_q4c8",getFile,progress).catch(async()=>{
   const f=await getFile("tok_decoder_q4c8.onnx");
   return o.InferenceSession.create(new Uint8Array(await f.arrayBuffer()),
-   {executionProviders:o.__eps});});
+   o.__opts());});
  const total=preset.refCodes.length+allCodes.length;
  const codes=new BigInt64Array(16*total);
  [...preset.refCodes,...allCodes].forEach((frame,f)=>{
   for(let g=0;g<16;g++)codes[g*total+f]=BigInt(frame[g]);});
- const decOut=await decoder.run({codes:new o.Tensor("int64",codes,[1,16,total])});
+ const codesT=new o.Tensor("int64",codes,[1,16,total]);
+ const decOut=await decoder.run({codes:codesT});disp(codesT);
  let wav=decOut[Object.keys(decOut)[0]].data.slice();
+ Object.values(decOut).forEach(disp);
+ await releaseOne("tok_decoder_q4c8");
+ try{await decoder.release();}catch(e){}
  const cut=Math.floor(preset.refCodes.length/total*wav.length);
  wav=wav.subarray(cut);
  wav=postProcess(wav);
@@ -337,5 +376,5 @@ async function releaseSessions(){
 window.QwenEn={FILES,TEXT_EMB_URL,generate,makePreset,release:releaseSessions,
  setPreset:p=>{preset=p;},getPreset:()=>preset,
  params:"temperature 0.7；seed 20261225；top_k 50；top_p 0.9；repetition_penalty 1.05；atempo 0.90；pitch x1.06；loudnorm -16 LUFS",
- sizeNote:"ONNX INT4 子集約 1.34 GB（talker 472 MB 共用、code predictor 335 MB、codec 解碼器 130 MB、參考編碼器 227 MB、嵌入表約 165 MB）；text_embedding 1.24 GB 不全下載，逐行 Range 取用。運行記憶體估計 1.5–2.5 GB，iPhone Safari 可能被系統終止，桌面 Chrome WebGPU 較穩妥。"};
+ sizeNote:"ONNX INT4 子集約 1.34 GB（talker 472 MB 共用、code predictor 335 MB、codec 解碼器 130 MB、參考編碼器 227 MB、嵌入表約 165 MB）；text_embedding 1.24 GB 不全下載，逐行 Range 取用。分段載入後峰值約 1 GB（權重 buffer＋WASM＋嵌入表），iPhone Safari 仍可能被系統終止，桌面 Chrome WebGPU 較穩妥。"};
 })();

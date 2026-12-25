@@ -20,7 +20,7 @@ const FILES=[
    "https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos_24khz.onnx"]}];
 const PARAMS={numSteps:4,speed:1.0,tShift:0.5,guidanceScale:1.0,featScale:0.1,
  targetRms:0.1,sentenceGap:0.45,sampleRate:24000};
-let ort=null,sessions=null,lexicon=null,token2id=null,maxPhrase=0,presetMel=null,loading=null;
+let ort=null,lexicon=null,token2id=null,maxPhrase=0,presetMel=null,partsCache=null;
 
 async function loadOrt(){if(ort)return ort;ort=await window.OrtLoader.load();return ort;}
 async function fetchFirst(file){
@@ -54,7 +54,7 @@ async function untarBz2(blob,progress){
   if(!name)break;
   const size=parseInt(dec.decode(tar.subarray(off+124,off+136)).replace(/[^0-7]/g,""),8)||0;
   const base=name.split("/").pop();
-  if(want[base]&&size>0)out[base]=tar.slice(off+512,off+512+size);
+  if(want[base]&&size>0)out[base]=tar.subarray(off+512,off+512+size); /* view，唔複製 */
   off+=512+Math.ceil(size/512)*512;}
  for(const k of Object.keys(want))
   if(!out[k])throw new Error("模型 tar 內欠缺 "+k+"，請重新下載普通話模型。");
@@ -105,25 +105,59 @@ function presetFeatures(){
   let v=bin.charCodeAt(i);if(v>127)v-=256;mel[i]=v*p.quantScale;}
  presetMel={mel,frames:p.frames,promptTokens:p.promptTokens,promptRms:p.promptRms};
  return presetMel;}
-async function ensureLoaded(getFile,progress){
- if(sessions)return sessions;
- if(loading)return loading;
- loading=(async()=>{
-  const o=await loadOrt();
-  const tarBlob=await getBlob(FILES[0].label,getFile);
-  const vocBlob=await getBlob(FILES[1].label,getFile);
-  const parts=await untarBz2(tarBlob,progress);
-  const dec=new TextDecoder();
-  parseLexicon(dec.decode(parts["lexicon.txt"]),dec.decode(parts["tokens.txt"]));
-  progress("載入 ZipVoice encoder／decoder／vocos（WASM）");
-  const opts={executionProviders:o.__eps,graphOptimizationLevel:"all"};
-  const enc=await o.InferenceSession.create(parts["encoder.int8.onnx"],opts);
-  const decSess=await o.InferenceSession.create(parts["decoder.int8.onnx"],opts);
-  const voc=await o.InferenceSession.create(
-   new Uint8Array(await vocBlob.arrayBuffer()),opts);
-  sessions={enc,dec:decSess,voc};
-  return sessions;})().catch(e=>{loading=null;throw e;});
- return loading;}
+/* 解壓結果快取 OPFS：首次解 tar.bz2（壓縮 109 MB＋解開 151 MB 同時
+   存在係普通話 reload 主因）後將四檔寫入 OPFS，之後生成直接逐檔
+   讀取，永不再解壓。OPFS 不可用時退回記憶體 view（仍唔複製）。 */
+const PART_NAMES=["encoder.int8.onnx","decoder.int8.onnx","tokens.txt","lexicon.txt"];
+async function partsDir(create){
+ if(!navigator.storage||!navigator.storage.getDirectory)return null;
+ try{const root=await navigator.storage.getDirectory();
+  return await root.getDirectoryHandle("announce-zh-parts",{create:!!create});}
+ catch(e){return null;}}
+async function ensureParts(getFile,progress){
+ if(partsCache)return partsCache;
+ const dir=await partsDir(false);
+ if(dir){const files={};let ok=true;
+  for(const n of PART_NAMES){try{const h=await dir.getFileHandle(n);
+    const file=await h.getFile();if(!file.size)ok=false;else files[n]=file;}
+   catch(e){ok=false;}}
+  if(ok){partsCache={files};return partsCache;}}
+ const tarBlob=await getBlob(FILES[0].label,getFile);
+ let parts=await untarBz2(tarBlob,progress);
+ const wdir=await partsDir(true);
+ if(wdir){const files={};
+  for(const n of PART_NAMES){
+   progress("保存已解壓模型檔 "+n+" 至本機，之後不用再解壓");
+   const h=await wdir.getFileHandle(n,{create:true});
+   const w=await h.createWritable();await w.write(parts[n]);await w.close();
+   files[n]=await h.getFile();}
+  parts=null; /* tar 151 MB view 全部放走先載入 session */
+  partsCache={files};}
+ else partsCache={views:parts};
+ return partsCache;}
+async function partBytes(name,getFile,progress){
+ const pc=await ensureParts(getFile,progress);
+ if(pc.files)return new Uint8Array(await pc.files[name].arrayBuffer());
+ return pc.views[name];}
+async function ensureLexicon(getFile,progress){
+ if(lexicon)return;
+ const dec=new TextDecoder();
+ const lex=await partBytes("lexicon.txt",getFile,progress);
+ const tok=await partBytes("tokens.txt",getFile,progress);
+ parseLexicon(dec.decode(lex),dec.decode(tok));}
+/* 分段載入：同一時間只存在一個 session，run 完即 release。
+   舊版 encoder＋decoder(125 MB)＋vocos(54 MB) 三 session 同時存在，
+   加 tar 解壓殘留，峰值近 800 MB。 */
+async function runStaged(name,bytes,inputs){
+ const o=await loadOrt();
+ const sess=await o.InferenceSession.create(bytes,o.__opts());
+ try{return await sess.run(inputs);}
+ finally{try{await sess.release();}catch(e){}}}
+function disp(t){try{if(t&&t.dispose)t.dispose();}catch(e){}}
+async function clearCache(){
+ partsCache=null;lexicon=null;token2id=null;presetMel=null;
+ const dir=await partsDir(false);
+ if(dir)for(const n of PART_NAMES)try{await dir.removeEntry(n);}catch(e){}}
 function fft(re,im,inverse){
  const n=re.length;
  for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;
@@ -143,8 +177,8 @@ function istft(mag,x,y,frames){
  const win=new Float32Array(N);
  for(let i=0;i<N;i++)win[i]=0.5-0.5*Math.cos(2*Math.PI*i/N);
  const len=(frames-1)*hop+N,out=new Float32Array(len),norm=new Float32Array(len);
- for(let t=0;t<frames;t++){
-  const re=new Float64Array(N),im=new Float64Array(N);
+ const re=new Float64Array(N),im=new Float64Array(N); /* 重用，唔逐幀配置 */
+ for(let t=0;t<frames;t++){re.fill(0);im.fill(0);
   for(let k=0;k<bins;k++){const m=mag[k*frames+t];
    re[k]=m*x[k*frames+t];im[k]=m*y[k*frames+t];
    if(k>0&&k<N/2){re[N-k]=re[k];im[N-k]=-im[k];}}
@@ -180,17 +214,25 @@ function gauss(){ /* Box-Muller，固定種子方便重現 */
   t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
  while(!u)u=rnd();v=rnd();
  return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
-async function generateSentence(text,progress){
- const o=ort,{enc,dec,voc}=sessions,pre=presetFeatures();
+async function encPhase(text,getFile,progress){
+ const o=await loadOrt(),pre=presetFeatures();
  const tokens=tokenize(text);
  if(!tokens.length)throw new Error("普通話文字未能轉換為拼音 token："+text);
- const tcOut=await enc.run({
+ const bytes=await partBytes("encoder.int8.onnx",getFile,progress);
+ const inputs={
   tokens:new o.Tensor("int64",BigInt64Array.from(tokens.map(BigInt)),[1,tokens.length]),
   prompt_tokens:new o.Tensor("int64",
    BigInt64Array.from(pre.promptTokens.map(BigInt)),[1,pre.promptTokens.length]),
   prompt_features_len:new o.Tensor("int64",BigInt64Array.from([BigInt(pre.frames)]),[]),
-  speed:new o.Tensor("float32",Float32Array.from([PARAMS.speed]),[])});
- const tc=tcOut[Object.keys(tcOut)[0]];
+  speed:new o.Tensor("float32",Float32Array.from([PARAMS.speed]),[])};
+ const out=await runStaged("encoder",bytes,inputs);
+ Object.values(inputs).forEach(disp);
+ const tc=out[Object.keys(out)[0]];
+ const copy={data:tc.data.slice(),dims:tc.dims.slice()};
+ Object.values(out).forEach(disp);
+ return copy;}
+async function decPhase(tc,getFile,progress){
+ const o=await loadOrt(),pre=presetFeatures();
  const frames=tc.dims[1],dim=100;
  const x=new Float32Array(frames*dim);
  for(let i=0;i<x.length;i++)x[i]=gauss();
@@ -199,26 +241,42 @@ async function generateSentence(text,progress){
  const steps=PARAMS.numSteps,ts=[];
  for(let i=0;i<=steps;i++){const t=i/steps;
   ts.push(PARAMS.tShift*t/(1+(PARAMS.tShift-1)*t));}
- for(let s=0;s<steps;s++){
-  progress("普通話生成中（flow-matching 第 "+(s+1)+" / "+steps+" 步）");
-  const out=await dec.run({
-   t:new o.Tensor("float32",Float32Array.from([ts[s]]),[]),
-   x:new o.Tensor("float32",x,[1,frames,dim]),
-   text_condition:tc,
-   speech_condition:new o.Tensor("float32",speech,[1,frames,dim]),
-   guidance_scale:new o.Tensor("float32",Float32Array.from([PARAMS.guidanceScale]),[])});
-  const v=out[Object.keys(out)[0]].data,dt=ts[s+1]-ts[s];
-  for(let i=0;i<x.length;i++)x[i]+=v[i]*dt;}
+ const bytes=await partBytes("decoder.int8.onnx",getFile,progress);
+ const sess=await o.InferenceSession.create(bytes,o.__opts());
+ try{
+  const tcT=new o.Tensor("float32",tc.data,tc.dims);
+  const speechT=new o.Tensor("float32",speech,[1,frames,dim]);
+  for(let st=0;st<steps;st++){
+   progress("普通話生成中（flow-matching 第 "+(st+1)+" / "+steps+" 步）");
+   const inputs={
+    t:new o.Tensor("float32",Float32Array.from([ts[st]]),[]),
+    x:new o.Tensor("float32",x,[1,frames,dim]),
+    text_condition:tcT,speech_condition:speechT,
+    guidance_scale:new o.Tensor("float32",Float32Array.from([PARAMS.guidanceScale]),[])};
+   const out=await sess.run(inputs);
+   disp(inputs.t);disp(inputs.x);disp(inputs.guidance_scale);
+   const v=out[Object.keys(out)[0]],dt=ts[st+1]-ts[st];
+   for(let i=0;i<x.length;i++)x[i]+=v.data[i]*dt;
+   Object.values(out).forEach(disp);}
+  disp(tcT);disp(speechT);
+ }finally{try{await sess.release();}catch(e){}}
  const keep=frames-pre.frames;
  if(keep<=0)throw new Error("普通話生成幀數不足，請縮短文字再試。");
  const mel=new Float32Array(dim*keep);
  for(let t=0;t<keep;t++)for(let c=0;c<dim;c++)
   mel[c*keep+t]=x[(pre.frames+t)*dim+c]/PARAMS.featScale;
+ return{mel,keep};}
+async function vocPhase(melObj,getFile,progress){
+ const o=await loadOrt(),pre=presetFeatures();
  progress("普通話 vocos 解碼中");
- const vocOut=await voc.run({mels:new o.Tensor("float32",mel,[1,dim,keep])});
- const names=Object.keys(vocOut);
- let audio=istft(vocOut[names[0]].data,vocOut[names[1]].data,
-  vocOut[names[2]].data,keep);
+ const vocBlob=await getBlob(FILES[1].label,getFile);
+ const bytes=new Uint8Array(await vocBlob.arrayBuffer());
+ const input=new o.Tensor("float32",melObj.mel,[1,100,melObj.keep]);
+ const out=await runStaged("vocos",bytes,{mels:input});disp(input);
+ const names=Object.keys(out);
+ let audio=istft(out[names[0]].data,out[names[1]].data,
+  out[names[2]].data,melObj.keep);
+ Object.values(out).forEach(disp);
  if(pre.promptRms<PARAMS.targetRms&&pre.promptRms>0){
   const g=pre.promptRms/PARAMS.targetRms;
   audio=Float32Array.from(audio,v=>v*g);}
@@ -250,24 +308,35 @@ async function generate(text,onProgress,getFile){
  const progress=typeof onProgress==="function"?onProgress:()=>{};
  const t0=performance.now();
  rngState=20261225;
- await ensureLoaded(getFile,progress);
+ await loadOrt();await ensureLexicon(getFile,progress);
  const sentences=splitSentences(text);
- const parts=[],gap=new Float32Array(Math.round(PARAMS.sampleRate*PARAMS.sentenceGap));
+ /* 三階段跨句分段：encoder 全句 → release → decoder 全句 → release
+    → vocos 全句。同一時間只有一個大 session，峰值由近 800 MB
+    降至 decoder 單段約 250 MB（檔 buffer＋WASM 權重）。 */
+ const tcs=[];
+ for(let i=0;i<sentences.length;i++){
+  progress("普通話逐句編碼 "+(i+1)+" / "+sentences.length+"："+sentences[i]);
+  tcs.push(await encPhase(sentences[i],getFile,progress));}
+ const mels=[];
  for(let i=0;i<sentences.length;i++){
   progress("普通話逐句生成 "+(i+1)+" / "+sentences.length+"："+sentences[i]);
-  parts.push(await generateSentence(sentences[i],progress));
+  mels.push(await decPhase(tcs[i],getFile,progress));tcs[i]=null;}
+ const parts=[],gap=new Float32Array(Math.round(PARAMS.sampleRate*PARAMS.sentenceGap));
+ for(let i=0;i<sentences.length;i++){
+  parts.push(await vocPhase(mels[i],getFile,progress));mels[i]=null;
   if(i<sentences.length-1)parts.push(gap);}
- const total=parts.reduce((s,p)=>s+p.length,0),audio=new Float32Array(total);
+ const total=parts.reduce((sum,p)=>sum+p.length,0),audio=new Float32Array(total);
  let off=0;for(const p of parts){audio.set(p,off);off+=p.length;}
  const seconds=(performance.now()-t0)/1000,duration=audio.length/PARAMS.sampleRate;
  progress("普通話完成：音訊 "+duration.toFixed(1)+" 秒，生成用時 "+
   seconds.toFixed(0)+" 秒");
  return{blob:wavBlob(audio,PARAMS.sampleRate),duration,seconds};}
 async function releaseSessions(){
- if(sessions){for(const k of Object.keys(sessions)){
-  try{await sessions[k].release();}catch(e){}}sessions=null;}
- loading=null;}
-window.ZipVoiceZh={FILES,generate,release:releaseSessions,
+ /* session 已逐段釋放；連詞表／preset 特徵一併放走，唔同下一語疊加。
+    OPFS 解壓快取保留，唔使再解 tar。 */
+ lexicon=null;token2id=null;presetMel=null;
+ if(partsCache&&partsCache.views)partsCache=null;}
+window.ZipVoiceZh={FILES,generate,release:releaseSessions,clearCache,
  params:"ZipVoice Distill INT8；num_steps 4；speed 1.0；t_shift 0.5；guidance_scale 1.0；feat_scale 0.1；v1 逐句生成、句間停頓 0.45 秒；第三句「中途将有广播」連讀（v3）；參考聲線 preset 已內置",
  PARAMS,splitSentences,
  setPreset:p=>{window.ZipVoiceZhPreset=p;presetMel=null;},

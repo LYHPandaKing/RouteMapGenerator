@@ -27,11 +27,18 @@ async function pumpGen(){
  if(genRunning)return;genRunning=true;
  try{while(genQueue.length){const e=genQueue.shift();
   try{localStorage.setItem("rmg-announce-generating",String(Date.now()));}catch(_){}
-  try{e.resolve(await e.task());}catch(err){e.reject(err);}
-  /* 逐語釋放 session，避免三模型同時佔記憶體令 Safari reload */
+  /* 生成前先放走其他語言殘留；Web Locks 跨分頁串行化，主頁同
+     動態屏唔會同時載入兩套模型（舊版兩頁可同時生成，記憶體雙倍） */
+  await releaseAllModels();
+  try{
+   if(navigator.locks&&navigator.locks.request)
+    e.resolve(await navigator.locks.request("rmg-announce-generate",
+     async()=>e.task()));
+   else e.resolve(await e.task());
+  }catch(err){e.reject(err);}
   await releaseAllModels();
   try{localStorage.removeItem("rmg-announce-generating");}catch(_){}
-  await new Promise(r=>setTimeout(r,400));}}
+  await new Promise(r=>setTimeout(r,800));}}
  finally{genRunning=false;}}
 let renderSeq=0;
 function status(t){const e=$("voiceStatus");if(e)e.textContent=t;}
@@ -172,6 +179,8 @@ async function clearModel(m){
   if(dir)try{await dir.removeEntry(opfsName(m,f));}catch(e){}
   await idbDelete("modelFiles",m.key+"/"+f.label).catch(()=>{});
   for(const u of (f.urls||[f.url]))await cache.delete(u);}
+ if(m.key==="zh"&&window.ZipVoiceZh&&window.ZipVoiceZh.clearCache)
+  await window.ZipVoiceZh.clearCache().catch(()=>{});
  status(m.name+" 本機模型已清除。");renderCloneModels();}
 
 async function storedBlob(m,f){

@@ -277,10 +277,9 @@ async function session(name,fileLabel,getFile,progress){
  if(!model)throw new Error("本機未有 "+fileLabel+"，請先下載廣東話模型或匯入 zip。");
  progress("載入 "+fileLabel+"（"+Math.round(model.size/1048576)+" MB）");
  const buf=new Uint8Array(await model.arrayBuffer());
- try{sessions[name]=await o.InferenceSession.create(buf,
-   {executionProviders:o.__eps,graphOptimizationLevel:"all"});}
+ try{sessions[name]=await o.InferenceSession.create(buf,o.__opts());}
  catch(e){sessions[name]=await o.InferenceSession.create(buf,
-   {executionProviders:["wasm"],graphOptimizationLevel:"all"});}
+   o.__opts({executionProviders:["wasm"]}));}
  return sessions[name];}
 async function releaseSessions(){
  for(const k of Object.keys(sessions)){
