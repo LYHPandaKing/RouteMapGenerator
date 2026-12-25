@@ -15,7 +15,10 @@ window.OrtLoader={load(){
   ort.env.wasm.numThreads=(typeof crossOriginIsolated!=="undefined"&&crossOriginIsolated)
    ?Math.min(4,navigator.hardwareConcurrency||1):1;
   ort.env.wasm.proxy=false;
-  ort.__eps=gpu?["webgpu","wasm"]:["wasm"];
-  return ort;})().catch(e=>{promise=null;throw e;});
+  /* import() 回傳 module namespace，屬性唯讀（iOS Safari 直接指派會拋
+     "Attempted to assign to readonly property"）。複製成普通物件再加 __eps，
+     env／InferenceSession 等仍指向原模組物件。 */
+  return Object.assign({},ort,{__eps:gpu?["webgpu","wasm"]:["wasm"]});
+  })().catch(e=>{promise=null;throw e;});
  return promise;}};
 })();
