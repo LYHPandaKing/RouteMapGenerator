@@ -193,8 +193,8 @@ async function pregenerate(reason){
   status("模型已齊全，"+jobs.length+" 項報站已自動排入預生成佇列；三語克隆瀏覽器推理管線整合中，完成前不會以固定或內置聲線冒充生成。");
  }finally{pregenerating=false;}}
 function renderPlayers(){const box=$("voicePlayers");if(!box)return;box.textContent="";
- items().forEach((it,idx)=>{const row=document.createElement("div");row.className="row";
-  const lab=document.createElement("span");lab.textContent=(idx+1)+". "+it.label;row.appendChild(lab);
+ items().forEach((it,idx)=>{const row=document.createElement("div");row.className="voice-row";
+  const lab=document.createElement("span");lab.className="voice-stop";lab.textContent=(idx+1)+". "+it.label;row.appendChild(lab);
   for(const name of["廣東話","English","普通話"]){
    const b=document.createElement("button");b.type="button";b.textContent=name;b.disabled=true;
    b.title="克隆推理管線整合中";row.appendChild(b);}
