@@ -70,8 +70,12 @@ LANGS.forEach(([k,name])=>{const lab=document.createElement("label");
 lab.className="field-label";lab.textContent=name;box.appendChild(lab);
 const ta=document.createElement("textarea");ta.rows=k==="en"?3:2;ta.value=it[k]||"";
 ta.addEventListener("input",()=>{it[k]=ta.value;persist();});box.appendChild(ta);});});}
-function show(){const c=$("announceCard");if(!c)return;c.hidden=false;c.classList.remove("collapsible");c.classList.add("open");c.style.display="";load();
-requestAnimationFrame(()=>c.scrollIntoView({behavior:"smooth",block:"start"}));}
+const DISCOVERED_KEY="rmg-announce-discovered";
+function discovered(){try{return localStorage.getItem(DISCOVERED_KEY)==="1";}catch(e){return false;}}
+function show(open){const c=$("announceCard");if(!c)return;c.hidden=false;c.classList.add("collapsible");c.style.display="";
+try{localStorage.setItem(DISCOVERED_KEY,"1");}catch(e){}
+if(open){c.classList.add("open");load();
+requestAnimationFrame(()=>c.scrollIntoView({behavior:"smooth",block:"start"}));}else{c.classList.remove("open");load();}}
 function wanted(){return /(?:^|[#&?])announce(?:=1)?(?:$|[&#])/.test(location.hash+location.search)||location.hash.includes("announce");}
 document.addEventListener("DOMContentLoaded",()=>{
 if(!$("announceCard"))return;
@@ -83,9 +87,9 @@ $("announceStatus").textContent="已按現時站名重新生成。";});
 let clicks=0,timer=null;const foot=document.querySelector("footer");
 if(foot){foot.style.touchAction="manipulation";foot.style.padding="12px 4px";foot.style.cursor="pointer";
 foot.addEventListener("pointerup",e=>{if(e.target.closest("a"))return;clicks++;clearTimeout(timer);
-timer=setTimeout(()=>clicks=0,4000);if(clicks>=5){clicks=0;show();}});}
-window.addEventListener("hashchange",()=>{if(wanted())show();});
-if(wanted())show();});
+timer=setTimeout(()=>clicks=0,4000);if(clicks>=5){clicks=0;show(true);}});}
+window.addEventListener("hashchange",()=>{if(wanted())show(true);});
+if(wanted())show(true);else if(discovered())show(false);});
 window.__announceGenerate=generate;
 window.__announceItems=()=>items;
 })();
