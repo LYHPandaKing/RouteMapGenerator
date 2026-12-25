@@ -6,9 +6,9 @@ const $=id=>document.getElementById(id);
 const CLONE_CACHE="announce-clone-models-v1";
 const ENABLE_KEY="rmg-announce-enabled";
 const CLONE_MODELS=[
-{key:"yue",name:"廣東話 JyutVoice v14",size:"ONNX 子集約 451 MB；運行約需 1.5–2 GB RAM",source:"https://huggingface.co/hon9kon9ize/JyutVoice",licence:"自家權重只限研究用途，其他用途須聯絡作者",params:"v10 基準；分段及粵拼讀音覆寫；v14 後製 pitch×0.97、lowshelf 250Hz +1.75dB、highshelf 2.2kHz −1.75dB、loudnorm −16 LUFS",state:"已有 ONNX 圖，瀏覽器完整推理管線整合中；模型齊全後會自動排入預生成佇列，推理未就緒時如實顯示等候狀態。",files:["onnx_models/text_encoder.onnx","onnx_models/flow_duration_sampler.onnx","onnx_models/prosody_sampler.onnx","onnx_models/manifest.json","pretrained_models/campplus.onnx","pretrained_models/flow_decoder_estimator.onnx","pretrained_models/flow_spk_affine.onnx","pretrained_models/hift.onnx"].map(p=>({label:p,url:"https://huggingface.co/hon9kon9ize/JyutVoice/resolve/main/"+p}))},
-{key:"en",name:"英文 Qwen3-TTS v3 基準",size:"官方權重約 2.52 GB",source:"https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base",licence:"Apache-2.0",params:"整段一次生成；temperature 0.7；seed 20261225；atempo 0.90；pitch×1.06；loudnorm −16 LUFS",state:"官方為 safetensors，未有官方瀏覽器 ONNX/WebGPU 推理格式；模型可先下載或匯入本機保存，推理未就緒時如實顯示等候狀態。",files:["config.json","generation_config.json","merges.txt","model.safetensors","preprocessor_config.json","speech_tokenizer/config.json","speech_tokenizer/configuration.json","speech_tokenizer/model.safetensors","speech_tokenizer/preprocessor_config.json","tokenizer_config.json","vocab.json"].map(p=>({label:p,url:"https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base/resolve/main/"+p}))},
-{key:"zh",name:"普通話 ZipVoice Distill INT8",size:"模型約 109 MB＋vocos 約 54 MB",source:"https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models",licence:"按 sherpa-onnx 及 ZipVoice 發布條款",params:"num_steps 4；speed 1.0；v1 為基準，第三句連讀取 v3 做法；句間停頓 0.45 秒",state:"已有 ONNX 及 sherpa-onnx WASM 路線，瀏覽器整合驗證中；GitHub 官方下載未提供跨來源許可，可先經官方來源下載至手機，再用下方「讀取本機模型」匯入，之後不用每次下載。",files:[{label:"sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2",url:"https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2"},{label:"vocos_24khz.onnx",url:"https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos_24khz.onnx"}]}];
+{key:"yue",name:"廣東話 JyutVoice v14",size:"ONNX 子集約 451 MB；運行約需 1.5–2 GB RAM",source:"https://huggingface.co/hon9kon9ize/JyutVoice",licence:"自家權重只限研究用途，其他用途須聯絡作者",params:"v10 基準；分段及粵拼讀音覆寫；v14 後製 pitch×0.97、lowshelf 250Hz +1.75dB、highshelf 2.2kHz −1.75dB、loudnorm −16 LUFS",state:"已有 ONNX 圖，瀏覽器完整推理管線整合中；模型齊全後會自動排入預生成佇列，推理未就緒時如實顯示等候狀態。",zipName:"announce-model-cantonese-jyutvoice.zip",files:["onnx_models/text_encoder.onnx","onnx_models/flow_duration_sampler.onnx","onnx_models/prosody_sampler.onnx","onnx_models/manifest.json","pretrained_models/campplus.onnx","pretrained_models/flow_decoder_estimator.onnx","pretrained_models/flow_spk_affine.onnx","pretrained_models/hift.onnx"].map(p=>({label:p,url:"https://huggingface.co/hon9kon9ize/JyutVoice/resolve/main/"+p}))},
+{key:"en",name:"英文 Qwen3-TTS v3 基準（ONNX INT4 瀏覽器原型）",size:"ONNX 子集約 1.34 GB；運行記憶體估計 1.5–2.5 GB，iPhone Safari 可能被系統終止，桌面 Chrome WebGPU 較穩妥",source:"https://huggingface.co/wavekat/Qwen3-TTS-0.6B-Base-ONNX",licence:"Apache-2.0（Qwen3-TTS 權重及 ONNX 匯出）",params:window.QwenEn?window.QwenEn.params:"temperature 0.7；seed 20261225",state:"瀏覽器生成原型已接通：下載 ONNX 子集及匯入參考聲線 preset 後，可在本機生成英文歡迎詞。text_embedding 1.24 GB 不全下載，生成時逐行 Range 取用。",zipName:"announce-model-english-qwen3-tts.zip",files:window.QwenEn?window.QwenEn.FILES:[]},
+{key:"zh",name:"普通話 ZipVoice Distill INT8",size:"模型約 109 MB＋vocos 約 54 MB",source:"https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models",licence:"按 sherpa-onnx 及 ZipVoice 發布條款",params:"num_steps 4；speed 1.0；v1 為基準，第三句連讀取 v3 做法；句間停頓 0.45 秒",state:"已有 ONNX 及 sherpa-onnx WASM 路線，瀏覽器整合驗證中；GitHub 官方下載未提供跨來源許可，可先經官方來源下載至手機，再用下方「讀取本機模型」匯入，之後不用每次下載。",zipName:"announce-model-mandarin-zipvoice.zip",files:[{label:"sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2",url:"https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2"},{label:"vocos_24khz.onnx",url:"https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos_24khz.onnx"}]}];
 let pregenerating=false;
 function status(t){const e=$("voiceStatus");if(e)e.textContent=t;}
 function fmt(b){if(!isFinite(b))return"未知";if(b>=1073741824)return(b/1073741824).toFixed(2)+" GB";return(b/1048576).toFixed(1)+" MB";}
@@ -113,9 +113,13 @@ async function pickLocal(m,ui){
    await walk(dir);await importLocalFiles(m,files,ui);return;}
   catch(e){if(e&&e.name==="AbortError")return;}}
  const input=document.createElement("input");input.type="file";input.multiple=true;
- input.setAttribute("webkitdirectory","");input.setAttribute("directory","");
- input.addEventListener("change",()=>importLocalFiles(m,input.files,ui)
-  .catch(e=>status("失敗："+e.message)));
+ input.accept=".zip,application/zip";
+ input.addEventListener("change",async()=>{
+  try{const files=Array.from(input.files||[]);
+   const zip=files.find(f=>/\.zip$/i.test(f.name));
+   if(zip&&files.length===1)await importZip(m,zip,ui);
+   else await importLocalFiles(m,files,ui);}
+  catch(e){status("失敗："+e.message);}});
  input.click();}
 async function clearModel(m){
  const dir=await opfsDir(false),cache=await caches.open(CLONE_CACHE);
@@ -150,14 +154,7 @@ function loadOrt(){if(window.ort)return Promise.resolve(window.ort);
 async function testInference(m,ui){
  const sc=await storedCount(m);
  if(!sc.n)throw new Error("本機未有此模型檔案。請先用下方直接下載連結下載至手機，再按「讀取本機模型」匯入，或按「下載至本機」。");
- if(m.key==="en"){
-  const cfg=m.files.find(f=>f.label==="config.json");
-  const blob=cfg?await storedBlob(m,cfg):null;
-  if(!blob)throw new Error("本機未有 config.json，未能驗證。");
-  const conf=JSON.parse(await blob.text());
-  ui.set(1,1,1,"檔案驗證通過：config.json 可讀（模型類型 "+(conf.model_type||"未標示")+
-   "）。英文官方權重為 safetensors，未有官方瀏覽器 ONNX/WebGPU 推理格式，現時不能在手機瀏覽器直接推理生成；下載連結供本機工具使用。");
-  status(m.name+"：檔案驗證通過，瀏覽器推理未就緒。");return;}
+ if(m.key==="en"){await generateEnglish(ui);return;}
  const target=m.key==="zh"?m.files.find(f=>/vocos.*\.onnx$/.test(f.label))
   :m.files.filter(f=>/\.onnx$/.test(f.label)).sort((a,b)=>a.label.length-b.label.length)[0];
  const blob=target?await storedBlob(m,target):null;
@@ -174,6 +171,67 @@ async function testInference(m,ui){
   "。完整三語克隆生成仍需接通其餘子模型及參考聲線，現階段證明手機可讀取本機模型並運行推理引擎。");
  status(m.name+" 本機推理載入測試通過（"+secs+" 秒）。");
  try{await sess.release();}catch(e){}}
+
+async function downloadModelZip(m,ui){
+ if(!$("voiceConsent")||!$("voiceConsent").checked){status("請先勾選同意聲明。");return;}
+ const r=await window.ModelZip.downloadZip(m.zipName,m.files,ui.set);
+ ui.set(m.files.length,m.files.length,1,m.name+" zip 已打包下載（"+fmt(r.bytes)+"，"+r.files+" 個檔案）。之後可用「讀取本機模型」匯入此 zip，不用逐檔選擇。");
+ status(m.name+" zip 下載完成。");}
+async function importZip(m,file,ui){
+ const entries=await window.ModelZip.readZipEntries(file);
+ const byBase={};entries.forEach(e=>{byBase[baseName(e.name)]=e;});
+ const blobs=[];let done=0;const missing=[];
+ for(const f of m.files){done++;
+  const e=byBase[baseName(f.label)];
+  if(!e){missing.push(baseName(f.label));continue;}
+  ui.set(done,m.files.length,0,"解壓 "+e.name+"（"+fmt(e.size)+"）");
+  const blob=await window.ModelZip.entryBlob(file,e);
+  blobs.push(new File([blob],baseName(f.label))); }
+ if(blobs.length)await importLocalFiles(m,blobs,ui);
+ if(missing.length)status(m.name+" zip 尚欠檔案："+missing.join("、")+"。");
+ else status(m.name+" 已由 zip 匯入齊全，之後不用每次下載。");}
+let enPresetLoaded=false;
+async function generateEnglish(ui){
+ const getFile=async label=>{
+  const f=CLONE_MODELS.find(x=>x.key==="en").files.find(x=>baseName(x.label)===label);
+  if(f)return storedBlob(CLONE_MODELS.find(x=>x.key==="en"),f);
+  const rec=await idbGet("modelFiles","en/"+label).catch(()=>null);
+  return rec&&rec.blob?rec.blob:null;};
+ if(!enPresetLoaded){
+  const rec=await idbGet("modelFiles","en/voice-preset.json").catch(()=>null);
+  if(rec&&rec.blob){window.QwenEn.setPreset(JSON.parse(await rec.blob.text()));enPresetLoaded=true;}}
+ if(!window.QwenEn.getPreset())
+  throw new Error("未有參考聲線 preset。請按英文模型下方「匯入聲線 preset」選擇 preset 檔案，或選擇參考錄音建立；原錄音不公開散布。");
+ const textEl=$("enGenText");
+ const text=textEl&&textEl.value.trim()?textEl.value.trim():
+  "Dear passengers, on behalf of Kowloon Motor Bus Company, I would like to welcome you on board our route number 16 to Lam Tin, Kwong Tin Estate.";
+ ui.set(1,2,0,"英文瀏覽器生成開始（WebGPU 優先，否則 WASM）");
+ const r=await window.QwenEn.generate(text,getFile,t=>ui.set(1,2,0.5,t));
+ const url=URL.createObjectURL(r.blob);
+ const box=$("enGenResult");if(box){box.textContent="";
+  const audio=document.createElement("audio");audio.controls=true;audio.src=url;box.appendChild(audio);
+  const a=document.createElement("a");a.href=url;a.download="en-welcome-browser.wav";
+  a.textContent="下載生成音檔";box.appendChild(a);}
+ ui.set(2,2,1,"英文生成完成：音訊 "+r.duration.toFixed(1)+" 秒，用時 "+r.seconds.toFixed(0)+" 秒。");
+ status("英文瀏覽器生成完成。");}
+async function importEnPreset(file,ui){
+ const preset=JSON.parse(await file.text());
+ if(preset.kind!=="qwen-en-voice-preset")throw new Error("不是英文聲線 preset 檔案。");
+ window.QwenEn.setPreset(preset);enPresetLoaded=true;
+ await idbPut("modelFiles","en/voice-preset.json",{blob:file,name:file.name,size:file.size,savedAt:Date.now()});
+ ui.set(1,1,1,"參考聲線 preset 已匯入並保存於本機，之後不用每次選擇。");
+ status("英文參考聲線 preset 已就緒。");}
+async function makeEnPreset(refFile,ui){
+ const m=CLONE_MODELS.find(x=>x.key==="en");
+ const getFile=async label=>{const f=m.files.find(x=>baseName(x.label)===label);
+  return f?storedBlob(m,f):null;};
+ const refText="Dear passengers, on behalf of Kowloon Motor Bus Company, I would like to welcome you on board our route number 16 to Mong Kok Park Avenue.";
+ const preset=await window.QwenEn.makePreset(refFile,refText,getFile,t=>ui.set(1,2,0.5,t));
+ enPresetLoaded=true;
+ const blob=new Blob([JSON.stringify(preset)],{type:"application/json"});
+ await idbPut("modelFiles","en/voice-preset.json",{blob,name:"voice-preset.json",size:blob.size,savedAt:Date.now()});
+ ui.set(2,2,1,"參考聲線 preset 已建立並保存於本機。");
+ status("英文參考聲線 preset 已就緒。");}
 async function renderCloneModels(){const box=$("cloneModels");if(!box)return;box.textContent="";
  const info=document.createElement("p");info.className="hint";
  let storage="";try{const e=await navigator.storage.estimate();
@@ -211,12 +269,44 @@ async function renderCloneModels(){const box=$("cloneModels");if(!box)return;box
   row.appendChild(local);
   const clear=document.createElement("button");clear.type="button";clear.textContent="清除此模型";
   clear.addEventListener("click",()=>clearModel(m));row.appendChild(clear);
-  const test=document.createElement("button");test.type="button";test.textContent="測試本機推理";
+  const test=document.createElement("button");test.type="button";test.textContent=m.key==="en"?"生成英文歡迎詞":"測試本機推理";
   test.addEventListener("click",()=>{test.disabled=true;
    testInference(m,ui).catch(e=>{status("失敗："+e.message);
     progText.textContent="推理測試未完成："+e.message;}).finally(()=>test.disabled=false);});
   row.appendChild(test);
+  const zipBtn=document.createElement("button");zipBtn.type="button";zipBtn.textContent="打包下載 zip";
+  zipBtn.title="三語各自一個 zip，方便手機保存後匯入";
+  zipBtn.addEventListener("click",()=>{zipBtn.disabled=true;
+   downloadModelZip(m,ui).catch(e=>{status("失敗："+e.message);
+    progText.textContent="zip 打包未完成："+e.message;}).finally(()=>zipBtn.disabled=false);});
+  row.appendChild(zipBtn);
   card.appendChild(row);
+  if(m.key==="en"){
+   const genBox=document.createElement("div");
+   const ta=document.createElement("textarea");ta.id="enGenText";ta.rows=3;ta.style.width="100%";
+   ta.value="Dear passengers, on behalf of Kowloon Motor Bus Company, I would like to welcome you on board our route number 16 to Lam Tin, Kwong Tin Estate.";
+   genBox.appendChild(ta);
+   const grow=document.createElement("div");grow.className="row";
+   const presetBtn=document.createElement("button");presetBtn.type="button";presetBtn.textContent="匯入聲線 preset";
+   presetBtn.addEventListener("click",()=>{const inp=document.createElement("input");
+    inp.type="file";inp.accept=".json,application/json";
+    inp.addEventListener("change",()=>{if(inp.files[0])
+     importEnPreset(inp.files[0],ui).catch(e=>status("失敗："+e.message));});inp.click();});
+   grow.appendChild(presetBtn);
+   const refBtn=document.createElement("button");refBtn.type="button";refBtn.textContent="選擇參考錄音建立 preset";
+   refBtn.addEventListener("click",()=>{const inp=document.createElement("input");
+    inp.type="file";inp.accept="audio/*";
+    inp.addEventListener("change",()=>{if(inp.files[0])
+     makeEnPreset(inp.files[0],ui).catch(e=>status("失敗："+e.message));});inp.click();});
+   grow.appendChild(refBtn);
+   const genBtn=document.createElement("button");genBtn.type="button";genBtn.textContent="生成英文歡迎詞";
+   genBtn.addEventListener("click",()=>{genBtn.disabled=true;
+    generateEnglish(ui).catch(e=>{status("失敗："+e.message);
+     progText.textContent="英文生成未完成："+e.message;}).finally(()=>genBtn.disabled=false);});
+   grow.appendChild(genBtn);
+   genBox.appendChild(grow);
+   const result=document.createElement("div");result.id="enGenResult";genBox.appendChild(result);
+   card.appendChild(genBox);}
   const dlBox=document.createElement("details");
   const sum=document.createElement("summary");sum.textContent="直接下載連結（自行下載至手機）";
   dlBox.appendChild(sum);
