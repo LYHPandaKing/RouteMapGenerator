@@ -13,7 +13,7 @@ let pregenerating=false;
 let renderSeq=0;
 function status(t){const e=$("voiceStatus");if(e)e.textContent=t;}
 function consentPopup(message){
- const text=message||"請先勾選同意聲明，或按上方一鍵啟用。";
+ const text=message||"你尚未勾選同意聲明，因此報站功能不會生效，模型亦不能下載。請先勾選同意聲明，或按「同意並一鍵啟用」。";
  status(text);
  const dialog=$("voiceConsentDialog"),body=$("voiceConsentDialogText");
  if(body)body.textContent=text;
@@ -73,7 +73,7 @@ async function saveStreamToOpfs(m,f,res,onProgress){
   await writable.close();return true;}
  catch(e){try{await writable.abort();}catch(_){}throw e;}}
 async function downloadClone(m,ui){
- if(!$("voiceConsent")||!$("voiceConsent").checked){consentPopup("請先勾選同意聲明，或按上方一鍵啟用。");return{ok:false,failed:m.files.map(f=>f.label)};}
+ if(!$("voiceConsent")||!$("voiceConsent").checked){consentPopup("你尚未勾選同意聲明，因此報站功能不會生效，模型亦不能下載。請先勾選同意聲明，或按「同意並一鍵啟用」。");return{ok:false,failed:m.files.map(f=>f.label)};}
  const cache=await caches.open(CLONE_CACHE);const failed=[];
  let fileIdx=0;
  for(const f of m.files){fileIdx++;
@@ -189,7 +189,7 @@ async function testInference(m,ui){
  try{await sess.release();}catch(e){}}
 
 async function downloadModelZip(m,ui){
- if(!$("voiceConsent")||!$("voiceConsent").checked){consentPopup("請先勾選同意聲明，或按上方一鍵啟用。");return;}
+ if(!$("voiceConsent")||!$("voiceConsent").checked){consentPopup("你尚未勾選同意聲明，因此報站功能不會生效，模型亦不能下載。請先勾選同意聲明，或按「同意並一鍵啟用」。");return;}
  const files=[];for(const f of m.files){const b=await storedBlob(m,f);
   files.push(b?{label:f.label,blob:b}:{label:f.label,url:f.url});}
  const r=await window.ModelZip.downloadZip(m.zipName,files,ui.set);
@@ -368,7 +368,7 @@ document.addEventListener("DOMContentLoaded",()=>{
  if(en){en.checked=enabled();
   en.addEventListener("change",()=>{
    if(en.checked&&consent&&!consent.checked){en.checked=false;
-    consentPopup("請先勾選同意聲明，或按上方一鍵啟用。");return;}
+    consentPopup("你尚未勾選同意聲明，因此報站功能不會生效，模型亦不能下載。請先勾選同意聲明，或按「同意並一鍵啟用」。");return;}
    setEnabled(en.checked);
    status(en.checked?"報站功能已啟用：開啟動態顯示屏時會自動預生成報站聲。":"報站功能已停用。");
    if(en.checked)pregenerate("enable");});}
