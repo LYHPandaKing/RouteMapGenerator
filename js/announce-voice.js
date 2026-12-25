@@ -9,7 +9,7 @@ const CLONE_MODELS=[
 {key:"yue",name:"廣東話 JyutVoice v14",size:"約 451 MB；運行記憶體約 1.5–2 GB",source:"https://huggingface.co/hon9kon9ize/JyutVoice",licence:"自家權重只限研究用途，其他用途須聯絡作者",params:window.JyutVoiceYue?window.JyutVoiceYue.params:"v14 基準；句級分段；粵拼讀音覆寫；pitch×0.97、lowshelf 250Hz +1.75dB、highshelf 2.2kHz −1.75dB、loudnorm −16 LUFS",state:"瀏覽器生成管線已接通：下載 ONNX 子集後，可在本機生成廣東話報站；參考聲線 preset 已內置，毋須匯入。桌面 Chrome WebGPU 較穩妥，iPhone Safari 可能因記憶體被系統終止。",zipName:"announce-model-cantonese-jyutvoice.zip",files:["onnx_models/text_encoder.onnx","onnx_models/flow_duration_sampler.onnx","onnx_models/prosody_sampler.onnx","onnx_models/manifest.json","pretrained_models/campplus.onnx","pretrained_models/flow_decoder_estimator.onnx","pretrained_models/flow_spk_affine.onnx","pretrained_models/hift.onnx"].map(p=>({label:p,url:"https://huggingface.co/hon9kon9ize/JyutVoice/resolve/main/"+p}))},
 {key:"en",name:"英文 Qwen3-TTS v3",size:"約 1.34 GB；運行記憶體約 1.5–2.5 GB",source:"https://huggingface.co/wavekat/Qwen3-TTS-0.6B-Base-ONNX",licence:"Apache-2.0（Qwen3-TTS 權重及 ONNX 匯出）",params:window.QwenEn?window.QwenEn.params:"temperature 0.7；seed 20261225",state:"瀏覽器生成原型已接通：下載 ONNX 子集後，可在本機生成英文報站；參考聲線 preset 已內置，毋須匯入。text_embedding 1.24 GB 不全下載，生成時逐行 Range 取用。",zipName:"announce-model-english-qwen3-tts.zip",files:window.QwenEn?window.QwenEn.FILES:[]},
 {key:"zh",name:"普通話 ZipVoice Distill INT8",size:"約 163 MB",source:"https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models",licence:"按 sherpa-onnx 及 ZipVoice 發布條款",params:window.ZipVoiceZh?window.ZipVoiceZh.params:"num_steps 4；speed 1.0",state:"瀏覽器生成管線已接通：下載 tar.bz2＋vocos 後於本機解壓，以 ONNX Runtime Web 行 encoder／decoder／vocos 生成普通話；參考聲線 preset 已內置，毋須匯入。GitHub 官方下載未提供跨來源許可，網站改經 Hugging Face 鏡像下載，失敗時自動改試官方來源。",zipName:"announce-model-mandarin-zipvoice.zip",files:window.ZipVoiceZh?window.ZipVoiceZh.FILES:[]}];
-let pregenerating=false,pregenerateAgain=false;
+let pregenerating=false,pregenerateAgain=false,pregenerateAgainReason=null;
 /* 生成串行化：三模型唔同時載入爆記憶體；即時播放優先過預生成 */
 const genQueue=[];let genRunning=false;
 function serializeGen(priority,task){
@@ -426,7 +426,7 @@ function items(){
   if(snap&&snap.dirs&&Array.isArray(snap.dirs[dir]))return snap.dirs[dir];}catch(e){}
  return[];}
 async function pregenerate(reason){
- if(pregenerating){pregenerateAgain=true;return;}
+ if(pregenerating){pregenerateAgain=true;pregenerateAgainReason=reason;return;}
  /* 上次生成期間頁面被系統重載：唔自動再預生成，避免崩潰循環；
     已生成音檔喺快取，按「提前全部生成」可續跑未完成項目 */
  try{if(localStorage.getItem("rmg-announce-generating")&&reason!=="manual"){
@@ -436,7 +436,10 @@ async function pregenerate(reason){
  if(!enabled()){if(reason==="manual")status("請先啟用報站功能。");return;}
  pregenerating=true;
  try{
-  const list=items();
+  /* 開動態屏／跟隨手勢觸發只預生成歡迎＋近站有限項
+     （override 已按近站排），唔全程生成拖垮手機；
+     手動「提前全部生成」先全程 */
+  const list=reason==="display"?items().slice(0,4):items();
   if(!list.length){status("未有報站文字可預生成，請先搜尋路線並開啟報站部分。");return;}
   const counts={};for(const m of CLONE_MODELS)counts[m.key]=await storedCount(m);
   const missing=CLONE_MODELS.filter(m=>counts[m.key].n<m.files.length);
@@ -477,7 +480,9 @@ async function pregenerate(reason){
   status(missingText+summary.join("；")+"。輕觸站名可連續播放三語，亦可按「廣」／「英」／「普」分開播放。");
   renderPlayers();
  }finally{pregenerating=false;
-  if(pregenerateAgain){pregenerateAgain=false;pregenerate("again");}}}
+  if(pregenerateAgain){const r=pregenerateAgainReason;
+   pregenerateAgain=false;pregenerateAgainReason=null;
+   pregenerate(r||"again");}}}
 async function oneClick(){
  const btn=$("voiceOneClick"),prog=$("voiceOneClickProgress"),st=$("voiceOneClickStatus");
  const consent=$("voiceConsent"),en=$("voiceEnabled");

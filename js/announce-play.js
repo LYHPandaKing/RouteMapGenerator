@@ -12,6 +12,9 @@ var playing = false, token = 0, audio = null, audioUrl = null;
 var unlocked = false, unlockWaiters = [];
 var GAP_MS = 350; /* 官方三語之間短停頓，唔係生成等待 */
 var welcomed = false, lastNextIdx = null, arrivedDone = false;
+var welcomeArmed = false; /* 喺總站上車等開出：首個 next 之前先播歡迎詞 */
+var pumpGen = 0; /* reset 世代：舊 pump 唔可以食咗新佇列 */
+var audioSilent = false; /* 目前 audio src 係解鎖用無聲片段 */
 function enabled() {
   try { return localStorage.getItem("rmg-announce-enabled") === "1"; }
   catch (e) { return false; }
@@ -159,6 +162,7 @@ function playBlob(blob, myToken) {
   return new Promise(function (res) {
     if (myToken !== token) return res();
     var a = ensureAudio();
+    audioSilent = false;
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = URL.createObjectURL(blob);
     a.src = audioUrl;
@@ -204,7 +208,7 @@ async function playItem(job, myToken) {
 async function pump() {
   if (playing) return;
   playing = true;
-  var myToken = token;
+  var myToken = token, myGen = pumpGen;
   try {
     while (queue.length && myToken === token) {
       var job = queue.shift();
@@ -214,17 +218,21 @@ async function pump() {
       await playItem(job, myToken);
     }
   } finally {
-    playing = false;
-    if (queue.length && myToken === token) pump();
+    /* reset 後新 pump 已接手就唔好清佢嘅 playing；
+       自己世代先清，並喺有新工作時重啟 */
+    if (myGen === pumpGen) {
+      playing = false;
+      if (queue.length && myToken === token) pump();
+    }
   }
 }
-function enqueue(job) {
+function enqueue(job, front) {
   if (!enabled() || !ctx) return;
   /* 未播嘅下一站只保留最新一站，避免塞車後連播過時站名；
      歡迎詞同到達總站唔會被取代 */
   if (job.kind === "next")
     queue = queue.filter(function (j) { return j.kind !== "next"; });
-  queue.push(job);
+  if (front) queue.unshift(job); else queue.push(job);
   /* 隊首高優先備妥；其後段落低優先背景備妥，唔會排喺
      目前段英文／普通話之前，又可喺播放時預備好下一站 */
   if (job.item) prepareItem(job,
@@ -232,10 +240,10 @@ function enqueue(job) {
   pump();
 }
 window.AnnouncePlay = {
-  setContext: function (project, dir, stops, disp) {
+  setContext: function (project, dir, stops, disp, nearIdx) {
     ctx = {project: project, dir: dir, stops: stops || [], disp: disp};
-    /* 動態屏本身亦可預生成：將全程三語項目交畀生成模組，
-       唔倚賴主頁開住先收到 display-opened 廣播 */
+    /* 預生成只限歡迎詞＋近站（目前站起三站）：開屏唔全程
+       生成拖垮手機；之後逐站由播放佇列即場／背景備妥 */
     try {
       var all = [], seen = {};
       function add(it) {
@@ -244,48 +252,69 @@ window.AnnouncePlay = {
         if (seen[k]) return; seen[k] = 1; all.push(it);
       }
       add(welcomeItem());
-      for (var i = 1; i < ctx.stops.length; i++) add(nextItem(i));
-      add(arrivedItem());
+      var near = Math.max(1, Math.min(ctx.stops.length - 1,
+        nearIdx == null ? 1 : nearIdx));
+      for (var i = near; i < Math.min(ctx.stops.length, near + 3); i++)
+        add(nextItem(i));
       window.__announceItemsOverride = all;
       window.__announceDir = dir;
     } catch (e) {}
   },
+  armWelcome: function () {
+    if (!welcomed && !arrivedDone) welcomeArmed = true;
+  },
   unlock: function () {
-    /* 跟隨／GPS 按鈕或點按畫面手勢內，用同一播放器播
-       無聲片段解鎖；之後三語共用此播放器連貫播 */
+    /* 跟隨／GPS 按鈕或點按畫面手勢內解鎖：有真報站段
+       被自動播放政策擋住等緊，就喺手勢內同步 play 嗰段
+       （await 之後先 play 唔算手勢，Safari 會再擋）；
+       無段等緊先播無聲片段解鎖 */
     try {
       var a = ensureAudio();
+      var release = function () {
+        unlocked = true;
+        var w = unlockWaiters; unlockWaiters = [];
+        w.forEach(function (fn) { fn(); });
+      };
+      if (playing && a.paused && a.src && !audioSilent &&
+          unlockWaiters.length) { /* 只重播被擋等緊嗰段，唔重播已播完段 */
+        var pr = a.play();
+        if (pr && pr.then) pr.then(release).catch(function () {});
+        else release();
+        return;
+      }
       if (!playing && a.paused) {
         a.muted = true;
+        audioSilent = true;
         a.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEA" +
           "EAgAEAAAEABAAEACAAAACAAAgAAgAAQAAAgAAABAAEAAQAAAgAA";
         var p = a.play();
         var done = function () {
-          a.muted = false; unlocked = true;
-          var w = unlockWaiters; unlockWaiters = [];
-          w.forEach(function (fn) { fn(); });
+          a.muted = false; audioSilent = false; release();
         };
         if (p && p.then) p.then(done).catch(function () {
-          a.muted = false; });
+          a.muted = false; audioSilent = false; });
         else done();
-      } else {
-        unlocked = true;
-        var w2 = unlockWaiters; unlockWaiters = [];
-        w2.forEach(function (fn) { fn(); });
+      } else if (!a.paused) {
+        release();
       }
     } catch (e) {}
   },
   reset: function () {
-    token++; queue = []; welcomed = false;
+    token++; pumpGen++; queue = []; welcomed = false;
+    welcomeArmed = false;
     lastNextIdx = null; arrivedDone = false;
+    playing = false; /* 舊 pump 世代作廢，新工作即刻可 pump */
     if (audio) { try { audio.pause(); audio.removeAttribute("src");
       audio.load(); } catch (e) {} }
+    audioSilent = false;
   },
   /* 巴士離開總站：先歡迎詞，完結後先播下一站（佇列保證次序） */
   departed: function (nextIdx) {
-    if (!enabled() || welcomed) return;
-    welcomed = true;
-    enqueue({kind: "welcome", item: welcomeItem()});
+    if (!enabled() || welcomed || arrivedDone) return;
+    welcomed = true; welcomeArmed = false;
+    /* 首個 next 可能已先排隊（推進早過歡迎階段結束）：
+       歡迎詞插隊首，次序永遠歡迎先、下一站後 */
+    enqueue({kind: "welcome", item: welcomeItem()}, true);
     if (nextIdx != null && nextIdx >= 0) {
       lastNextIdx = nextIdx;
       enqueue({kind: "next", stopIdx: nextIdx,
@@ -295,14 +324,21 @@ window.AnnouncePlay = {
   /* GPS／到站推算推進到新下一站 */
   nextStop: function (stopIdx) {
     if (!enabled() || stopIdx == null || stopIdx < 0) return;
+    if (arrivedDone) return; /* 已到總站，唔再播下一站 */
     if (stopIdx === lastNextIdx) return;
+    if (welcomeArmed && !welcomed) {
+      welcomed = true; welcomeArmed = false;
+      enqueue({kind: "welcome", item: welcomeItem()}, true);
+    }
     lastNextIdx = stopIdx;
     enqueue({kind: "next", stopIdx: stopIdx,
              item: nextItem(stopIdx)});
   },
   arrived: function () {
     if (!enabled() || arrivedDone) return;
-    arrivedDone = true;
+    arrivedDone = true; welcomeArmed = false;
+    /* 清走未播嘅過時下一站／歡迎詞，結束語唔排喺佢哋後面 */
+    queue = queue.filter(function (j) { return j.kind === "arrived"; });
     enqueue({kind: "arrived", item: arrivedItem()});
   }
 };

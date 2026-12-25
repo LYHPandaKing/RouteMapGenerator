@@ -1375,9 +1375,9 @@ function bindEvents() {
         const url = "display.html#p=" +
             await encodeShare(cloneProject(APP.project)) +
             "&d=" + displaySessionId + "&at=" + openedAt;
-        if (win) { win.location.href = url;
-            if (typeof window.__announceDisplayOpened === "function")
-                window.__announceDisplayOpened(); }
+        /* 開屏唔觸發全程預生成（拖垮手機）：動態屏跟隨／
+           手勢先預生成歡迎＋近站 */
+        if (win) { win.location.href = url; }
         else updateStatus("瀏覽器封鎖了新分頁，請允許此網站開啟彈出視窗後再試。", "error");
     });
     $("etaRefreshBtn").addEventListener("click", async () => {

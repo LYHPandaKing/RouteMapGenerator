@@ -40,7 +40,10 @@ const EtaApi = (() => {
        排序、去完全重複；異常值（NaN／極端過去未來）唔當班次 */
     const cleanEtas = list => {
         const out = [];
-        (list || []).map(Number)
+        /* null／undefined／空字串／布林係缺值，唔可以 Number()
+           轉成 0 冒充即將到站（無班次變假車） */
+        (list || []).filter(v => v != null && v !== "" &&
+            typeof v !== "boolean").map(Number)
             .filter(m => isFinite(m) && m >= -5 && m <= 240)
             .sort((x, y) => x - y)
             .forEach(m => {
@@ -426,6 +429,27 @@ const EtaApi = (() => {
             const others = await otherStops(otherCompany, project.routeNo, dirOf[dir]);
             const map = mapStops(others, project[dir]);
             mappings[dir] = { others, map };
+            /* 對應唔到嘅站標 partial（unknown，合併後有主公司
+               ETA 就係 partialUnknown）：項目站無另一邊對應，
+               空站唔當無班次；另一邊多出嘅站對應唔到項目，
+               其班次會喺下一個已對應站之前出現，標該站 partial，
+               唔用唔完整資料做跳站／結束證據 */
+            const mappedIdx = new Set(map.filter(x => x >= 0));
+            stopEntries(project[dir]).forEach((entry, i) => {
+                if (!mappedIdx.has(i)) result.unknown[dir][i] = true;
+            });
+            map.forEach((idx, oi) => {
+                if (idx >= 0) return;
+                let next = -1;
+                for (let oj = oi + 1; oj < map.length; oj++)
+                    if (map[oj] >= 0) { next = map[oj]; break; }
+                if (next < 0 && map.length)
+                    next = stopEntries(project[dir]).length - 1;
+                if (next >= 0) result.unknown[dir][next] = true;
+                result.unmappedStops = true;
+            });
+            if (!mappedIdx.size && others.length)
+                result.unmappedStops = true;
             const mapped = map.filter(x => x >= 0).length;
             if (others.length && mapped < others.length * 0.5)
                 result.warnings.push({ type: "jointMapLow", dir,
@@ -498,6 +522,44 @@ const EtaApi = (() => {
     /* 聯營另一邊進行中請求共用：逾時先顯示主公司時，
        下次 poll 唔重複發同一批逐站請求 */
     const otherInFlight = new Map();
+    /* 遲到結果快取：另一邊慢過 5 秒逾時先顯示主公司，
+       結果完成後保留，下個 poll 直接用（分鐘按年齡扣減）
+       並背景刷新，唔會每 poll 都逾時、永遠 partial */
+    const otherLateCache = new Map(); /* key -> {at, result} */
+    function ageAdjusted(entry) {
+        const ageMin = (Date.now() - entry.at) / 60000;
+        const src = entry.result;
+        const out = { ...src,
+            warnings: (src.warnings || []).slice(),
+            unknown: { outbound: (src.unknown.outbound || []).slice(),
+                       inbound: (src.unknown.inbound || []).slice() },
+            partialUnknown: {
+                outbound: (src.partialUnknown.outbound || []).slice(),
+                inbound: (src.partialUnknown.inbound || []).slice() } };
+        ["outbound", "inbound"].forEach(dir => {
+            out[dir] = (src[dir] || []).map(list =>
+                cleanEtas((list || []).map(m => m - ageMin)));
+        });
+        return out;
+    }
+    function startOtherJob(key, project, otherCompany, info, dirs) {
+        const startedAt = Date.now();
+        const job = otherEtas(project, otherCompany, info, dirs)
+            .then(result => {
+                /* 只快取遲到（>5 秒）結果：快回應照常每 poll
+                   攞新資料，唔俾快取拖舊 */
+                if (Date.now() - startedAt > 5000)
+                    otherLateCache.set(key,
+                        { at: Date.now(), result });
+                return result;
+            })
+            .finally(() => {
+                if (otherInFlight.get(key) === job)
+                    otherInFlight.delete(key);
+            });
+        otherInFlight.set(key, job);
+        return job;
+    }
     function otherEtasShared(project, otherCompany, info, dirs) {
         const sig = dirs.map(dir => {
             const st = stopEntries(project[dir]);
@@ -508,14 +570,19 @@ const EtaApi = (() => {
         const key = otherCompany + "|" +
             String(project.routeNo || "").toUpperCase() + "|" +
             dirs.slice().sort().join(",") + "|" + sig;
-        if (!otherInFlight.has(key)) {
-            const job = otherEtas(project, otherCompany, info, dirs)
-                .finally(() => {
-                    if (otherInFlight.get(key) === job)
-                        otherInFlight.delete(key);
-                });
-            otherInFlight.set(key, job);
+        const cached = otherLateCache.get(key);
+        if (cached && Date.now() - cached.at < 45000) {
+            /* 有遲到快取先用，年齡逾 15 秒背景刷新更新快取，
+               今次 poll 唔等、唔 partial */
+            if (Date.now() - cached.at > 15000 &&
+                !otherInFlight.has(key))
+                startOtherJob(key, project, otherCompany, info, dirs)
+                    .catch(() => {});
+            return Promise.resolve(ageAdjusted(cached));
         }
+        if (cached) otherLateCache.delete(key);
+        if (!otherInFlight.has(key))
+            startOtherJob(key, project, otherCompany, info, dirs);
         return otherInFlight.get(key);
     }
     async function withJoint(project, primaryCompany, primaryJob, dirs) {
@@ -589,6 +656,8 @@ const EtaApi = (() => {
         if (!a || !b || (a && a.feedError) || (b && b.feedError) ||
             pending)
             result.partialFeedError = true;
+        if ((a && a.unmappedStops) || (b && b.unmappedStops))
+            result.unmappedStops = true;
         for (const dir of ["outbound", "inbound"]) {
             const len = Math.max((a && a[dir].length) || 0,
                                  (b && b[dir].length) || 0,
@@ -670,7 +739,9 @@ const EtaApi = (() => {
                     if (!json || !json.data ||
                         !Array.isArray(json.data.eta))
                         throw new Error("ETA 格式異常");
-                    return json.data.eta.map(d => Number(d.diff));
+                    return json.data.eta.map(d =>
+                        d.diff == null || d.diff === "" ? null
+                        : Number(d.diff));
                 });
             if (missing) result.missingVariant = true;
             return result;
@@ -690,7 +761,9 @@ const EtaApi = (() => {
                 const byStop = {};
                 data.busStop.forEach(s => {
                     byStop[s.busStopId] = cleanEtas((s.bus || [])
-                        .map(b => Number(b.arrivalTimeInSecond) / 60));
+                        .map(b => b.arrivalTimeInSecond == null ||
+                            b.arrivalTimeInSecond === "" ? null
+                            : Number(b.arrivalTimeInSecond) / 60));
                 });
                 dirs.forEach(dir => {
                     stopEntries(project[dir]).forEach((entry, i) => {
