@@ -227,16 +227,69 @@ async function englishBlob(text,onProgress,priority){
   const r=await window.QwenEn.generate(text,getFile,onProgress||(()=>{}));
   await idbPut("audio",key,{blob:r.blob,text,savedAt:Date.now()}).catch(()=>{});
   return{blob:r.blob,cached:false,duration:r.duration,seconds:r.seconds};});}
+
+/* 播放解鎖：生成需時，播嗰陣已唔喺點按手勢入面，iOS Safari 會以
+   NotAllowedError 擋住 play()（「The request is not allowed by the
+   user agent or the platform...」），之前誤報成「生成未完成」。
+   改為點按當刻同步用同一播放器播無聲片段解鎖，生成完再用
+   同一播放器播真音檔；生成錯誤同播放錯誤分開顯示。 */
 let playingAudio=null;
-async function playEnglish(it,btn){
+const SILENT_WAV="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEA"+
+ "EAgAEAAAEABAAEACAAAACAAAgAAgAAQAAAgAAABAAEAAQAAAgAA";
+function ensureAudio(){
+ if(!playingAudio){playingAudio=new Audio();playingAudio.preload="auto";
+  try{playingAudio.playsInline=true;}catch(e){}}
+ return playingAudio;}
+function unlockAudio(){
+ /* 必須喺點按處理器同步呼叫，唔可以等 await 之後 */
+ const a=ensureAudio();
+ if(!a.paused)return Promise.resolve();
+ try{
+  a.muted=true;a.src=SILENT_WAV;
+  const done=()=>{a.muted=false;};
+  const pr=a.play();
+  if(pr&&pr.then)return Promise.race([
+   pr.then(done).catch(done),
+   new Promise(r=>setTimeout(()=>{done();r();},800))]);
+  done();return Promise.resolve();
+ }catch(e){try{a.muted=false;}catch(_){}return Promise.resolve();}}
+function isNotAllowed(e){
+ return !!(e&&(e.name==="NotAllowedError"||
+  /not allowed by the user agent/i.test(e.message||"")));}
+function friendlyError(e){
+ if(isNotAllowed(e))return "瀏覽器未允許播放聲音，需要點按操作先可播放";
+ return (e&&e.message)||String(e);}
+async function playBlobNow(blob,waitEnd){
+ const a=ensureAudio();
+ try{a.pause();}catch(e){}
+ const url=URL.createObjectURL(blob);
+ a.muted=false;a.src=url;
+ try{await a.play();}
+ catch(e){URL.revokeObjectURL(url);throw e;}
+ if(!waitEnd){a.onended=()=>URL.revokeObjectURL(url);return;}
+ await new Promise(resolve=>{
+  a.onended=()=>{URL.revokeObjectURL(url);resolve();};
+  a.onerror=()=>{URL.revokeObjectURL(url);resolve();};});}
+async function playOne(it,btn,langName,short,blobFn){
+ const unlockP=unlockAudio();
  btn.disabled=true;const old=btn.textContent;btn.textContent="生成中";
- try{const r=await englishBlob(it.en,t=>status(it.label+" 英文："+t));
-  if(playingAudio)playingAudio.pause();
-  playingAudio=new Audio(URL.createObjectURL(r.blob));
-  await playingAudio.play();
-  status(it.label+" 英文"+(r.cached?"已由本機快取播放。":"生成完成並播放，已保存於本機。"));}
- catch(e){status("英文生成未完成："+e.message);}
- finally{btn.disabled=false;btn.textContent=old;}}
+ try{
+  let r;
+  try{r=await blobFn();}
+  catch(e){status(langName+"生成未完成："+friendlyError(e));return;}
+  try{
+   await unlockP;
+   await playBlobNow(r.blob,false);
+   status(it.label+" "+langName+(r.cached?"已由本機快取播放。":"生成完成並播放，已保存於本機。"));
+  }catch(e){
+   if(isNotAllowed(e))
+    status(it.label+" "+langName+"已生成並保存於本機，但瀏覽器未允許自動播放，請再按「"+short+"」播放。");
+   else status(it.label+" "+langName+"播放未完成："+friendlyError(e));}
+ }finally{btn.disabled=false;btn.textContent=old;}}
+
+async function playEnglish(it,btn){
+ return playOne(it,btn,"英文","英",
+  ()=>englishBlob(it.en,t=>status(it.label+" 英文："+t)));}
 async function cantoneseBlob(text,onProgress,priority){
  const key=audioKey("yue",text);
  const cached=await idbGet("audio",key).catch(()=>null);
@@ -257,14 +310,8 @@ async function cantoneseBlob(text,onProgress,priority){
   await idbPut("audio",key,{blob:r.blob,text,savedAt:Date.now()}).catch(()=>{});
   return{blob:r.blob,cached:false,duration:r.duration,seconds:r.seconds};});}
 async function playCantonese(it,btn){
- btn.disabled=true;const old=btn.textContent;btn.textContent="生成中";
- try{const r=await cantoneseBlob(it.yue,t=>status(it.label+" 廣東話："+t));
-  if(playingAudio)playingAudio.pause();
-  playingAudio=new Audio(URL.createObjectURL(r.blob));
-  await playingAudio.play();
-  status(it.label+" 廣東話"+(r.cached?"已由本機快取播放。":"生成完成並播放，已保存於本機。"));}
- catch(e){status("廣東話生成未完成："+e.message);}
- finally{btn.disabled=false;btn.textContent=old;}}
+ return playOne(it,btn,"廣東話","廣",
+  ()=>cantoneseBlob(it.yue,t=>status(it.label+" 廣東話："+t)));}
 async function mandarinBlob(text,onProgress,priority){
  const key=audioKey("zh",text);
  const cached=await idbGet("audio",key).catch(()=>null);
@@ -289,14 +336,8 @@ async function mandarinBlob(text,onProgress,priority){
   await idbPut("audio",key,{blob:r.blob,text,savedAt:Date.now()}).catch(()=>{});
   return{blob:r.blob,cached:false,duration:r.duration,seconds:r.seconds};});}
 async function playMandarin(it,btn){
- btn.disabled=true;const old=btn.textContent;btn.textContent="生成中";
- try{const r=await mandarinBlob(it.zh,t=>status(it.label+" 普通話："+t));
-  if(playingAudio)playingAudio.pause();
-  playingAudio=new Audio(URL.createObjectURL(r.blob));
-  await playingAudio.play();
-  status(it.label+" 普通話"+(r.cached?"已由本機快取播放。":"生成完成並播放，已保存於本機。"));}
- catch(e){status("普通話生成未完成："+e.message);}
- finally{btn.disabled=false;btn.textContent=old;}}
+ return playOne(it,btn,"普通話","普",
+  ()=>mandarinBlob(it.zh,t=>status(it.label+" 普通話："+t)));}
 async function renderCloneModels(){const box=$("cloneModels");if(!box)return;const seq=++renderSeq;const fragment=document.createDocumentFragment();
  const info=document.createElement("p");info.className="hint";
  let storage="";try{const e=await navigator.storage.estimate();
@@ -416,7 +457,7 @@ async function pregenerate(reason){
     status(name+"預生成 "+(i+1)+" / "+list.length+"："+it.label);
     try{const r=await fn(it[lang],t=>status(name+"預生成 "+(i+1)+" / "+list.length+" "+it.label+"："+t),"low");
      st.done++;if(r.cached)st.cached++;}
-    catch(e){st.failed++;status(name+"預生成未完成（"+it.label+"）："+e.message);}
+    catch(e){st.failed++;status(name+"預生成未完成（"+it.label+"）："+friendlyError(e));}
     await new Promise(r=>setTimeout(r,600));
    }
   }
@@ -450,6 +491,7 @@ async function oneClick(){
  finally{if(btn)btn.disabled=false;}}
 let trilingualToken=0;
 async function playTrilingual(it,btn){
+ const unlockP=unlockAudio();
  const my=++trilingualToken;
  const old=btn.textContent;btn.disabled=true;btn.setAttribute("aria-busy","true");
  try{
@@ -460,20 +502,17 @@ async function playTrilingual(it,btn){
    const r=await fn(it[lang],t=>status(it.label+" "+name+"："+t));
    blobs.push(r.blob);}
   if(my!==trilingualToken)return;
-  if(!playingAudio){playingAudio=new Audio();try{playingAudio.playsInline=true;}catch(e){}}
+  await unlockP;
   for(let i=0;i<blobs.length;i++){
    if(my!==trilingualToken)return;
    if(i)await new Promise(r=>setTimeout(r,350));
-   const url=URL.createObjectURL(blobs[i]);
-   playingAudio.src=url;
    status(it.label+"：連續播放"+parts[i][1]+"（"+(i+1)+" / 3）");
-   await new Promise((resolve,reject)=>{
-    playingAudio.onended=()=>{URL.revokeObjectURL(url);resolve();};
-    playingAudio.onerror=()=>{URL.revokeObjectURL(url);resolve();};
-    const pr=playingAudio.play();
-    if(pr&&pr.catch)pr.catch(reject);});}
+   await playBlobNow(blobs[i],true);}
   status(it.label+"：廣東話、英文、普通話連續播放完成。");
- }catch(e){status(it.label+" 連續播放未完成："+e.message);}
+ }catch(e){
+  if(isNotAllowed(e))
+   status(it.label+"：三語已生成並保存於本機，但瀏覽器未允許自動播放，請輕觸站名再播。");
+  else status(it.label+" 連續播放未完成："+friendlyError(e));}
  finally{if(my===trilingualToken){btn.disabled=false;
   btn.removeAttribute("aria-busy");btn.textContent=old;}}}
 function renderPlayers(){const box=$("voicePlayers");if(!box)return;
