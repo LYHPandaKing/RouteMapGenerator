@@ -216,7 +216,8 @@ async function importZip(m,file,ui){
 function audioKey(lang,text){let h=5381;const t=lang+"\n"+text;
  for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))>>>0;
  return lang+"/"+h.toString(36)+"/"+text.length;}
-async function englishBlob(text,onProgress,priority){
+async function englishBlob(text,onProgress,priority,item){
+ if(window.__pregenBlob){const pg=await window.__pregenBlob("en",item);if(pg)return pg;}
  const key=audioKey("en",text);
  const cached=await idbGet("audio",key).catch(()=>null);
  if(cached&&cached.blob)return{blob:cached.blob,cached:true};
@@ -298,8 +299,9 @@ async function playOne(it,btn,langName,short,blobFn){
 
 async function playEnglish(it,btn){
  return playOne(it,btn,"英文","英",
-  ()=>englishBlob(it.en,t=>status(it.label+" 英文："+t)));}
-async function cantoneseBlob(text,onProgress,priority){
+  ()=>englishBlob(it.en,t=>status(it.label+" 英文："+t),undefined,it));}
+async function cantoneseBlob(text,onProgress,priority,item){
+ if(window.__pregenBlob){const pg=await window.__pregenBlob("yue",item);if(pg)return pg;}
  const key=audioKey("yue",text);
  const cached=await idbGet("audio",key).catch(()=>null);
  if(cached&&cached.blob)return{blob:cached.blob,cached:true};
@@ -320,8 +322,9 @@ async function cantoneseBlob(text,onProgress,priority){
   return{blob:r.blob,cached:false,duration:r.duration,seconds:r.seconds};});}
 async function playCantonese(it,btn){
  return playOne(it,btn,"廣東話","廣",
-  ()=>cantoneseBlob(it.yue,t=>status(it.label+" 廣東話："+t)));}
-async function mandarinBlob(text,onProgress,priority){
+  ()=>cantoneseBlob(it.yue,t=>status(it.label+" 廣東話："+t),undefined,it));}
+async function mandarinBlob(text,onProgress,priority,item){
+ if(window.__pregenBlob){const pg=await window.__pregenBlob("zh",item);if(pg)return pg;}
  const key=audioKey("zh",text);
  const cached=await idbGet("audio",key).catch(()=>null);
  if(cached&&cached.blob)return{blob:cached.blob,cached:true};
@@ -346,7 +349,7 @@ async function mandarinBlob(text,onProgress,priority){
   return{blob:r.blob,cached:false,duration:r.duration,seconds:r.seconds};});}
 async function playMandarin(it,btn){
  return playOne(it,btn,"普通話","普",
-  ()=>mandarinBlob(it.zh,t=>status(it.label+" 普通話："+t)));}
+  ()=>mandarinBlob(it.zh,t=>status(it.label+" 普通話："+t),undefined,it));}
 async function renderCloneModels(){const box=$("cloneModels");if(!box)return;const seq=++renderSeq;const fragment=document.createDocumentFragment();
  const info=document.createElement("p");info.className="hint";
  let storage="";try{const e=await navigator.storage.estimate();
@@ -455,7 +458,8 @@ async function pregenerate(reason){
   const langInfo={yue:["廣東話",cantoneseBlob],en:["英文",englishBlob],zh:["普通話",mandarinBlob]};
   const stat={};for(const lang of["yue","en","zh"]){
    const model=CLONE_MODELS.find(m=>m.key===lang);
-   stat[lang]={ready:counts[lang].n>=model.files.length,done:0,cached:0,failed:0};}
+   stat[lang]={ready:counts[lang].n>=model.files.length,done:0,cached:0,failed:0};
+   if(!stat[lang].ready&&window.__pregenBlob&&list.length&&await window.__pregenBlob(lang,list[0]))stat[lang].ready=true;}
   const total=list.length*3;let finished=0;
   for(let i=0;i<list.length;i++){
    const it=list[i];
@@ -467,7 +471,7 @@ async function pregenerate(reason){
     while(document.hidden){status("預生成已暫停（頁面在背景），返回前景後繼續。");
      await new Promise(r=>setTimeout(r,1000));}
     status(name+"預生成 "+(i+1)+" / "+list.length+"："+it.label);
-    try{const r=await fn(it[lang],t=>status(name+"預生成 "+(i+1)+" / "+list.length+" "+it.label+"："+t),"low");
+    try{const r=await fn(it[lang],t=>status(name+"預生成 "+(i+1)+" / "+list.length+" "+it.label+"："+t),"low",it);
      st.done++;if(r.cached)st.cached++;}
     catch(e){st.failed++;status(name+"預生成未完成（"+it.label+"）："+friendlyError(e));}
     await new Promise(r=>setTimeout(r,600));
@@ -513,7 +517,7 @@ async function playTrilingual(it,btn){
   const parts=[["yue","廣東話",cantoneseBlob],["en","英文",englishBlob],["zh","普通話",mandarinBlob]];
   const blobs=[];
   for(const[lang,name,fn]of parts){
-   const r=await fn(it[lang],t=>status(it.label+" "+name+"："+t));
+   const r=await fn(it[lang],t=>status(it.label+" "+name+"："+t),undefined,it);
    blobs.push(r.blob);}
   if(my!==trilingualToken)return;
   await unlockP;
@@ -557,10 +561,10 @@ function renderPlayers(){const box=$("voicePlayers");if(!box)return;
     b.addEventListener("click",()=>playMandarin(it,b));}
    row.appendChild(b);}
   box.appendChild(row);});}
-window.__announceBlob=(lang,text,onProgress,priority)=>
- lang==="yue"?cantoneseBlob(text,onProgress,priority)
- :lang==="zh"?mandarinBlob(text,onProgress,priority)
- :englishBlob(text,onProgress,priority);
+window.__announceBlob=(lang,text,onProgress,priority,item)=>
+ lang==="yue"?cantoneseBlob(text,onProgress,priority,item)
+ :lang==="zh"?mandarinBlob(text,onProgress,priority,item)
+ :englishBlob(text,onProgress,priority,item);
 window.__announcePregenerate=()=>pregenerate("display");
 window.__announceDisplayOpened=()=>pregenerate("display");
 

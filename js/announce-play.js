@@ -99,7 +99,8 @@ function arrivedItem() {
   var list = items();
   return list.length ? list[list.length - 1] : null;
 }
-async function blobFor(lang, text, priority) {
+async function blobFor(lang, text, priority, item) {
+  if (window.__pregenBlob) { var pg = await window.__pregenBlob(lang, item); if (pg && pg.blob) return pg.blob; }
   if (!text) return null;
   var cached = await idbGet(audioKey(lang, text));
   if (cached && cached.blob) return cached.blob;
@@ -107,7 +108,7 @@ async function blobFor(lang, text, priority) {
   var lastErr = null;
   for (var attempt = 0; attempt < 2; attempt++) {
     try {
-      var r = await window.__announceBlob(lang, text, function () {}, priority);
+      var r = await window.__announceBlob(lang, text, function () {}, priority, item);
       var blob = r && r.blob ? r.blob : r;
       if (blob) return blob;
     } catch (e) { lastErr = e; }
@@ -125,7 +126,7 @@ function prepareItem(job, priority) {
     var blobs = [];
     for (var i = 0; i < LANGS.length; i++) {
       var blob = null;
-      try { blob = await blobFor(LANGS[i], job.item[LANGS[i]], priority); }
+      try { blob = await blobFor(LANGS[i], job.item[LANGS[i]], priority, job.item); }
       catch (e) {
         try { window.dispatchEvent(new CustomEvent(
           "announce-play-error",
@@ -242,6 +243,7 @@ function enqueue(job, front) {
 window.AnnouncePlay = {
   setContext: function (project, dir, stops, disp, nearIdx) {
     ctx = {project: project, dir: dir, stops: stops || [], disp: disp};
+    window.__announceRouteNo = project && project.routeNo || "";
     /* 預生成只限歡迎詞＋近站（目前站起三站）：開屏唔全程
        生成拖垮手機；之後逐站由播放佇列即場／背景備妥 */
     try {
