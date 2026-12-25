@@ -31,22 +31,24 @@ const FILES=[
  {label:"tokenizer.json",url:HF+"tokenizer/tokenizer.json"},
  {label:"vocab.json",url:HF+"tokenizer/vocab.json"},
  {label:"merges.txt",url:HF+"tokenizer/merges.txt"},
- {label:"tokenizer_config.json",url:HF+"tokenizer/tokenizer_config.json"}];
+ {label:"tokenizer_config.json",url:HF+"tokenizer/tokenizer_config.json"},
+ {label:"added_tokens.json",url:HF+"tokenizer/added_tokens.json"},
+ {label:"special_tokens_map.json",url:HF+"tokenizer/special_tokens_map.json"}];
 for(let i=0;i<15;i++)FILES.push({label:"cp_codec_embedding_"+i+".npy",url:HF+"embeddings/cp_codec_embedding_"+i+".npy"});
 const TEXT_EMB_URL=HF+"embeddings/text_embedding.npy";
 let ort=null,tokenizer=null,sessions={},emb=null,preset=null;
 function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
-async function loadOrt(){
- if(ort)return ort;
- ort=await import("https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/ort.webgpu.min.mjs");
- ort.env.wasm.wasmPaths="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/";
- ort.env.wasm.numThreads=1;
- return ort;}
+async function loadOrt(){if(ort)return ort;ort=await window.OrtLoader.load();return ort;}
 async function loadTokenizer(getFile){
  if(tokenizer)return tokenizer;
  const tf=await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js");
- tf.env.allowLocalModels=false;
- tokenizer=await tf.AutoTokenizer.from_pretrained("wavekat/Qwen3-TTS-0.6B-Base-ONNX",{subfolder:"tokenizer"});
+ const read=async label=>{const f=getFile?await getFile(label):null;
+  if(f)return JSON.parse(await f.text());
+  const r=await fetch(HF+"tokenizer/"+label);
+  if(!r.ok)throw new Error("未能下載 "+label+"（HTTP "+r.status+"），請重新一鍵啟用下載英文模型。");
+  return r.json();};
+ const tokJson=await read("tokenizer.json"),tokCfg=await read("tokenizer_config.json");
+ tokenizer=new tf.PreTrainedTokenizer(tokJson,tokCfg);
  return tokenizer;}
 function parseNpy(buf){
  const v=new DataView(buf);const major=v.getUint8(6);
@@ -58,7 +60,7 @@ async function session(name,getFile,progress){
  const o=await loadOrt();
  const model=await getFile(name+".onnx");
  if(!model)throw new Error("本機未有 "+name+".onnx，請先下載英文模型或匯入 zip。");
- const opts={executionProviders:["webgpu","wasm"],graphOptimizationLevel:"all"};
+ const opts={executionProviders:o.__eps,graphOptimizationLevel:"all"};
  const dataName=name.startsWith("talker_")?"talker.onnx.data":name+".onnx.data";
  const data=await getFile(dataName);
  if(data)opts.externalData=[{path:dataName,data:new Uint8Array(await data.arrayBuffer())},
@@ -314,7 +316,7 @@ async function generate(text,getFile,progress){
  const decoder=await session("tok_decoder_q4c8",getFile,progress).catch(async()=>{
   const f=await getFile("tok_decoder_q4c8.onnx");
   return o.InferenceSession.create(new Uint8Array(await f.arrayBuffer()),
-   {executionProviders:["webgpu","wasm"]});});
+   {executionProviders:o.__eps});});
  const total=preset.refCodes.length+allCodes.length;
  const codes=new BigInt64Array(16*total);
  [...preset.refCodes,...allCodes].forEach((frame,f)=>{

@@ -269,14 +269,7 @@ async function defaultGetFile(label){
 
 /* ---------- ONNX Runtime ---------- */
 let ort=null;const sessions={};let preset=null;
-async function loadOrt(){
- if(ort)return ort;
- if(root.__JyutVoiceOrt){ort=root.__JyutVoiceOrt;return ort;}
- ort=await import("https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/ort.webgpu.min.mjs");
- ort.env.wasm.wasmPaths="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/";
- ort.env.wasm.numThreads=(typeof crossOriginIsolated!=="undefined"&&crossOriginIsolated)
-  ?Math.min(4,(navigator.hardwareConcurrency||1)):1;
- return ort;}
+async function loadOrt(){if(ort)return ort;ort=await window.OrtLoader.load();return ort;}
 async function session(name,fileLabel,getFile,progress){
  if(sessions[name])return sessions[name];
  const o=await loadOrt();
@@ -285,7 +278,7 @@ async function session(name,fileLabel,getFile,progress){
  progress("載入 "+fileLabel+"（"+Math.round(model.size/1048576)+" MB）");
  const buf=new Uint8Array(await model.arrayBuffer());
  try{sessions[name]=await o.InferenceSession.create(buf,
-   {executionProviders:["webgpu","wasm"],graphOptimizationLevel:"all"});}
+   {executionProviders:o.__eps,graphOptimizationLevel:"all"});}
  catch(e){sessions[name]=await o.InferenceSession.create(buf,
    {executionProviders:["wasm"],graphOptimizationLevel:"all"});}
  return sessions[name];}

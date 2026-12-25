@@ -161,16 +161,7 @@ async function storedBlob(m,f){
   if(hit)return await hit.blob();}}catch(e){}
  return null;}
 let ortPromise=null;
-function loadOrt(){if(window.ort)return Promise.resolve(window.ort);
- if(!ortPromise)ortPromise=new Promise((res,rej)=>{
-  const sc=document.createElement("script");
-  sc.src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js";
-  sc.onload=()=>{try{window.ort.env.wasm.wasmPaths=
-   "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
-   window.ort.env.wasm.numThreads=1;}catch(e){}res(window.ort);};
-  sc.onerror=()=>rej(new Error("未能載入 ONNX Runtime Web 推理引擎，請檢查網絡後再試。"));
-  document.head.appendChild(sc);});
- return ortPromise;}
+function loadOrt(){if(!ortPromise)ortPromise=window.OrtLoader.load();return ortPromise;}
 /* 本機匯入後推理測試：廣東話／普通話以 ONNX Runtime Web 真正建立推理工作階段；
    英文官方 safetensors 未有瀏覽器推理格式，只驗證檔案完整性並如實標示。 */
 async function testInference(m,ui){
@@ -188,7 +179,7 @@ async function testInference(m,ui){
  const buf=new Uint8Array(await blob.arrayBuffer());
  ui.set(1,2,0.5,"建立推理工作階段中（"+target.label+"，"+fmt(blob.size)+"）");
  const t0=performance.now();
- const sess=await ort.InferenceSession.create(buf,{executionProviders:["wasm"]});
+ const sess=await ort.InferenceSession.create(buf,{executionProviders:ort.__eps});
  const secs=((performance.now()-t0)/1000).toFixed(1);
  ui.set(2,2,1,"推理載入測試通過："+target.label+" 已在本機建立工作階段，用時 "+secs+
   " 秒；輸入 "+sess.inputNames.join("、")+"；輸出 "+sess.outputNames.join("、")+

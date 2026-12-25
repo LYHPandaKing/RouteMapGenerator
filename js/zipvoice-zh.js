@@ -22,12 +22,7 @@ const PARAMS={numSteps:4,speed:1.0,tShift:0.5,guidanceScale:1.0,featScale:0.1,
  targetRms:0.1,sentenceGap:0.45,sampleRate:24000};
 let ort=null,sessions=null,lexicon=null,token2id=null,maxPhrase=0,presetMel=null,loading=null;
 
-async function loadOrt(){
- if(ort)return ort;
- ort=await import("https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/ort.webgpu.min.mjs");
- ort.env.wasm.wasmPaths="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/";
- ort.env.wasm.numThreads=1;
- return ort;}
+async function loadOrt(){if(ort)return ort;ort=await window.OrtLoader.load();return ort;}
 async function fetchFirst(file){
  let last=null;
  for(const u of (file.urls||[file.url])){
@@ -121,7 +116,7 @@ async function ensureLoaded(getFile,progress){
   const dec=new TextDecoder();
   parseLexicon(dec.decode(parts["lexicon.txt"]),dec.decode(parts["tokens.txt"]));
   progress("載入 ZipVoice encoder／decoder／vocos（WASM）");
-  const opts={executionProviders:["wasm"],graphOptimizationLevel:"all"};
+  const opts={executionProviders:o.__eps,graphOptimizationLevel:"all"};
   const enc=await o.InferenceSession.create(parts["encoder.int8.onnx"],opts);
   const decSess=await o.InferenceSession.create(parts["decoder.int8.onnx"],opts);
   const voc=await o.InferenceSession.create(
