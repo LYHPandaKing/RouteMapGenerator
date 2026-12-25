@@ -70,7 +70,7 @@ LANGS.forEach(([k,name])=>{const lab=document.createElement("label");
 lab.className="field-label";lab.textContent=name;box.appendChild(lab);
 const ta=document.createElement("textarea");ta.rows=k==="en"?3:2;ta.value=it[k]||"";
 ta.addEventListener("input",()=>{it[k]=ta.value;persist();});box.appendChild(ta);});});}
-function show(){const c=$("announceCard");if(!c)return;c.hidden=false;c.style.display="";load();
+function show(){const c=$("announceCard");if(!c)return;c.hidden=false;c.classList.remove("collapsible");c.classList.add("open");c.style.display="";load();
 requestAnimationFrame(()=>c.scrollIntoView({behavior:"smooth",block:"start"}));}
 function wanted(){return /(?:^|[#&?])announce(?:=1)?(?:$|[&#])/.test(location.hash+location.search)||location.hash.includes("announce");}
 document.addEventListener("DOMContentLoaded",()=>{
