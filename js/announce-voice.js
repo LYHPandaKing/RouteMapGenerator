@@ -8,7 +8,7 @@ const ENABLE_KEY="rmg-announce-enabled";
 const CLONE_MODELS=[
 {key:"yue",name:"廣東話 JyutVoice v14",size:"ONNX 子集約 451 MB；運行約需 1.5–2 GB RAM",source:"https://huggingface.co/hon9kon9ize/JyutVoice",licence:"自家權重只限研究用途，其他用途須聯絡作者",params:"v10 基準；分段及粵拼讀音覆寫；v14 後製 pitch×0.97、lowshelf 250Hz +1.75dB、highshelf 2.2kHz −1.75dB、loudnorm −16 LUFS",state:"已有 ONNX 圖，瀏覽器完整推理管線整合中；模型齊全後會自動排入預生成佇列，推理未就緒時如實顯示等候狀態。",zipName:"announce-model-cantonese-jyutvoice.zip",files:["onnx_models/text_encoder.onnx","onnx_models/flow_duration_sampler.onnx","onnx_models/prosody_sampler.onnx","onnx_models/manifest.json","pretrained_models/campplus.onnx","pretrained_models/flow_decoder_estimator.onnx","pretrained_models/flow_spk_affine.onnx","pretrained_models/hift.onnx"].map(p=>({label:p,url:"https://huggingface.co/hon9kon9ize/JyutVoice/resolve/main/"+p}))},
 {key:"en",name:"英文 Qwen3-TTS v3 基準（ONNX INT4 瀏覽器原型）",size:"ONNX 子集約 1.34 GB；運行記憶體估計 1.5–2.5 GB，iPhone Safari 可能被系統終止，桌面 Chrome WebGPU 較穩妥",source:"https://huggingface.co/wavekat/Qwen3-TTS-0.6B-Base-ONNX",licence:"Apache-2.0（Qwen3-TTS 權重及 ONNX 匯出）",params:window.QwenEn?window.QwenEn.params:"temperature 0.7；seed 20261225",state:"瀏覽器生成原型已接通：下載 ONNX 子集後，可在本機生成英文歡迎詞；參考聲線 preset 已內置，毋須匯入。text_embedding 1.24 GB 不全下載，生成時逐行 Range 取用。",zipName:"announce-model-english-qwen3-tts.zip",files:window.QwenEn?window.QwenEn.FILES:[]},
-{key:"zh",name:"普通話 ZipVoice Distill INT8",size:"模型約 109 MB＋vocos 約 54 MB",source:"https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models",licence:"按 sherpa-onnx 及 ZipVoice 發布條款",params:"num_steps 4；speed 1.0；v1 為基準，第三句連讀取 v3 做法；句間停頓 0.45 秒",state:"已有 ONNX 及 sherpa-onnx WASM 路線，瀏覽器整合驗證中；GitHub 官方下載未提供跨來源許可，可先經官方來源下載至手機，再用下方「讀取本機模型」匯入，之後不用每次下載。",zipName:"announce-model-mandarin-zipvoice.zip",files:[{label:"sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2",url:"https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2"},{label:"vocos_24khz.onnx",url:"https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos_24khz.onnx"}]}];
+{key:"zh",name:"普通話 ZipVoice Distill INT8",size:"模型約 109 MB＋vocos 約 54 MB",source:"https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models",licence:"按 sherpa-onnx 及 ZipVoice 發布條款",params:"num_steps 4；speed 1.0；v1 為基準，第三句連讀取 v3 做法；句間停頓 0.45 秒",state:"已有 ONNX 及 sherpa-onnx WASM 路線，瀏覽器整合驗證中；GitHub 官方下載未提供跨來源許可，網站改經 Hugging Face 鏡像下載（兩檔大小及 SHA-256 已核對與官方一致），失敗時自動改試官方來源。",zipName:"announce-model-mandarin-zipvoice.zip",files:[{label:"sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2",url:"https://huggingface.co/bagusindrawanhardi/dreamwhisper-models/resolve/main/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2",urls:["https://huggingface.co/bagusindrawanhardi/dreamwhisper-models/resolve/main/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2","https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2"]},{label:"vocos_24khz.onnx",url:"https://huggingface.co/bagusindrawanhardi/dreamwhisper-models/resolve/main/vocos_24khz.onnx",urls:["https://huggingface.co/bagusindrawanhardi/dreamwhisper-models/resolve/main/vocos_24khz.onnx","https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos_24khz.onnx"]}]}];
 let pregenerating=false;
 let renderSeq=0;
 function status(t){const e=$("voiceStatus");if(e)e.textContent=t;}
@@ -57,8 +57,8 @@ async function storedInfo(m,f){
   if(file.size>0)return{source:"OPFS",size:file.size};}catch(e){}}
  const rec=await idbGet("modelFiles",m.key+"/"+f.label).catch(()=>null);
  if(rec&&rec.blob)return{source:"IndexedDB",size:rec.blob.size};
- try{const c=await caches.open(CLONE_CACHE);const hit=await c.match(f.url);
-  if(hit)return{source:"Cache API",size:+hit.headers.get("content-length")||0};}catch(e){}
+ try{const c=await caches.open(CLONE_CACHE);for(const u of (f.urls||[f.url])){const hit=await c.match(u);
+  if(hit)return{source:"Cache API",size:+hit.headers.get("content-length")||0};}}catch(e){}
  return null;}
 async function storedCount(m){let n=0,bytes=0;
  for(const f of m.files){const s=await storedInfo(m,f);if(s){n++;bytes+=s.size||0;}}
@@ -72,34 +72,39 @@ async function saveStreamToOpfs(m,f,res,onProgress){
    await writable.write(value);got+=value.length;onProgress(got,total);}
   await writable.close();return true;}
  catch(e){try{await writable.abort();}catch(_){}throw e;}}
-async function downloadClone(m,ui){
+async function downloadClone(m,ui,opts){
  if(!$("voiceConsent")||!$("voiceConsent").checked){consentPopup("你尚未勾選同意聲明，因此報站功能不會生效，模型亦不能下載。請先勾選同意聲明，或按「同意並一鍵啟用」。");return{ok:false,failed:m.files.map(f=>f.label)};}
  const cache=await caches.open(CLONE_CACHE);const failed=[];
  let fileIdx=0;
  for(const f of m.files){fileIdx++;
   const have=await storedInfo(m,f);
   if(have){ui.set(fileIdx,m.files.length,1,f.label+" 已在本機，略過");continue;}
-  ui.set(fileIdx,m.files.length,0,"連接官方來源："+f.label);
-  const started=Date.now();
-  const onProgress=(got,total)=>{const secs=Math.max(.1,(Date.now()-started)/1000),speed=got/secs;
+  ui.set(fileIdx,m.files.length,0,"連接下載來源："+f.label);
+  const started=Date.now();let lastUi=0;
+  const onProgress=(got,total)=>{const now=Date.now();
+   if(now-lastUi<300&&(!total||got<total))return;lastUi=now;
+   const secs=Math.max(.1,(now-started)/1000),speed=got/secs;
    ui.set(fileIdx,m.files.length,total?got/total:0,"下載中 "+f.label+"："+fmt(got)+(total?" / "+fmt(total)+"（"+Math.round(got/total*100)+"%）":"")+"，約 "+fmt(speed)+"/秒");};
   let done=false,lastErr=null;
-  for(let attempt=0;attempt<2&&!done;attempt++){
-   try{const res=await fetch(f.url);if(!res.ok)throw new Error("HTTP "+res.status);
-    if(attempt===0){done=await saveStreamToOpfs(m,f,res,onProgress);}
-    if(!done){ /* OPFS 不可用或中途失敗：重新 fetch，避免使用已消耗串流 */
-     const res2=attempt===0?await fetch(f.url):res;
+  const urls=f.urls||[f.url];
+  for(let attempt=0;attempt<urls.length&&!done;attempt++){
+   const url=urls[attempt];
+   try{const res=await fetch(url);if(!res.ok)throw new Error("HTTP "+res.status);
+    done=await saveStreamToOpfs(m,f,res,onProgress);
+    if(!done){ /* OPFS 不可用：重新 fetch，避免使用已消耗串流 */
+     const res2=await fetch(url);
      if(!res2.ok)throw new Error("HTTP "+res2.status);
      const total=+res2.headers.get("content-length")||0,clone=res2.clone(),reader=res2.body.getReader();let got=0;
-     const put=cache.put(f.url,clone);
+     const put=cache.put(url,clone);
      for(;;){const r=await reader.read();if(r.done)break;got+=r.value.length;onProgress(got,total);}
      await put;done=true;}}
-   catch(e){lastErr=e;}}
+   catch(e){lastErr=e;
+    if(attempt+1<urls.length)ui.set(fileIdx,m.files.length,0,f.label+" 此來源未能下載，改試後備來源");}}
   if(done)ui.set(fileIdx,m.files.length,1,f.label+" 已保存於本機");
   else{failed.push(f.label);ui.set(fileIdx,m.files.length,0,f.label+" 未能直接下載（"+(lastErr?lastErr.message:"")+"），繼續其餘檔案");}}
  const sc=await storedCount(m);
  ui.set(m.files.length,m.files.length,failed.length?0:1,m.name+" 本機 "+sc.n+" / "+m.files.length+" 個檔案"+(failed.length?"；未完成："+failed.join("、")+"。可按直接下載連結下載後匯入":"，已齊全，之後不用每次下載。"));
- status(m.name+" 下載完成 "+sc.n+"/"+m.files.length+"。");renderCloneModels();
+ status(m.name+" 下載完成 "+sc.n+"/"+m.files.length+"。");if(!(opts&&opts.skipRender))renderCloneModels();
  return{ok:!failed.length,failed};}
 async function importLocalFiles(m,fileList,ui){
  const files=Array.from(fileList||[]);if(!files.length)return;
@@ -142,7 +147,7 @@ async function clearModel(m){
  for(const f of m.files){
   if(dir)try{await dir.removeEntry(opfsName(m,f));}catch(e){}
   await idbDelete("modelFiles",m.key+"/"+f.label).catch(()=>{});
-  await cache.delete(f.url);}
+  for(const u of (f.urls||[f.url]))await cache.delete(u);}
  status(m.name+" 本機模型已清除。");renderCloneModels();}
 
 async function storedBlob(m,f){
@@ -151,8 +156,8 @@ async function storedBlob(m,f){
   if(file.size>0)return file;}catch(e){}}
  const rec=await idbGet("modelFiles",m.key+"/"+f.label).catch(()=>null);
  if(rec&&rec.blob)return rec.blob;
- try{const c=await caches.open(CLONE_CACHE);const hit=await c.match(f.url);
-  if(hit)return await hit.blob();}catch(e){}
+ try{const c=await caches.open(CLONE_CACHE);for(const u of (f.urls||[f.url])){const hit=await c.match(u);
+  if(hit)return await hit.blob();}}catch(e){}
  return null;}
 let ortPromise=null;
 function loadOrt(){if(window.ort)return Promise.resolve(window.ort);
@@ -228,7 +233,7 @@ async function generateEnglish(ui){
   a.textContent="下載生成音檔";box.appendChild(a);}
  ui.set(2,2,1,"英文生成完成：音訊 "+r.duration.toFixed(1)+" 秒，用時 "+r.seconds.toFixed(0)+" 秒。");
  status("英文瀏覽器生成完成。");}
-async function renderCloneModels(){const box=$("cloneModels");if(!box)return;const seq=++renderSeq;box.textContent="";
+async function renderCloneModels(){const box=$("cloneModels");if(!box)return;const seq=++renderSeq;const fragment=document.createDocumentFragment();
  const info=document.createElement("p");info.className="hint";
  let storage="";try{const e=await navigator.storage.estimate();
   if(e.quota)storage="；瀏覽器儲存配額約 "+fmt(e.quota)+"，已用約 "+fmt(e.usage||0);}catch(e){}
@@ -237,7 +242,7 @@ async function renderCloneModels(){const box=$("cloneModels");if(!box)return;con
   (navigator.deviceMemory?"；裝置記憶體約 "+navigator.deviceMemory+" GB":"；瀏覽器未提供裝置記憶體數字")+storage+
   "。本機保存方式："+(navigator.storage&&navigator.storage.getDirectory?"OPFS（優先）／IndexedDB／Cache API":"IndexedDB／Cache API")+
   "。iOS Safari 不容許網頁長期讀取任意本機路徑，故首次以檔案選擇器匯入後會複製到網站本機儲存，之後不用每次下載或重新選擇。";
- box.appendChild(info);
+ fragment.appendChild(info);
  for(const m of CLONE_MODELS){const card=document.createElement("div");
   const h=document.createElement("h4");h.textContent=m.name;card.appendChild(h);
   const p=document.createElement("p");p.className="hint";
@@ -246,11 +251,11 @@ async function renderCloneModels(){const box=$("cloneModels");if(!box)return;con
    " 本機已保存："+sc.n+" / "+m.files.length+" 個檔案"+(sc.bytes?"，約 "+fmt(sc.bytes):"")+"。";
   card.appendChild(p);
   const prog=document.createElement("progress");prog.max=100;prog.value=sc.n===m.files.length?100:0;
-  prog.hidden=sc.n!==m.files.length;prog.style.width="100%";card.appendChild(prog);
-  const progText=document.createElement("div");progText.className="status";
+  prog.className="clone-progress";card.appendChild(prog);
+  const progText=document.createElement("div");progText.className="status clone-progress-text";
   progText.textContent=sc.n===m.files.length?"下載進度：已齊全（100%），之後由本機讀取。":"";
   card.appendChild(progText);
-  const ui={set(idx,total,frac,text){prog.hidden=false;
+  const ui={set(idx,total,frac,text){
    prog.value=Math.round(((idx-1)+Math.max(0,Math.min(1,frac)))/total*100);
    progText.textContent="進度：檔案 "+idx+" / "+total+"，整體 "+prog.value+"%。"+text;}};
   const row=document.createElement("div");row.className="row";
@@ -304,7 +309,11 @@ async function renderCloneModels(){const box=$("cloneModels");if(!box)return;con
    a.setAttribute("download",baseName(f.label));a.textContent=f.label;
    li.appendChild(a);ul.appendChild(li);}
   dlBox.appendChild(ul);card.appendChild(dlBox);
-  box.appendChild(card);}}
+  fragment.appendChild(card);}
+ if(seq!==renderSeq)return;
+ const scrollY=window.scrollY;
+ box.replaceChildren(fragment);
+ if(Math.abs(window.scrollY-scrollY)>1)window.scrollTo(0,scrollY);}
 function exportPresets(){const data={version:2,architecture:"models downloaded or imported by user device; website provides presets only; fixed/device voices disabled",
  models:CLONE_MODELS.map(m=>({key:m.key,name:m.name,source:m.source,size:m.size,licence:m.licence,params:m.params,state:m.state,files:m.files}))};
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
@@ -341,14 +350,17 @@ async function oneClick(){
  if(btn)btn.disabled=true; if(prog){prog.hidden=false;prog.value=0;}
  const total=CLONE_MODELS.reduce((a,m)=>a+m.files.length,0);let base=0;const failed=[];
  try{for(const m of CLONE_MODELS){
+   let lastUi=0;
    const ui={set(idx,tot,frac,text){const pct=Math.round((base+(idx-1)+Math.max(0,Math.min(1,frac)))/total*100);
-    if(prog)prog.value=pct; if(st)st.textContent="一鍵啟用進度 "+pct+"%："+m.name+" "+text;}};
-   const r=await downloadClone(m,ui); if(r&&r.failed&&r.failed.length)failed.push(m.name+"（"+r.failed.length+" 檔）");
+    if(prog)prog.value=pct;
+    const now=Date.now();if(now-lastUi>=300||pct>=100){lastUi=now;
+     if(st)st.textContent="一鍵啟用進度 "+pct+"%："+m.name+" "+text;}}};
+   const r=await downloadClone(m,ui,{skipRender:true}); if(r&&r.failed&&r.failed.length)failed.push(m.name+"（"+r.failed.length+" 檔）");
    base+=m.files.length;}
   if(prog)prog.value=100;
   if(st)st.textContent=failed.length?("已啟用；以下模型未齊全："+failed.join("；")+"。其餘已保存於本機，之後開啟動態屏會自動預生成。")
    :"已啟用，三語模型已保存於本機，之後開啟動態屏會自動預生成，不用再下載。";
-  status(st?st.textContent:""); await pregenerate("enable");}
+  status(st?st.textContent:""); renderCloneModels(); await pregenerate("enable");}
  catch(e){if(st)st.textContent="一鍵啟用未完成："+e.message;status("失敗："+e.message);}
  finally{if(btn)btn.disabled=false;}}
 function renderPlayers(){const box=$("voicePlayers");if(!box)return;box.textContent="";

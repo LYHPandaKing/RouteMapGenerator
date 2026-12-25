@@ -174,3 +174,8 @@ header { position: relative; }
 .voice-consent-dialog p { margin: 0 0 18px; line-height: 1.6; }
 .voice-consent-dialog .row { justify-content: flex-end; flex-wrap: wrap; }
 .voice-consent-dialog button { flex: 1 1 140px; }
+
+/* 模型下載進度固定高度，更新文字時畫面不跳動 */
+#cloneModels .clone-progress { display:block; width:100%; height:18px; margin:8px 0 4px; }
+#cloneModels .clone-progress-text { min-height:42px; line-height:1.55; overflow-wrap:anywhere; }
+#voiceOneClickStatus { min-height:42px; line-height:1.55; overflow-wrap:anywhere; }
