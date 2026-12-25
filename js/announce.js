@@ -84,4 +84,5 @@ if(foot)foot.addEventListener("click",()=>{clicks++;clearTimeout(timer);
 timer=setTimeout(()=>clicks=0,2000);if(clicks>=5){clicks=0;show();}});
 if(location.hash.includes("announce"))show();});
 window.__announceGenerate=generate;
+window.__announceItems=()=>items;
 })();
