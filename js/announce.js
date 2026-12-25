@@ -53,7 +53,8 @@ function saved(){try{return JSON.parse(APP.project.announceText||"{}");}catch(e)
 function persist(){const s=saved();s[dir]=items;APP.project.announceText=JSON.stringify(s);
 if(typeof scheduleDraftSave==="function")scheduleDraftSave();}
 function load(){if(typeof uiToProject==="function")uiToProject();
-const s=saved();items=Array.isArray(s[dir])&&s[dir].length?s[dir]:generate(APP.project,dir);render();}
+const s=saved();items=Array.isArray(s[dir])&&s[dir].length?s[dir]:generate(APP.project,dir);render();
+document.dispatchEvent(new CustomEvent("announce-items-changed"));}
 function render(){const box=$("announceItems");if(!box)return;box.textContent="";
 $("announceDir").value=dir;
 if(mode==="whole"){LANGS.forEach(([k,name])=>{const lab=document.createElement("label");
@@ -82,7 +83,7 @@ if(!$("announceCard"))return;
 $("announceDir").addEventListener("change",e=>{dir=e.target.value;load();});
 $("announceMode").addEventListener("change",e=>{mode=e.target.value;render();});
 $("announceRegen").addEventListener("click",()=>{if(typeof uiToProject==="function")uiToProject();
-items=generate(APP.project,dir);persist();render();
+items=generate(APP.project,dir);persist();render();document.dispatchEvent(new CustomEvent("announce-items-changed"));
 $("announceStatus").textContent="已按現時站名重新生成。";});
 let clicks=0,timer=null;const foot=document.querySelector("footer");
 if(foot){foot.style.touchAction="manipulation";foot.style.padding="12px 4px";foot.style.cursor="pointer";
