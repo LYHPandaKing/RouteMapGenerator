@@ -166,7 +166,8 @@ function sanitizeProjectData(input, options) {
             base.interchangeText, 20000, true),
         fareNoteText: cleanString(input.fareNoteText, base.fareNoteText,
             20000, true),
-        effectiveDate: cleanString(input.effectiveDate, base.effectiveDate, 100)
+        effectiveDate: cleanString(input.effectiveDate, base.effectiveDate, 100),
+        announceText: cleanString(input.announceText, base.announceText, 200000, true)
     };
 }
 

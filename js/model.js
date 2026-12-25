@@ -140,7 +140,8 @@ function defaultProject() {
         fareText: "",
         interchangeText: "",
         fareNoteText: "",
-        effectiveDate: ""
+        effectiveDate: "",
+        announceText: ""
     };
 }
 
