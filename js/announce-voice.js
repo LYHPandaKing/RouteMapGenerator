@@ -57,34 +57,34 @@ async function saveStreamToOpfs(m,f,res,onProgress){
   await writable.close();return true;}
  catch(e){try{await writable.abort();}catch(_){}throw e;}}
 async function downloadClone(m,ui){
- if(!$("voiceConsent")||!$("voiceConsent").checked){status("請先勾選同意聲明。");return;}
- const cache=await caches.open(CLONE_CACHE);
+ if(!$("voiceConsent")||!$("voiceConsent").checked){status("請先勾選同意聲明，或按上方一鍵啟用。");return{ok:false,failed:m.files.map(f=>f.label)};}
+ const cache=await caches.open(CLONE_CACHE);const failed=[];
  let fileIdx=0;
  for(const f of m.files){fileIdx++;
   const have=await storedInfo(m,f);
-  if(have){ui.set(fileIdx,m.files.length,1,f.label+" 已在本機（"+have.source+"），略過下載");continue;}
+  if(have){ui.set(fileIdx,m.files.length,1,f.label+" 已在本機，略過");continue;}
   ui.set(fileIdx,m.files.length,0,"連接官方來源："+f.label);
-  let res;try{res=await fetch(f.url);}catch(e){
-   throw new Error(f.label+" 無法由瀏覽器直接下載。請經官方來源下載至手機，再用「讀取本機模型」匯入，之後不用每次下載。");}
-  if(!res.ok)throw new Error(f.label+" 下載失敗 HTTP "+res.status);
   const started=Date.now();
-  const onProgress=(got,total)=>{
-   const secs=Math.max(0.1,(Date.now()-started)/1000),speed=got/secs;
-   const pct=total?Math.round(got/total*100):null;
-   const eta=total&&speed>0?Math.max(0,Math.round((total-got)/speed)):null;
-   ui.set(fileIdx,m.files.length,total?got/total:0,
-    "下載中 "+f.label+"："+fmt(got)+(total?" / "+fmt(total)+"（"+pct+"%）":"")+
-    "，速度約 "+fmt(speed)+"/秒"+(eta!==null?"，預計尚餘 "+eta+" 秒":""));};
-  const saved=await saveStreamToOpfs(m,f,res,onProgress).catch(()=>false);
-  if(!saved){
-   /* OPFS 不可用：串流寫入 Cache API，同時以 clone 讀取進度，不把整個模型載入記憶體 */
-   const total=+res.headers.get("content-length")||0,clone=res.clone(),reader=res.body.getReader();
-   let got=0;const put=cache.put(f.url,clone);
-   for(;;){const{done,value}=await reader.read();if(done)break;got+=value.length;onProgress(got,total);}
-   await put;}
-  ui.set(fileIdx,m.files.length,1,f.label+" 已保存於本機");}
- ui.set(m.files.length,m.files.length,1,m.name+" 已齊全保存於本機，之後不用每次下載。");
- status(m.name+" 已保存於本機。"+m.state);renderCloneModels();}
+  const onProgress=(got,total)=>{const secs=Math.max(.1,(Date.now()-started)/1000),speed=got/secs;
+   ui.set(fileIdx,m.files.length,total?got/total:0,"下載中 "+f.label+"："+fmt(got)+(total?" / "+fmt(total)+"（"+Math.round(got/total*100)+"%）":"")+"，約 "+fmt(speed)+"/秒");};
+  let done=false,lastErr=null;
+  for(let attempt=0;attempt<2&&!done;attempt++){
+   try{const res=await fetch(f.url);if(!res.ok)throw new Error("HTTP "+res.status);
+    if(attempt===0){done=await saveStreamToOpfs(m,f,res,onProgress);}
+    if(!done){ /* OPFS 不可用或中途失敗：重新 fetch，避免使用已消耗串流 */
+     const res2=attempt===0?await fetch(f.url):res;
+     if(!res2.ok)throw new Error("HTTP "+res2.status);
+     const total=+res2.headers.get("content-length")||0,clone=res2.clone(),reader=res2.body.getReader();let got=0;
+     const put=cache.put(f.url,clone);
+     for(;;){const r=await reader.read();if(r.done)break;got+=r.value.length;onProgress(got,total);}
+     await put;done=true;}}
+   catch(e){lastErr=e;}}
+  if(done)ui.set(fileIdx,m.files.length,1,f.label+" 已保存於本機");
+  else{failed.push(f.label);ui.set(fileIdx,m.files.length,0,f.label+" 未能直接下載（"+(lastErr?lastErr.message:"")+"），繼續其餘檔案");}}
+ const sc=await storedCount(m);
+ ui.set(m.files.length,m.files.length,failed.length?0:1,m.name+" 本機 "+sc.n+" / "+m.files.length+" 個檔案"+(failed.length?"；未完成："+failed.join("、")+"。可按直接下載連結下載後匯入":"，已齊全，之後不用每次下載。"));
+ status(m.name+" 下載完成 "+sc.n+"/"+m.files.length+"。");renderCloneModels();
+ return{ok:!failed.length,failed};}
 async function importLocalFiles(m,fileList,ui){
  const files=Array.from(fileList||[]);if(!files.length)return;
  const byBase={};files.forEach(fl=>{byBase[baseName(fl.name||fl.webkitRelativePath)]=fl;});
@@ -174,7 +174,9 @@ async function testInference(m,ui){
 
 async function downloadModelZip(m,ui){
  if(!$("voiceConsent")||!$("voiceConsent").checked){status("請先勾選同意聲明。");return;}
- const r=await window.ModelZip.downloadZip(m.zipName,m.files,ui.set);
+ const files=[];for(const f of m.files){const b=await storedBlob(m,f);
+  files.push(b?{label:f.label,blob:b}:{label:f.label,url:f.url});}
+ const r=await window.ModelZip.downloadZip(m.zipName,files,ui.set);
  ui.set(m.files.length,m.files.length,1,m.name+" zip 已打包下載（"+fmt(r.bytes)+"，"+r.files+" 個檔案）。之後可用「讀取本機模型」匯入此 zip，不用逐檔選擇。");
  status(m.name+" zip 下載完成。");}
 async function importZip(m,file,ui){
@@ -315,6 +317,23 @@ async function pregenerate(reason){
   /* 三語克隆瀏覽器推理管線仍整合中：佇列已建立，不以固定／內置聲線冒充生成。 */
   status("模型已齊全，"+jobs.length+" 項報站已自動排入預生成佇列；三語克隆瀏覽器推理管線整合中，完成前不會以固定或內置聲線冒充生成。");
  }finally{pregenerating=false;}}
+async function oneClick(){
+ const btn=$("voiceOneClick"),prog=$("voiceOneClickProgress"),st=$("voiceOneClickStatus");
+ const consent=$("voiceConsent"),en=$("voiceEnabled");
+ if(consent)consent.checked=true; if(en)en.checked=true; setEnabled(true);
+ if(btn)btn.disabled=true; if(prog){prog.hidden=false;prog.value=0;}
+ const total=CLONE_MODELS.reduce((a,m)=>a+m.files.length,0);let base=0;const failed=[];
+ try{for(const m of CLONE_MODELS){
+   const ui={set(idx,tot,frac,text){const pct=Math.round((base+(idx-1)+Math.max(0,Math.min(1,frac)))/total*100);
+    if(prog)prog.value=pct; if(st)st.textContent="一鍵啟用進度 "+pct+"%："+m.name+" "+text;}};
+   const r=await downloadClone(m,ui); if(r&&r.failed&&r.failed.length)failed.push(m.name+"（"+r.failed.length+" 檔）");
+   base+=m.files.length;}
+  if(prog)prog.value=100;
+  if(st)st.textContent=failed.length?("已啟用；以下模型未齊全："+failed.join("；")+"。其餘已保存於本機，之後開啟動態屏會自動預生成。")
+   :"已啟用，三語模型已保存於本機，之後開啟動態屏會自動預生成，不用再下載。";
+  status(st?st.textContent:""); await pregenerate("enable");}
+ catch(e){if(st)st.textContent="一鍵啟用未完成："+e.message;status("失敗："+e.message);}
+ finally{if(btn)btn.disabled=false;}}
 function renderPlayers(){const box=$("voicePlayers");if(!box)return;box.textContent="";
  items().forEach((it,idx)=>{const row=document.createElement("div");row.className="voice-row";
   const lab=document.createElement("span");lab.className="voice-stop";lab.textContent=(idx+1)+". "+it.label;row.appendChild(lab);
@@ -336,6 +355,7 @@ document.addEventListener("DOMContentLoaded",()=>{
    setEnabled(en.checked);
    status(en.checked?"報站功能已啟用：開啟動態顯示屏時會自動預生成報站聲。":"報站功能已停用。");
    if(en.checked)pregenerate("enable");});}
+ const oc=$("voiceOneClick");if(oc)oc.addEventListener("click",oneClick);
  const q=$("voiceQueue");
  if(q)q.addEventListener("click",()=>pregenerate("manual"));
  try{const ch=new BroadcastChannel("rmg-display");

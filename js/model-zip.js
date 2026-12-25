@@ -13,10 +13,16 @@ function dosTime(d){return{time:((d.getHours()&31)<<11)|((d.getMinutes()&63)<<5)
  date:(((Math.max(1980,d.getFullYear())-1980)&127)<<9)|(((d.getMonth()+1)&15)<<5)|(d.getDate()&31)};}
 async function downloadZip(zipName,files,progress){
  /* files: [{label,url}] 或 [{label,blob}] */
- if(!window.showSaveFilePicker)
-  throw new Error("此瀏覽器不支援串流儲存大檔案（iPhone Safari 限制），模型 zip 太大不能在記憶體打包。請改用「下載至本機」逐檔下載快取，或在桌面 Chrome 打包 zip。");
- const handle=await window.showSaveFilePicker({suggestedName:zipName,
-  types:[{description:"ZIP",accept:{"application/zip":[".zip"]}}]});
+ let handle=null,opfsFile=null;
+ if(window.showSaveFilePicker){
+  handle=await window.showSaveFilePicker({suggestedName:zipName,
+   types:[{description:"ZIP",accept:{"application/zip":[".zip"]}}]});}
+ else if(navigator.storage&&navigator.storage.getDirectory){
+  /* iPhone Safari：串流寫入 OPFS，再以檔案連結下載，不載入記憶體 */
+  const root=await navigator.storage.getDirectory();
+  const dir=await root.getDirectoryHandle("announce-zips",{create:true});
+  handle=await dir.getFileHandle(zipName,{create:true});opfsFile=handle;}
+ else throw new Error("此瀏覽器不支援串流儲存大檔案。請改用「下載至本機」逐檔下載快取。");
  const writable=await handle.createWritable();
  let offset=0;const central=[];const enc=new TextEncoder();
  const write=async chunk=>{await writable.write(chunk);offset+=chunk.length;};
@@ -60,6 +66,10 @@ async function downloadZip(zipName,files,progress){
   end.setUint32(12,offset-cdStart,true);end.setUint32(16,cdStart,true);
   await write(new Uint8Array(end.buffer));
   await writable.close();
+  if(opfsFile){const file=await opfsFile.getFile();
+   const url=URL.createObjectURL(file);const a=document.createElement("a");
+   a.href=url;a.download=zipName;document.body.appendChild(a);a.click();a.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),60000);}
   return{bytes:offset,files:central.length};}
  catch(e){try{await writable.abort();}catch(_){}throw e;}}
 async function readZipEntries(file){
