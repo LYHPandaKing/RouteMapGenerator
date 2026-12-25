@@ -10,6 +10,7 @@ const CLONE_MODELS=[
 {key:"en",name:"英文 Qwen3-TTS v3 基準（ONNX INT4 瀏覽器原型）",size:"ONNX 子集約 1.34 GB；運行記憶體估計 1.5–2.5 GB，iPhone Safari 可能被系統終止，桌面 Chrome WebGPU 較穩妥",source:"https://huggingface.co/wavekat/Qwen3-TTS-0.6B-Base-ONNX",licence:"Apache-2.0（Qwen3-TTS 權重及 ONNX 匯出）",params:window.QwenEn?window.QwenEn.params:"temperature 0.7；seed 20261225",state:"瀏覽器生成原型已接通：下載 ONNX 子集後，可在本機生成英文歡迎詞；參考聲線 preset 已內置，毋須匯入。text_embedding 1.24 GB 不全下載，生成時逐行 Range 取用。",zipName:"announce-model-english-qwen3-tts.zip",files:window.QwenEn?window.QwenEn.FILES:[]},
 {key:"zh",name:"普通話 ZipVoice Distill INT8",size:"模型約 109 MB＋vocos 約 54 MB",source:"https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models",licence:"按 sherpa-onnx 及 ZipVoice 發布條款",params:"num_steps 4；speed 1.0；v1 為基準，第三句連讀取 v3 做法；句間停頓 0.45 秒",state:"已有 ONNX 及 sherpa-onnx WASM 路線，瀏覽器整合驗證中；GitHub 官方下載未提供跨來源許可，可先經官方來源下載至手機，再用下方「讀取本機模型」匯入，之後不用每次下載。",zipName:"announce-model-mandarin-zipvoice.zip",files:[{label:"sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2",url:"https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2"},{label:"vocos_24khz.onnx",url:"https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos_24khz.onnx"}]}];
 let pregenerating=false;
+let renderSeq=0;
 function status(t){const e=$("voiceStatus");if(e)e.textContent=t;}
 function fmt(b){if(!isFinite(b))return"未知";if(b>=1073741824)return(b/1073741824).toFixed(2)+" GB";return(b/1048576).toFixed(1)+" MB";}
 function baseName(p){return String(p||"").split(/[\\/]/).pop();}
@@ -212,10 +213,11 @@ async function generateEnglish(ui){
   a.textContent="下載生成音檔";box.appendChild(a);}
  ui.set(2,2,1,"英文生成完成：音訊 "+r.duration.toFixed(1)+" 秒，用時 "+r.seconds.toFixed(0)+" 秒。");
  status("英文瀏覽器生成完成。");}
-async function renderCloneModels(){const box=$("cloneModels");if(!box)return;box.textContent="";
+async function renderCloneModels(){const box=$("cloneModels");if(!box)return;const seq=++renderSeq;box.textContent="";
  const info=document.createElement("p");info.className="hint";
  let storage="";try{const e=await navigator.storage.estimate();
   if(e.quota)storage="；瀏覽器儲存配額約 "+fmt(e.quota)+"，已用約 "+fmt(e.usage||0);}catch(e){}
+ if(seq!==renderSeq)return;
  info.textContent="裝置檢查：WebGPU "+(navigator.gpu?"可用":"未偵測到")+
   (navigator.deviceMemory?"；裝置記憶體約 "+navigator.deviceMemory+" GB":"；瀏覽器未提供裝置記憶體數字")+storage+
   "。本機保存方式："+(navigator.storage&&navigator.storage.getDirectory?"OPFS（優先）／IndexedDB／Cache API":"IndexedDB／Cache API")+
@@ -224,7 +226,7 @@ async function renderCloneModels(){const box=$("cloneModels");if(!box)return;box
  for(const m of CLONE_MODELS){const card=document.createElement("div");
   const h=document.createElement("h4");h.textContent=m.name;card.appendChild(h);
   const p=document.createElement("p");p.className="hint";
-  const sc=await storedCount(m);
+  const sc=await storedCount(m);if(seq!==renderSeq)return;
   p.textContent=m.size+"。授權："+m.licence+"。預調參數："+m.params+"。狀態："+m.state+
    " 本機已保存："+sc.n+" / "+m.files.length+" 個檔案"+(sc.bytes?"，約 "+fmt(sc.bytes):"")+"。";
   card.appendChild(p);
