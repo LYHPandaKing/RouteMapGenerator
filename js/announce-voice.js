@@ -238,18 +238,19 @@ async function renderCloneModels(){const box=$("cloneModels");if(!box)return;con
  let storage="";try{const e=await navigator.storage.estimate();
   if(e.quota)storage="；瀏覽器儲存配額約 "+fmt(e.quota)+"，已用約 "+fmt(e.usage||0);}catch(e){}
  if(seq!==renderSeq)return;
- info.textContent="裝置檢查：WebGPU "+(navigator.gpu?"可用":"未偵測到")+
-  (navigator.deviceMemory?"；裝置記憶體約 "+navigator.deviceMemory+" GB":"；瀏覽器未提供裝置記憶體數字")+storage+
-  "。本機保存方式："+(navigator.storage&&navigator.storage.getDirectory?"OPFS（優先）／IndexedDB／Cache API":"IndexedDB／Cache API")+
-  "。iOS Safari 不容許網頁長期讀取任意本機路徑，故首次以檔案選擇器匯入後會複製到網站本機儲存，之後不用每次下載或重新選擇。";
+ info.textContent="WebGPU "+(navigator.gpu?"可用":"未偵測到")+storage+"。匯入的模型會保存於本機，之後不用每次下載。";
  fragment.appendChild(info);
  for(const m of CLONE_MODELS){const card=document.createElement("div");
   const h=document.createElement("h4");h.textContent=m.name;card.appendChild(h);
   const p=document.createElement("p");p.className="hint";
   const sc=await storedCount(m);if(seq!==renderSeq)return;
-  p.textContent=m.size+"。授權："+m.licence+"。預調參數："+m.params+"。狀態："+m.state+
-   " 本機已保存："+sc.n+" / "+m.files.length+" 個檔案"+(sc.bytes?"，約 "+fmt(sc.bytes):"")+"。";
+  p.textContent=m.size+"。本機已保存："+sc.n+" / "+m.files.length+" 個檔案"+(sc.bytes?"，約 "+fmt(sc.bytes):"")+"。";
   card.appendChild(p);
+  const det=document.createElement("details");det.className="announce-fold";
+  const dsum=document.createElement("summary");dsum.textContent="詳情";det.appendChild(dsum);
+  const dp=document.createElement("p");dp.className="hint";
+  dp.textContent="授權："+m.licence+"。預調參數："+m.params+"。狀態："+m.state;
+  det.appendChild(dp);card.appendChild(det);
   const prog=document.createElement("progress");prog.max=100;prog.value=sc.n===m.files.length?100:0;
   prog.className="clone-progress";card.appendChild(prog);
   const progText=document.createElement("div");progText.className="status clone-progress-text";
@@ -258,8 +259,8 @@ async function renderCloneModels(){const box=$("cloneModels");if(!box)return;con
   const ui={set(idx,total,frac,text){
    prog.value=Math.round(((idx-1)+Math.max(0,Math.min(1,frac)))/total*100);
    progText.textContent="進度：檔案 "+idx+" / "+total+"，整體 "+prog.value+"%。"+text;}};
-  const row=document.createElement("div");row.className="row";
-  const src=document.createElement("a");src.href=m.source;src.target="_blank";src.rel="noopener";
+  const row=document.createElement("div");row.className="model-actions";
+  const src=document.createElement("a");src.className="model-action-link";src.href=m.source;src.target="_blank";src.rel="noopener";
   src.textContent="官方來源";row.appendChild(src);
   const dl=document.createElement("button");dl.type="button";dl.textContent="下載至本機";
   dl.addEventListener("click",()=>{dl.disabled=true;
@@ -288,7 +289,7 @@ async function renderCloneModels(){const box=$("cloneModels");if(!box)return;con
    const ta=document.createElement("textarea");ta.id="enGenText";ta.rows=3;ta.style.width="100%";
    ta.value="Dear passengers, on behalf of Kowloon Motor Bus Company, I would like to welcome you on board our route number 16 to Lam Tin, Kwong Tin Estate.";
    genBox.appendChild(ta);
-   const grow=document.createElement("div");grow.className="row";
+   const grow=document.createElement("div");grow.className="model-actions";
    const genBtn=document.createElement("button");genBtn.type="button";genBtn.textContent="生成英文歡迎詞";
    genBtn.addEventListener("click",()=>{genBtn.disabled=true;
     generateEnglish(ui).catch(e=>{status("失敗："+e.message);
@@ -298,10 +299,10 @@ async function renderCloneModels(){const box=$("cloneModels");if(!box)return;con
    const result=document.createElement("div");result.id="enGenResult";genBox.appendChild(result);
    card.appendChild(genBox);}
   const dlBox=document.createElement("details");
-  const sum=document.createElement("summary");sum.textContent="直接下載連結（自行下載至手機）";
+  const sum=document.createElement("summary");sum.textContent="直接下載連結";
   dlBox.appendChild(sum);
   const note=document.createElement("p");note.className="hint";
-  note.textContent="逐個檔案直接向官方來源下載並保存於手機；下載齊全後按「讀取本機模型」選擇該些檔案或資料夾匯入，之後不用每次下載。亦可按上方「下載至本機」由網站代為下載並顯示進度。";
+  note.textContent="自行下載齊全後，按「讀取本機模型」匯入。";
   dlBox.appendChild(note);
   const ul=document.createElement("ul");
   for(const f of m.files){const li=document.createElement("li");
@@ -346,7 +347,7 @@ async function pregenerate(reason){
 async function oneClick(){
  const btn=$("voiceOneClick"),prog=$("voiceOneClickProgress"),st=$("voiceOneClickStatus");
  const consent=$("voiceConsent"),en=$("voiceEnabled");
- if(consent)consent.checked=true; if(en)en.checked=true; setEnabled(true);
+ if(consent)consent.checked=true; if(en)en.checked=true; setEnabled(true);updateStateBanner();
  if(btn)btn.disabled=true; if(prog){prog.hidden=false;prog.value=0;}
  const total=CLONE_MODELS.reduce((a,m)=>a+m.files.length,0);let base=0;const failed=[];
  try{for(const m of CLONE_MODELS){
@@ -366,22 +367,34 @@ async function oneClick(){
 function renderPlayers(){const box=$("voicePlayers");if(!box)return;box.textContent="";
  items().forEach((it,idx)=>{const row=document.createElement("div");row.className="voice-row";
   const lab=document.createElement("span");lab.className="voice-stop";lab.textContent=(idx+1)+". "+it.label;row.appendChild(lab);
-  for(const name of["廣東話","English","普通話"]){
-   const b=document.createElement("button");b.type="button";b.textContent=name;b.disabled=true;
-   b.title="克隆推理管線整合中";row.appendChild(b);}
+  for(const [short,name] of[["廣","廣東話"],["英","English"],["普","普通話"]]){
+   const b=document.createElement("button");b.type="button";b.textContent=short;b.title=name;b.setAttribute("aria-label",name);b.disabled=true;
+   b.title=name+"（克隆推理管線整合中）";row.appendChild(b);}
   box.appendChild(row);});}
 window.__announcePregenerate=()=>pregenerate("display");
 window.__announceDisplayOpened=()=>pregenerate("display");
 
+function updateStateBanner(){const b=$("announceState");if(b)b.hidden=!enabled();}
 document.addEventListener("DOMContentLoaded",()=>{
- renderCloneModels();
+ renderCloneModels();updateStateBanner();
+ const dirSel=$("announceDir"),dirOut=$("announceDirOut"),dirIn=$("announceDirIn");
+ function syncDirBtns(){const v=dirSel?dirSel.value:"outbound";
+  if(dirOut)dirOut.classList.toggle("primary",v==="outbound");
+  if(dirIn)dirIn.classList.toggle("primary",v==="inbound");}
+ function setDir(v){if(dirSel&&dirSel.value!==v){dirSel.value=v;
+   dirSel.dispatchEvent(new Event("change"));}syncDirBtns();
+  setTimeout(renderPlayers,50);}
+ if(dirOut)dirOut.addEventListener("click",()=>setDir("outbound"));
+ if(dirIn)dirIn.addEventListener("click",()=>setDir("inbound"));
+ if(dirSel)dirSel.addEventListener("change",()=>{syncDirBtns();setTimeout(renderPlayers,50);});
+ syncDirBtns();
  const pe=$("voicePresetExport");if(pe)pe.addEventListener("click",exportPresets);
  const en=$("voiceEnabled"),consent=$("voiceConsent");
  if(en){en.checked=enabled();
   en.addEventListener("change",()=>{
    if(en.checked&&consent&&!consent.checked){en.checked=false;
     consentPopup("你尚未勾選同意聲明，因此報站功能不會生效，模型亦不能下載。請先勾選同意聲明，或按「同意並一鍵啟用」。");return;}
-   setEnabled(en.checked);
+   setEnabled(en.checked);updateStateBanner();
    status(en.checked?"報站功能已啟用：開啟動態顯示屏時會自動預生成報站聲。":"報站功能已停用。");
    if(en.checked)pregenerate("enable");});}
  const oc=$("voiceOneClick");if(oc)oc.addEventListener("click",oneClick);

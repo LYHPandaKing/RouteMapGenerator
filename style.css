@@ -179,3 +179,36 @@ header { position: relative; }
 #cloneModels .clone-progress { display:block; width:100%; height:18px; margin:8px 0 4px; }
 #cloneModels .clone-progress-text { min-height:42px; line-height:1.55; overflow-wrap:anywhere; }
 #voiceOneClickStatus { min-height:42px; line-height:1.55; overflow-wrap:anywhere; }
+
+/* 10. 報站排版：即開即用，掣不爆出畫面，手機一行最多兩個掣 */
+#announceCard { overflow:hidden; }
+#announceCard .announce-state { background:rgba(28,122,46,.10); border:1px solid rgba(28,122,46,.45); border-radius:8px; padding:10px 12px; font-size:14px; line-height:1.55; margin-bottom:10px; }
+#announceCard .announce-intro { margin-top:0; }
+#announceCard .announce-consent { font-weight:400; line-height:1.55; }
+#announceCard .announce-oneclick { display:block; width:100%; min-height:48px; font-size:16px; font-weight:700; margin:10px 0; }
+#announceCard progress { display:block; width:100%; height:18px; margin:8px 0 4px; }
+#announceCard .announce-dir { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0 6px; }
+#announceCard .announce-dir button { width:100%; min-width:0; }
+#announceCard .announce-fold { border:1px solid var(--border); border-radius:8px; padding:4px 12px; margin:10px 0; }
+#announceCard .announce-fold > summary { cursor:pointer; font-weight:600; font-size:15px; padding:10px 0; }
+#announceCard .row { flex-wrap:wrap; }
+#announceCard .row > button { flex:1 1 140px; min-width:0; white-space:normal; }
+#announceCard textarea, #announceCard select { max-width:100%; }
+#cloneModels > div { border-top:1px solid var(--border); padding:10px 0 4px; }
+#cloneModels h4 { margin:4px 0 6px; font-size:15px; overflow-wrap:anywhere; }
+#cloneModels .model-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0; }
+#cloneModels .model-actions > button, #cloneModels .model-actions > a.model-action-link {
+    width:100%; min-width:0; min-height:44px; padding:8px 6px;
+    white-space:normal; overflow-wrap:anywhere; line-height:1.35; text-align:center;
+    display:flex; align-items:center; justify-content:center;
+}
+#cloneModels .model-actions > a.model-action-link {
+    border:1px solid #a33; border-radius:6px; background:var(--btn-bg); color:#d66;
+    font-size:15px; text-decoration:none; font-family:inherit;
+}
+#cloneModels ul { margin:6px 0 10px; padding-left:20px; }
+#cloneModels li { margin:5px 0; overflow-wrap:anywhere; }
+#enGenResult audio { width:100%; margin:8px 0; }
+@media (min-width:981px) {
+    #cloneModels .model-actions { grid-template-columns:repeat(3,1fr); }
+}
