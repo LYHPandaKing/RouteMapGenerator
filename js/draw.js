@@ -214,8 +214,14 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel, position) {
     ctx.fillStyle = "#000";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const tc = terminus.tc || "";
-    const en = (terminus.en || "").toUpperCase();
+    /* 收起補充資料時，起訖點「（循環線）／(CIRCULAR)」字眼一併隱藏，
+       底部循環標籤亦唔顯示（原文保留喺編輯欄） */
+    if (hideSupplement) circularLabel = false;
+    const tc = hideSupplement
+        ? stripCircularWording(terminus.tc || "") : (terminus.tc || "");
+    const en = (hideSupplement
+        ? stripCircularWording(terminus.en || "")
+        : (terminus.en || "")).toUpperCase();
     /* 官方：頂部總站文字靠上貼邊、底部靠下貼邊，唔畀箭頭覆蓋 */
     let textY = position === "bottom" ? y + h - 18 : y + 18;
     if (circularLabel) {
@@ -288,10 +294,19 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel, position) {
    每項按一行／兩行佔不同高度權重，總高度平均分配。 */
 let hideSupplement = false;
 let terminusSplit = false;
-/* 收起站名補充資料：逗號後所在街道、轉車站前綴（文字框保留原文） */
+/* 去除「（循環線）／(循環線)／(CIRCULAR)」字眼 */
+function stripCircularWording(text) {
+    return String(text || "")
+        .replace(/[（(]\s*循環線\s*[）)]/g, "")
+        .replace(/[（(]\s*CIRCULAR\s*[）)]/gi, "")
+        .replace(/\s{2,}/g, " ").trim();
+}
+/* 收起站名補充資料：逗號後所在街道、轉車站前綴、循環線字眼
+   （文字框保留原文） */
 function displayEntry(entry) {
     if (!hideSupplement) return entry;
-    let tc = entry.tc || "", en = entry.en || "";
+    let tc = stripCircularWording(entry.tc || ""),
+        en = stripCircularWording(entry.en || "");
     tc = tc.split(/[,，]/)[0].trim();
     en = en.split(",")[0].trim();
     if (entry.type === "bbi") {
@@ -491,7 +506,10 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     const special = project.layout === "special";
     const topBandH = special ? 84 : 54;
     const bottomBandH = project.layout === "circular"
-        ? (terminusSplit ? 100 : 74) : special ? 84 : 54;
+        ? (hideSupplement
+            ? (terminusSplit ? 74 : 54)
+            : (terminusSplit ? 100 : 74))
+        : special ? 84 : 54;
     const mapTop = y + topBandH;
     const mapBottom = bottomY - bottomBandH;
     const mapH = mapBottom - mapTop;
@@ -1075,10 +1093,10 @@ function timetableOriginRaised(ctx, project, w) {
     const originLong = terminus => {
         if (!terminus) return false;
         setFont(ctx, 15, "bold");
-        const tcW = ctx.measureText(`${terminus.tc || ""}開`).width;
+        const tcW = ctx.measureText(`${hideSupplement ? stripCircularWording(terminus.tc || "") : (terminus.tc || "")}開`).width;
         setFont(ctx, 11.5);
         const enW = ctx.measureText(
-            `From ${(terminus.en || "").toUpperCase()}`).width;
+            `From ${(hideSupplement ? stripCircularWording(terminus.en || "") : (terminus.en || "")).toUpperCase()}`).width;
         /* 撞到先移：中文放不下、或英文縮到最細都放不下才移上 */
         return tcW > colW - 86 || enW > (colW - 76) * 11.5 / 7;
     };
@@ -1144,10 +1162,10 @@ function drawTimetable(ctx, project, x, y, w, h) {
         const tcY = raised ? cy + 37 : cy + 13;
         const enY = raised ? cy + 53 : cy + 31;
         ctx.textAlign = "left";
-        const tcText = `${terminus.tc || ""}開`;
+        const tcText = `${hideSupplement ? stripCircularWording(terminus.tc || "") : (terminus.tc || "")}開`;
         setFont(ctx, fitFontSize(ctx, tcText, nameW, 15, "bold", 10), "bold");
         ctx.fillText(tcText, ox + 10, tcY);
-        const enText = `From ${(terminus.en || "").toUpperCase()}`;
+        const enText = `From ${(hideSupplement ? stripCircularWording(terminus.en || "") : (terminus.en || "")).toUpperCase()}`;
         setFont(ctx, fitFontSize(ctx, enText, nameW, 11.5, "", 7));
         ctx.fillText(enText, ox + 10, enY);
         if (showFreq) {
