@@ -2,7 +2,7 @@
    模型：wavekat ONNX INT4 匯出（Apache-2.0）+ danyalmalik 量化 codec 解碼器。
    網站不託管權重：檔案由用家裝置向 Hugging Face 下載／本機匯入後讀取。
    基準參數（Lo 2026-12-25 定，v3）：整段一次、temperature 0.7、seed 20261225、
-   atempo 0.90、pitch x1.06、loudnorm -16 LUFS。參考聲線 preset 由用家本機匯入，
+   atempo 0.90、pitch x1.06、loudnorm -16 LUFS。參考聲線 preset 已內置，
    不公開散布原錄音。 */
 (function(){
 "use strict";
@@ -216,7 +216,7 @@ function wavBlob(x,sr){
  x.forEach((s,i)=>v.setInt16(44+i*2,Math.max(-32768,Math.min(32767,s*32767)),true));
  return new Blob([buf],{type:"audio/wav"});}
 async function generate(text,getFile,progress){
- if(!preset)throw new Error("未有參考聲線 preset：請先匯入 preset 檔案，或選擇參考錄音建立。");
+ if(!preset)throw new Error("未有內置參考聲線 preset，請重新整理頁面再試。");
  const t0=performance.now(),o=await loadOrt();
  await loadEmbeddings(getFile,progress);
  const tok=await loadTokenizer(getFile);
