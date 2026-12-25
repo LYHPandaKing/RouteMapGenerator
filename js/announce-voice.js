@@ -12,6 +12,21 @@ const CLONE_MODELS=[
 let pregenerating=false;
 let renderSeq=0;
 function status(t){const e=$("voiceStatus");if(e)e.textContent=t;}
+function consentPopup(message){
+ const text=message||"請先勾選同意聲明，或按上方一鍵啟用。";
+ status(text);
+ const dialog=$("voiceConsentDialog"),body=$("voiceConsentDialogText");
+ if(body)body.textContent=text;
+ if(dialog&&typeof dialog.showModal==="function"){
+  if(!dialog.open)dialog.showModal();
+ }else if(dialog){
+  dialog.setAttribute("open","");
+ }else{
+  window.alert(text);
+ }
+ const close=$("voiceConsentDialogClose");
+ if(close)close.focus();
+}
 function fmt(b){if(!isFinite(b))return"未知";if(b>=1073741824)return(b/1073741824).toFixed(2)+" GB";return(b/1048576).toFixed(1)+" MB";}
 function baseName(p){return String(p||"").split(/[\\/]/).pop();}
 function enabled(){try{return localStorage.getItem(ENABLE_KEY)==="1";}catch(e){return false;}}
@@ -58,7 +73,7 @@ async function saveStreamToOpfs(m,f,res,onProgress){
   await writable.close();return true;}
  catch(e){try{await writable.abort();}catch(_){}throw e;}}
 async function downloadClone(m,ui){
- if(!$("voiceConsent")||!$("voiceConsent").checked){status("請先勾選同意聲明，或按上方一鍵啟用。");return{ok:false,failed:m.files.map(f=>f.label)};}
+ if(!$("voiceConsent")||!$("voiceConsent").checked){consentPopup("請先勾選同意聲明，或按上方一鍵啟用。");return{ok:false,failed:m.files.map(f=>f.label)};}
  const cache=await caches.open(CLONE_CACHE);const failed=[];
  let fileIdx=0;
  for(const f of m.files){fileIdx++;
@@ -174,7 +189,7 @@ async function testInference(m,ui){
  try{await sess.release();}catch(e){}}
 
 async function downloadModelZip(m,ui){
- if(!$("voiceConsent")||!$("voiceConsent").checked){status("請先勾選同意聲明。");return;}
+ if(!$("voiceConsent")||!$("voiceConsent").checked){consentPopup("請先勾選同意聲明，或按上方一鍵啟用。");return;}
  const files=[];for(const f of m.files){const b=await storedBlob(m,f);
   files.push(b?{label:f.label,blob:b}:{label:f.label,url:f.url});}
  const r=await window.ModelZip.downloadZip(m.zipName,files,ui.set);
@@ -353,11 +368,26 @@ document.addEventListener("DOMContentLoaded",()=>{
  if(en){en.checked=enabled();
   en.addEventListener("change",()=>{
    if(en.checked&&consent&&!consent.checked){en.checked=false;
-    status("請先勾選同意聲明，才可啟用報站功能。");return;}
+    consentPopup("請先勾選同意聲明，或按上方一鍵啟用。");return;}
    setEnabled(en.checked);
    status(en.checked?"報站功能已啟用：開啟動態顯示屏時會自動預生成報站聲。":"報站功能已停用。");
    if(en.checked)pregenerate("enable");});}
  const oc=$("voiceOneClick");if(oc)oc.addEventListener("click",oneClick);
+ const consentDialog=$("voiceConsentDialog");
+ const consentClose=$("voiceConsentDialogClose");
+ if(consentClose)consentClose.addEventListener("click",()=>{
+  if(consentDialog&&typeof consentDialog.close==="function")consentDialog.close();
+  else if(consentDialog)consentDialog.removeAttribute("open");
+  const consentBox=$("voiceConsent");if(consentBox)consentBox.focus();});
+ const consentOneClick=$("voiceConsentDialogOneClick");
+ if(consentOneClick)consentOneClick.addEventListener("click",()=>{
+  if(consentDialog&&typeof consentDialog.close==="function")consentDialog.close();
+  else if(consentDialog)consentDialog.removeAttribute("open");
+  oneClick();});
+ if(consentDialog)consentDialog.addEventListener("click",e=>{
+  const r=consentDialog.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)
+   consentDialog.close();});
  const q=$("voiceQueue");
  if(q)q.addEventListener("click",()=>pregenerate("manual"));
  try{const ch=new BroadcastChannel("rmg-display");
