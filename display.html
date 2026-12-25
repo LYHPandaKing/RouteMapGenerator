@@ -232,7 +232,7 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=283"></script>
+<script src="js/eta.js?v=284"></script>
 <script>
 "use strict";
 var project = null;
@@ -2951,6 +2951,7 @@ window.addEventListener("storage", function (e) {
     var am = location.hash.match(/&at=(\d+)/);
     if (am) appliedSavedAt = Number(am[1]);
     project = await decodeShare(m[1]);
+    try { if (displayChannel) displayChannel.postMessage({type: "display-opened", at: Date.now()}); } catch (e) {}
     document.title = (project.routeNo || "") + " 動態顯示屏";
     loadStops();
     render();

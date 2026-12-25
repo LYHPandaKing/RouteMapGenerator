@@ -1375,7 +1375,9 @@ function bindEvents() {
         const url = "display.html#p=" +
             await encodeShare(cloneProject(APP.project)) +
             "&d=" + displaySessionId + "&at=" + openedAt;
-        if (win) win.location.href = url;
+        if (win) { win.location.href = url;
+            if (typeof window.__announceDisplayOpened === "function")
+                window.__announceDisplayOpened(); }
         else updateStatus("瀏覽器封鎖了新分頁，請允許此網站開啟彈出視窗後再試。", "error");
     });
     $("etaRefreshBtn").addEventListener("click", async () => {

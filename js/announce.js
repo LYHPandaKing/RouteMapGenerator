@@ -48,7 +48,7 @@ items.push({label:"到達總站",yue:`各位乘客，本班車已經到達${to.t
 en:`We have now arrived at ${to.en}. All passengers please alight here. Thank you for travelling on our route number ${route}.`,
 zh:`各位乘客，本班车已经到达${simp(to.tc)}，请各位乘客下车，多谢乘坐${rz}线。`});
 return items;}
-let dir="outbound",mode="items",items=[];
+let dir="outbound",mode="whole",items=[];
 function saved(){try{return JSON.parse(APP.project.announceText||"{}");}catch(e){return{};}}
 function persist(){const s=saved();s[dir]=items;APP.project.announceText=JSON.stringify(s);
 if(typeof scheduleDraftSave==="function")scheduleDraftSave();}
