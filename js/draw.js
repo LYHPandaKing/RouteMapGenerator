@@ -220,13 +220,14 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel, position) {
     let textY = position === "bottom" ? y + h - 18 : y + 18;
     if (circularLabel) {
         setFont(ctx, 17, "bold", true);
-        ctx.fillText("（循環線） CIRCULAR", x + w / 2, y + h - 46);
+        ctx.fillText("（循環線） CIRCULAR", x + w / 2, y + 24);
         textY = y + h - 20;
     }
     const oneLine = [tc, en].filter(Boolean).join("  ");
     if (!oneLine) return;
-    /* 分左右兩行：左中文、右英文，各按括號分行 */
-    if (terminusSplit && tc && en && !circularLabel) {
+    /* 分左右兩行：左中文、右英文，各按括號分行。
+       循環線底部同樣生效，循環標籤置於分欄文字上方。 */
+    if (terminusSplit && tc && en) {
         const splitAt = (t, mark) => {
             const i = t.indexOf(mark);
             return i > 0 ? [t.slice(0, i).trim(), t.slice(i).trim()] : [t];
@@ -239,7 +240,8 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel, position) {
                 fitFontSize(ctx, l, maxW, 26, "", 12, true)));
             setFont(ctx, size, "", true);
             const lh = size * 1.12;
-            const startY = y + h / 2 - lh * (lines.length - 1) / 2;
+            const centerY = circularLabel ? y + 36 + (h - 36) / 2 : y + h / 2;
+            const startY = centerY - lh * (lines.length - 1) / 2;
             lines.forEach((l, i) => ctx.fillText(l, cx, startY + i * lh));
         };
         drawLines(tcLines, x + w * 0.25, w / 2 - 30);
@@ -263,6 +265,14 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel, position) {
     } else if (size >= 19 || !en || !tc) {
         setFont(ctx, size, "", true);
         ctx.fillText(oneLine, x + w / 2, textY);
+    } else if (circularLabel) {
+        /* 標籤佔白框上段，中英兩行置於標籤下方，互不重疊 */
+        const s1 = fitFontSize(ctx, tc, w - 70, 20, "", 13, true);
+        setFont(ctx, s1, "", true);
+        ctx.fillText(tc, x + w / 2, y + 46);
+        const s2 = fitFontSize(ctx, en, w - 70, 15, "", 11, true);
+        setFont(ctx, s2, "", true);
+        ctx.fillText(en, x + w / 2, y + 64);
     } else {
         const s1 = fitFontSize(ctx, tc, w - 70, 24, "", 13, true);
         setFont(ctx, s1, "", true);
@@ -480,7 +490,8 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
     if (ctx.setGroup) ctx.setGroup("站名路線圖");
     const special = project.layout === "special";
     const topBandH = special ? 84 : 54;
-    const bottomBandH = project.layout === "circular" ? 74 : special ? 84 : 54;
+    const bottomBandH = project.layout === "circular"
+        ? (terminusSplit ? 100 : 74) : special ? 84 : 54;
     const mapTop = y + topBandH;
     const mapBottom = bottomY - bottomBandH;
     const mapH = mapBottom - mapTop;
