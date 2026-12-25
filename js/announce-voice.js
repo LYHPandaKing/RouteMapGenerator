@@ -6,9 +6,9 @@ const $=id=>document.getElementById(id);
 const CLONE_CACHE="announce-clone-models-v1";
 const ENABLE_KEY="rmg-announce-enabled";
 const CLONE_MODELS=[
-{key:"yue",name:"廣東話 JyutVoice v14",size:"ONNX 子集約 451 MB；運行約需 1.5–2 GB RAM",source:"https://huggingface.co/hon9kon9ize/JyutVoice",licence:"自家權重只限研究用途，其他用途須聯絡作者",params:window.JyutVoiceYue?window.JyutVoiceYue.params:"v14 基準；句級分段；粵拼讀音覆寫；pitch×0.97、lowshelf 250Hz +1.75dB、highshelf 2.2kHz −1.75dB、loudnorm −16 LUFS",state:"瀏覽器生成管線已接通：下載 ONNX 子集後，可在本機生成廣東話報站；參考聲線 preset 已內置，毋須匯入。桌面 Chrome WebGPU 較穩妥，iPhone Safari 可能因記憶體被系統終止。",zipName:"announce-model-cantonese-jyutvoice.zip",files:["onnx_models/text_encoder.onnx","onnx_models/flow_duration_sampler.onnx","onnx_models/prosody_sampler.onnx","onnx_models/manifest.json","pretrained_models/campplus.onnx","pretrained_models/flow_decoder_estimator.onnx","pretrained_models/flow_spk_affine.onnx","pretrained_models/hift.onnx"].map(p=>({label:p,url:"https://huggingface.co/hon9kon9ize/JyutVoice/resolve/main/"+p}))},
-{key:"en",name:"英文 Qwen3-TTS v3 基準（ONNX INT4 瀏覽器原型）",size:"ONNX 子集約 1.34 GB；運行記憶體估計 1.5–2.5 GB，iPhone Safari 可能被系統終止，桌面 Chrome WebGPU 較穩妥",source:"https://huggingface.co/wavekat/Qwen3-TTS-0.6B-Base-ONNX",licence:"Apache-2.0（Qwen3-TTS 權重及 ONNX 匯出）",params:window.QwenEn?window.QwenEn.params:"temperature 0.7；seed 20261225",state:"瀏覽器生成原型已接通：下載 ONNX 子集後，可在本機生成英文歡迎詞；參考聲線 preset 已內置，毋須匯入。text_embedding 1.24 GB 不全下載，生成時逐行 Range 取用。",zipName:"announce-model-english-qwen3-tts.zip",files:window.QwenEn?window.QwenEn.FILES:[]},
-{key:"zh",name:"普通話 ZipVoice Distill INT8",size:"模型約 109 MB＋vocos 約 54 MB",source:"https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models",licence:"按 sherpa-onnx 及 ZipVoice 發布條款",params:window.ZipVoiceZh?window.ZipVoiceZh.params:"num_steps 4；speed 1.0",state:"瀏覽器生成管線已接通：下載 tar.bz2＋vocos 後於本機解壓，以 ONNX Runtime Web 行 encoder／decoder／vocos 生成普通話；參考聲線 preset 已內置，毋須匯入。GitHub 官方下載未提供跨來源許可，網站改經 Hugging Face 鏡像下載，失敗時自動改試官方來源。",zipName:"announce-model-mandarin-zipvoice.zip",files:window.ZipVoiceZh?window.ZipVoiceZh.FILES:[]}];
+{key:"yue",name:"廣東話 JyutVoice v14",size:"約 451 MB；運行記憶體約 1.5–2 GB",source:"https://huggingface.co/hon9kon9ize/JyutVoice",licence:"自家權重只限研究用途，其他用途須聯絡作者",params:window.JyutVoiceYue?window.JyutVoiceYue.params:"v14 基準；句級分段；粵拼讀音覆寫；pitch×0.97、lowshelf 250Hz +1.75dB、highshelf 2.2kHz −1.75dB、loudnorm −16 LUFS",state:"瀏覽器生成管線已接通：下載 ONNX 子集後，可在本機生成廣東話報站；參考聲線 preset 已內置，毋須匯入。桌面 Chrome WebGPU 較穩妥，iPhone Safari 可能因記憶體被系統終止。",zipName:"announce-model-cantonese-jyutvoice.zip",files:["onnx_models/text_encoder.onnx","onnx_models/flow_duration_sampler.onnx","onnx_models/prosody_sampler.onnx","onnx_models/manifest.json","pretrained_models/campplus.onnx","pretrained_models/flow_decoder_estimator.onnx","pretrained_models/flow_spk_affine.onnx","pretrained_models/hift.onnx"].map(p=>({label:p,url:"https://huggingface.co/hon9kon9ize/JyutVoice/resolve/main/"+p}))},
+{key:"en",name:"英文 Qwen3-TTS v3",size:"約 1.34 GB；運行記憶體約 1.5–2.5 GB",source:"https://huggingface.co/wavekat/Qwen3-TTS-0.6B-Base-ONNX",licence:"Apache-2.0（Qwen3-TTS 權重及 ONNX 匯出）",params:window.QwenEn?window.QwenEn.params:"temperature 0.7；seed 20261225",state:"瀏覽器生成原型已接通：下載 ONNX 子集後，可在本機生成英文報站；參考聲線 preset 已內置，毋須匯入。text_embedding 1.24 GB 不全下載，生成時逐行 Range 取用。",zipName:"announce-model-english-qwen3-tts.zip",files:window.QwenEn?window.QwenEn.FILES:[]},
+{key:"zh",name:"普通話 ZipVoice Distill INT8",size:"約 163 MB",source:"https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models",licence:"按 sherpa-onnx 及 ZipVoice 發布條款",params:window.ZipVoiceZh?window.ZipVoiceZh.params:"num_steps 4；speed 1.0",state:"瀏覽器生成管線已接通：下載 tar.bz2＋vocos 後於本機解壓，以 ONNX Runtime Web 行 encoder／decoder／vocos 生成普通話；參考聲線 preset 已內置，毋須匯入。GitHub 官方下載未提供跨來源許可，網站改經 Hugging Face 鏡像下載，失敗時自動改試官方來源。",zipName:"announce-model-mandarin-zipvoice.zip",files:window.ZipVoiceZh?window.ZipVoiceZh.FILES:[]}];
 let pregenerating=false,pregenerateAgain=false;
 /* 生成串行化：三模型唔同時載入爆記憶體；即時播放優先過預生成 */
 const genQueue=[];let genRunning=false;
@@ -183,33 +183,6 @@ async function storedBlob(m,f){
  try{const c=await caches.open(CLONE_CACHE);for(const u of (f.urls||[f.url])){const hit=await c.match(u);
   if(hit)return await hit.blob();}}catch(e){}
  return null;}
-let ortPromise=null;
-function loadOrt(){if(!ortPromise)ortPromise=window.OrtLoader.load();return ortPromise;}
-/* 本機匯入後推理測試：廣東話／普通話以 ONNX Runtime Web 真正建立推理工作階段；
-   英文官方 safetensors 未有瀏覽器推理格式，只驗證檔案完整性並如實標示。 */
-async function testInference(m,ui){
- const sc=await storedCount(m);
- if(!sc.n)throw new Error("本機未有此模型檔案。請先用下方直接下載連結下載至手機，再按「讀取本機模型」匯入，或按「下載至本機」。");
- if(m.key==="en"){await generateEnglish(ui);return;}
- if(m.key==="yue"){await generateCantonese(ui);return;}
- if(m.key==="zh"){await generateMandarin(ui);return;}
- const target=m.key==="zh"?m.files.find(f=>/vocos.*\.onnx$/.test(f.label))
-  :m.files.filter(f=>/\.onnx$/.test(f.label)).sort((a,b)=>a.label.length-b.label.length)[0];
- const blob=target?await storedBlob(m,target):null;
- if(!blob)throw new Error("本機未有可測試的 ONNX 檔案（"+(target?target.label:"")+"）。請先下載或匯入齊全。");
- ui.set(1,2,0,"讀取本機模型 "+target.label+"（"+fmt(blob.size)+"），載入推理引擎中");
- const ort=await loadOrt();
- const buf=new Uint8Array(await blob.arrayBuffer());
- ui.set(1,2,0.5,"建立推理工作階段中（"+target.label+"，"+fmt(blob.size)+"）");
- const t0=performance.now();
- const sess=await ort.InferenceSession.create(buf,{executionProviders:ort.__eps});
- const secs=((performance.now()-t0)/1000).toFixed(1);
- ui.set(2,2,1,"推理載入測試通過："+target.label+" 已在本機建立工作階段，用時 "+secs+
-  " 秒；輸入 "+sess.inputNames.join("、")+"；輸出 "+sess.outputNames.join("、")+
-  "。完整三語克隆生成仍需接通其餘子模型及參考聲線，現階段證明手機可讀取本機模型並運行推理引擎。");
- status(m.name+" 本機推理載入測試通過（"+secs+" 秒）。");
- try{await sess.release();}catch(e){}}
-
 async function downloadModelZip(m,ui){
  if(!$("voiceConsent")||!$("voiceConsent").checked){consentPopup("你尚未勾選同意聲明，因此報站功能不會生效，模型亦不能下載。請先勾選同意聲明，或按「同意並一鍵啟用」。");return;}
  const files=[];for(const f of m.files){const b=await storedBlob(m,f);
@@ -264,26 +237,6 @@ async function playEnglish(it,btn){
   status(it.label+" 英文"+(r.cached?"已由本機快取播放。":"生成完成並播放，已保存於本機。"));}
  catch(e){status("英文生成未完成："+e.message);}
  finally{btn.disabled=false;btn.textContent=old;}}
-async function generateEnglish(ui){
- const getFile=async label=>{
-  const f=CLONE_MODELS.find(x=>x.key==="en").files.find(x=>baseName(x.label)===label);
-  if(f)return storedBlob(CLONE_MODELS.find(x=>x.key==="en"),f);
-  const rec=await idbGet("modelFiles","en/"+label).catch(()=>null);
-  return rec&&rec.blob?rec.blob:null;};
- if(!window.QwenEn.getPreset()&&window.QwenEnPreset)window.QwenEn.setPreset(window.QwenEnPreset);
- if(!window.QwenEn.getPreset())throw new Error("內置英文聲線 preset 未能載入，請重新整理頁面再試。");
- const textEl=$("enGenText");
- const text=textEl&&textEl.value.trim()?textEl.value.trim():
-  "Dear passengers, on behalf of Kowloon Motor Bus Company, I would like to welcome you on board our route number 16 to Lam Tin, Kwong Tin Estate.";
- ui.set(1,2,0,"英文瀏覽器生成開始（WebGPU 優先，否則 WASM）");
- const r=await window.QwenEn.generate(text,getFile,t=>ui.set(1,2,0.5,t));
- const url=URL.createObjectURL(r.blob);
- const box=$("enGenResult");if(box){box.textContent="";
-  const audio=document.createElement("audio");audio.controls=true;audio.src=url;box.appendChild(audio);
-  const a=document.createElement("a");a.href=url;a.download="en-welcome-browser.wav";
-  a.textContent="下載生成音檔";box.appendChild(a);}
- ui.set(2,2,1,"英文生成完成：音訊 "+r.duration.toFixed(1)+" 秒，用時 "+r.seconds.toFixed(0)+" 秒。");
- status("英文瀏覽器生成完成。");}
 async function cantoneseBlob(text,onProgress,priority){
  const key=audioKey("yue",text);
  const cached=await idbGet("audio",key).catch(()=>null);
@@ -312,21 +265,6 @@ async function playCantonese(it,btn){
   status(it.label+" 廣東話"+(r.cached?"已由本機快取播放。":"生成完成並播放，已保存於本機。"));}
  catch(e){status("廣東話生成未完成："+e.message);}
  finally{btn.disabled=false;btn.textContent=old;}}
-async function generateCantonese(ui){
- const textEl=$("yueGenText");
- const text=textEl&&textEl.value.trim()?textEl.value.trim():
-  "各位乘客，歡迎乘搭九龍巴士公司十六線。本班車將由旺角柏景灣開往藍田廣田邨。中途將有廣播，提示各位乘客落車。祝各位旅途愉快。";
- ui.set(1,2,0,"廣東話瀏覽器生成開始（WebGPU 優先，否則 WASM）");
- const r=await cantoneseBlob(text,t=>ui.set(1,2,0.5,t));
- const url=URL.createObjectURL(r.blob);
- const box=$("yueGenResult");if(box){box.textContent="";
-  const audio=document.createElement("audio");audio.controls=true;audio.src=url;box.appendChild(audio);
-  const a=document.createElement("a");a.href=url;a.download="yue-welcome-browser.wav";
-  a.textContent="下載生成音檔";box.appendChild(a);}
- ui.set(2,2,1,"廣東話生成完成"+(r.cached?"（本機快取）":"")+
-  (r.duration?"：音訊 "+r.duration.toFixed(1)+" 秒":"")+
-  (r.seconds?"，用時 "+r.seconds.toFixed(0)+" 秒":"")+"。");
- status("廣東話瀏覽器生成完成。");}
 async function mandarinBlob(text,onProgress,priority){
  const key=audioKey("zh",text);
  const cached=await idbGet("audio",key).catch(()=>null);
@@ -359,19 +297,6 @@ async function playMandarin(it,btn){
   status(it.label+" 普通話"+(r.cached?"已由本機快取播放。":"生成完成並播放，已保存於本機。"));}
  catch(e){status("普通話生成未完成："+e.message);}
  finally{btn.disabled=false;btn.textContent=old;}}
-async function generateMandarin(ui){
- const textEl=$("zhGenText");
- const text=textEl&&textEl.value.trim()?textEl.value.trim():
-  "各位乘客，欢迎乘坐九龙巴士公司十六线。本班车将由旺角柏景湾开往蓝田广田邨。中途将有广播，提示各位乘客下车。祝各位旅途愉快。";
- ui.set(1,2,0,"普通話瀏覽器生成開始（ONNX Runtime Web WASM）");
- const r=await mandarinBlob(text,t=>ui.set(1,2,0.5,t));
- const url=URL.createObjectURL(r.blob);
- const box=$("zhGenResult");if(box){box.textContent="";
-  const audio=document.createElement("audio");audio.controls=true;audio.src=url;box.appendChild(audio);
-  const a=document.createElement("a");a.href=url;a.download="zh-welcome-browser.wav";
-  a.textContent="下載生成音檔";box.appendChild(a);}
- ui.set(2,2,1,"普通話生成完成：音訊 "+(r.duration?r.duration.toFixed(1):"?")+" 秒"+(r.cached?"（本機快取）":"，用時 "+r.seconds.toFixed(0)+" 秒")+"。");
- status("普通話瀏覽器生成完成。");}
 async function renderCloneModels(){const box=$("cloneModels");if(!box)return;const seq=++renderSeq;const fragment=document.createDocumentFragment();
  const info=document.createElement("p");info.className="hint";
  let storage="";try{const e=await navigator.storage.estimate();
@@ -389,7 +314,9 @@ async function renderCloneModels(){const box=$("cloneModels");if(!box)return;con
   const dsum=document.createElement("summary");dsum.textContent="詳情";det.appendChild(dsum);
   const dp=document.createElement("p");dp.className="hint";
   dp.textContent="授權："+m.licence+"。預調參數："+m.params+"。狀態："+m.state;
-  det.appendChild(dp);card.appendChild(det);
+  det.appendChild(dp);
+  const src=document.createElement("a");src.href=m.source;src.target="_blank";src.rel="noopener";
+  src.textContent="官方來源";det.appendChild(src);card.appendChild(det);
   const prog=document.createElement("progress");prog.max=100;prog.value=sc.n===m.files.length?100:0;
   prog.className="clone-progress";card.appendChild(prog);
   const progText=document.createElement("div");progText.className="status clone-progress-text";
@@ -399,8 +326,6 @@ async function renderCloneModels(){const box=$("cloneModels");if(!box)return;con
    prog.value=Math.round(((idx-1)+Math.max(0,Math.min(1,frac)))/total*100);
    progText.textContent="進度：檔案 "+idx+" / "+total+"，整體 "+prog.value+"%。"+text;}};
   const row=document.createElement("div");row.className="model-actions";
-  const src=document.createElement("a");src.className="model-action-link";src.href=m.source;src.target="_blank";src.rel="noopener";
-  src.textContent="官方來源";row.appendChild(src);
   const dl=document.createElement("button");dl.type="button";dl.textContent="下載至本機";
   dl.addEventListener("click",()=>{dl.disabled=true;
    downloadClone(m,ui).catch(e=>{status("失敗："+e.message);
@@ -411,11 +336,6 @@ async function renderCloneModels(){const box=$("cloneModels");if(!box)return;con
   row.appendChild(local);
   const clear=document.createElement("button");clear.type="button";clear.textContent="清除此模型";
   clear.addEventListener("click",()=>clearModel(m));row.appendChild(clear);
-  const test=document.createElement("button");test.type="button";test.textContent=m.key==="en"?"生成英文歡迎詞":m.key==="yue"?"生成廣東話歡迎詞":m.key==="zh"?"生成普通話歡迎詞":"測試本機推理";
-  test.addEventListener("click",()=>{test.disabled=true;
-   testInference(m,ui).catch(e=>{status("失敗："+e.message);
-    progText.textContent="推理測試未完成："+e.message;}).finally(()=>test.disabled=false);});
-  row.appendChild(test);
   const zipBtn=document.createElement("button");zipBtn.type="button";zipBtn.textContent="打包下載 zip";
   zipBtn.title="三語各自一個 zip，方便手機保存後匯入";
   zipBtn.addEventListener("click",()=>{zipBtn.disabled=true;
@@ -423,47 +343,6 @@ async function renderCloneModels(){const box=$("cloneModels");if(!box)return;con
     progText.textContent="zip 打包未完成："+e.message;}).finally(()=>zipBtn.disabled=false);});
   row.appendChild(zipBtn);
   card.appendChild(row);
-  if(m.key==="en"){
-   const genBox=document.createElement("div");
-   const ta=document.createElement("textarea");ta.id="enGenText";ta.rows=3;ta.style.width="100%";
-   ta.value="Dear passengers, on behalf of Kowloon Motor Bus Company, I would like to welcome you on board our route number 16 to Lam Tin, Kwong Tin Estate.";
-   genBox.appendChild(ta);
-   const grow=document.createElement("div");grow.className="model-actions";
-   const genBtn=document.createElement("button");genBtn.type="button";genBtn.textContent="生成英文歡迎詞";
-   genBtn.addEventListener("click",()=>{genBtn.disabled=true;
-    generateEnglish(ui).catch(e=>{status("失敗："+e.message);
-     progText.textContent="英文生成未完成："+e.message;}).finally(()=>genBtn.disabled=false);});
-   grow.appendChild(genBtn);
-   genBox.appendChild(grow);
-   const result=document.createElement("div");result.id="enGenResult";genBox.appendChild(result);
-   card.appendChild(genBox);}
-  if(m.key==="yue"){
-   const genBox=document.createElement("div");
-   const ta=document.createElement("textarea");ta.id="yueGenText";ta.rows=3;ta.style.width="100%";
-   ta.value="各位乘客，歡迎乘搭九龍巴士公司十六線。本班車將由旺角柏景灣開往藍田廣田邨。中途將有廣播，提示各位乘客落車。祝各位旅途愉快。";
-   genBox.appendChild(ta);
-   const grow=document.createElement("div");grow.className="model-actions";
-   const genBtn=document.createElement("button");genBtn.type="button";genBtn.textContent="生成廣東話歡迎詞";
-   genBtn.addEventListener("click",()=>{genBtn.disabled=true;
-    generateCantonese(ui).catch(e=>{status("失敗："+e.message);
-     progText.textContent="廣東話生成未完成："+e.message;}).finally(()=>genBtn.disabled=false);});
-   grow.appendChild(genBtn);
-   genBox.appendChild(grow);
-   const result=document.createElement("div");result.id="yueGenResult";genBox.appendChild(result);
-   card.appendChild(genBox);}
-  if(m.key==="zh"){
-   const genBox=document.createElement("div");
-   const ta=document.createElement("textarea");ta.id="zhGenText";ta.rows=3;ta.style.width="100%";
-   ta.value="各位乘客，欢迎乘坐九龙巴士公司十六线。本班车将由旺角柏景湾开往蓝田广田邨。中途将有广播，提示各位乘客下车。祝各位旅途愉快。";
-   genBox.appendChild(ta);
-   const grow=document.createElement("div");grow.className="model-actions";
-   const genBtn=document.createElement("button");genBtn.type="button";genBtn.textContent="生成普通話歡迎詞";
-   genBtn.addEventListener("click",()=>{genBtn.disabled=true;
-    generateMandarin(ui).catch(e=>{status("失敗："+e.message);
-     progText.textContent="普通話生成未完成："+e.message;}).finally(()=>genBtn.disabled=false);});
-   grow.appendChild(genBtn);genBox.appendChild(grow);
-   const result=document.createElement("div");result.id="zhGenResult";genBox.appendChild(result);
-   card.appendChild(genBox);}
   const dlBox=document.createElement("details");
   const sum=document.createElement("summary");sum.textContent="直接下載連結";
   dlBox.appendChild(sum);
