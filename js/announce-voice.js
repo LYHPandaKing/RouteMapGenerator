@@ -125,6 +125,55 @@ async function clearModel(m){
   await cache.delete(f.url);}
  status(m.name+" 本機模型已清除。");renderCloneModels();}
 
+async function storedBlob(m,f){
+ const dir=await opfsDir(false);
+ if(dir){try{const h=await dir.getFileHandle(opfsName(m,f));const file=await h.getFile();
+  if(file.size>0)return file;}catch(e){}}
+ const rec=await idbGet("modelFiles",m.key+"/"+f.label).catch(()=>null);
+ if(rec&&rec.blob)return rec.blob;
+ try{const c=await caches.open(CLONE_CACHE);const hit=await c.match(f.url);
+  if(hit)return await hit.blob();}catch(e){}
+ return null;}
+let ortPromise=null;
+function loadOrt(){if(window.ort)return Promise.resolve(window.ort);
+ if(!ortPromise)ortPromise=new Promise((res,rej)=>{
+  const sc=document.createElement("script");
+  sc.src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js";
+  sc.onload=()=>{try{window.ort.env.wasm.wasmPaths=
+   "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
+   window.ort.env.wasm.numThreads=1;}catch(e){}res(window.ort);};
+  sc.onerror=()=>rej(new Error("未能載入 ONNX Runtime Web 推理引擎，請檢查網絡後再試。"));
+  document.head.appendChild(sc);});
+ return ortPromise;}
+/* 本機匯入後推理測試：廣東話／普通話以 ONNX Runtime Web 真正建立推理工作階段；
+   英文官方 safetensors 未有瀏覽器推理格式，只驗證檔案完整性並如實標示。 */
+async function testInference(m,ui){
+ const sc=await storedCount(m);
+ if(!sc.n)throw new Error("本機未有此模型檔案。請先用下方直接下載連結下載至手機，再按「讀取本機模型」匯入，或按「下載至本機」。");
+ if(m.key==="en"){
+  const cfg=m.files.find(f=>f.label==="config.json");
+  const blob=cfg?await storedBlob(m,cfg):null;
+  if(!blob)throw new Error("本機未有 config.json，未能驗證。");
+  const conf=JSON.parse(await blob.text());
+  ui.set(1,1,1,"檔案驗證通過：config.json 可讀（模型類型 "+(conf.model_type||"未標示")+
+   "）。英文官方權重為 safetensors，未有官方瀏覽器 ONNX/WebGPU 推理格式，現時不能在手機瀏覽器直接推理生成；下載連結供本機工具使用。");
+  status(m.name+"：檔案驗證通過，瀏覽器推理未就緒。");return;}
+ const target=m.key==="zh"?m.files.find(f=>/vocos.*\.onnx$/.test(f.label))
+  :m.files.filter(f=>/\.onnx$/.test(f.label)).sort((a,b)=>a.label.length-b.label.length)[0];
+ const blob=target?await storedBlob(m,target):null;
+ if(!blob)throw new Error("本機未有可測試的 ONNX 檔案（"+(target?target.label:"")+"）。請先下載或匯入齊全。");
+ ui.set(1,2,0,"讀取本機模型 "+target.label+"（"+fmt(blob.size)+"），載入推理引擎中");
+ const ort=await loadOrt();
+ const buf=new Uint8Array(await blob.arrayBuffer());
+ ui.set(1,2,0.5,"建立推理工作階段中（"+target.label+"，"+fmt(blob.size)+"）");
+ const t0=performance.now();
+ const sess=await ort.InferenceSession.create(buf,{executionProviders:["wasm"]});
+ const secs=((performance.now()-t0)/1000).toFixed(1);
+ ui.set(2,2,1,"推理載入測試通過："+target.label+" 已在本機建立工作階段，用時 "+secs+
+  " 秒；輸入 "+sess.inputNames.join("、")+"；輸出 "+sess.outputNames.join("、")+
+  "。完整三語克隆生成仍需接通其餘子模型及參考聲線，現階段證明手機可讀取本機模型並運行推理引擎。");
+ status(m.name+" 本機推理載入測試通過（"+secs+" 秒）。");
+ try{await sess.release();}catch(e){}}
 async function renderCloneModels(){const box=$("cloneModels");if(!box)return;box.textContent="";
  const info=document.createElement("p");info.className="hint";
  let storage="";try{const e=await navigator.storage.estimate();
@@ -162,7 +211,25 @@ async function renderCloneModels(){const box=$("cloneModels");if(!box)return;box
   row.appendChild(local);
   const clear=document.createElement("button");clear.type="button";clear.textContent="清除此模型";
   clear.addEventListener("click",()=>clearModel(m));row.appendChild(clear);
-  card.appendChild(row);box.appendChild(card);}}
+  const test=document.createElement("button");test.type="button";test.textContent="測試本機推理";
+  test.addEventListener("click",()=>{test.disabled=true;
+   testInference(m,ui).catch(e=>{status("失敗："+e.message);
+    progText.textContent="推理測試未完成："+e.message;}).finally(()=>test.disabled=false);});
+  row.appendChild(test);
+  card.appendChild(row);
+  const dlBox=document.createElement("details");
+  const sum=document.createElement("summary");sum.textContent="直接下載連結（自行下載至手機）";
+  dlBox.appendChild(sum);
+  const note=document.createElement("p");note.className="hint";
+  note.textContent="逐個檔案直接向官方來源下載並保存於手機；下載齊全後按「讀取本機模型」選擇該些檔案或資料夾匯入，之後不用每次下載。亦可按上方「下載至本機」由網站代為下載並顯示進度。";
+  dlBox.appendChild(note);
+  const ul=document.createElement("ul");
+  for(const f of m.files){const li=document.createElement("li");
+   const a=document.createElement("a");a.href=f.url;a.target="_blank";a.rel="noopener";
+   a.setAttribute("download",baseName(f.label));a.textContent=f.label;
+   li.appendChild(a);ul.appendChild(li);}
+  dlBox.appendChild(ul);card.appendChild(dlBox);
+  box.appendChild(card);}}
 function exportPresets(){const data={version:2,architecture:"models downloaded or imported by user device; website provides presets only; fixed/device voices disabled",
  models:CLONE_MODELS.map(m=>({key:m.key,name:m.name,source:m.source,size:m.size,licence:m.licence,params:m.params,state:m.state,files:m.files}))};
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
