@@ -9,6 +9,8 @@ var LANGS = ["yue", "en", "zh"];
 var ctx = null; /* {project, dir, stops, disp} */
 var queue = []; /* {kind:"welcome"|"next"|"arrived", stopIdx, item} */
 var playing = false, token = 0, audio = null, audioUrl = null;
+var unlocked = false, unlockWaiters = [];
+var GAP_MS = 350; /* 官方三語之間短停頓，唔係生成等待 */
 var welcomed = false, lastNextIdx = null, arrivedDone = false;
 function enabled() {
   try { return localStorage.getItem("rmg-announce-enabled") === "1"; }
@@ -94,36 +96,109 @@ function arrivedItem() {
   var list = items();
   return list.length ? list[list.length - 1] : null;
 }
-async function blobFor(lang, text) {
+async function blobFor(lang, text, priority) {
   if (!text) return null;
   var cached = await idbGet(audioKey(lang, text));
   if (cached && cached.blob) return cached.blob;
-  if (typeof window.__announceBlob === "function") {
-    var r = await window.__announceBlob(lang, text, function () {});
-    return r && r.blob ? r.blob : r;
+  if (typeof window.__announceBlob !== "function") return null;
+  var lastErr = null;
+  for (var attempt = 0; attempt < 2; attempt++) {
+    try {
+      var r = await window.__announceBlob(lang, text, function () {}, priority);
+      var blob = r && r.blob ? r.blob : r;
+      if (blob) return blob;
+    } catch (e) { lastErr = e; }
+    if (attempt === 0) await new Promise(function (res) {
+      setTimeout(res, 600); });
   }
+  if (lastErr) throw lastErr;
   return null;
+}
+/* 整段三語先全部備妥（快取或生成）先開始播，語言之間
+   只留固定短停頓，唔會播完廣東話先等英文生成。 */
+function prepareItem(job, priority) {
+  if (job.prepared) return job.prepared;
+  job.prepared = (async function () {
+    var blobs = [];
+    for (var i = 0; i < LANGS.length; i++) {
+      var blob = null;
+      try { blob = await blobFor(LANGS[i], job.item[LANGS[i]], priority); }
+      catch (e) {
+        try { window.dispatchEvent(new CustomEvent(
+          "announce-play-error",
+          {detail: {lang: LANGS[i], message: e.message}})); }
+        catch (_) {}
+      }
+      blobs.push(blob);
+    }
+    return blobs;
+  })();
+  return job.prepared;
+}
+function ensureAudio() {
+  if (!audio) {
+    audio = new Audio();
+    audio.preload = "auto";
+    try { audio.playsInline = true; } catch (e) {}
+  }
+  return audio;
+}
+function waitUnlock(myToken) {
+  if (unlocked) return Promise.resolve();
+  try { window.dispatchEvent(new CustomEvent(
+    "announce-play-blocked")); } catch (e) {}
+  return new Promise(function (res) {
+    unlockWaiters.push(function () { res(); });
+    /* token 改變（重置／停跟隨）時唔好永久等 */
+    var iv = setInterval(function () {
+      if (myToken !== token || unlocked) { clearInterval(iv); res(); }
+    }, 500);
+  });
 }
 function playBlob(blob, myToken) {
   return new Promise(function (res) {
     if (myToken !== token) return res();
+    var a = ensureAudio();
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = URL.createObjectURL(blob);
-    audio = new Audio(audioUrl);
-    audio.onended = function () { res(); };
-    audio.onerror = function () { res(); };
-    var p = audio.play();
-    if (p && p.catch) p.catch(function () { res(); });
+    a.src = audioUrl;
+    var done = false;
+    function finish() { if (!done) { done = true; res(); } }
+    a.onended = finish;
+    a.onerror = finish;
+    (async function attempt() {
+      while (!done && myToken === token) {
+        try {
+          await a.play();
+          unlocked = true;
+          return; /* 等 onended */
+        } catch (e) {
+          if (e && (e.name === "NotAllowedError" ||
+                    e.name === "NotSupportedError" && !unlocked)) {
+            /* 未解鎖唔跳過呢段：等用家點按畫面後原段重播 */
+            unlocked = false;
+            await waitUnlock(myToken);
+            continue;
+          }
+          return finish();
+        }
+      }
+      finish();
+    })();
   });
 }
-async function playItem(item, myToken) {
-  if (!item) return;
-  for (var i = 0; i < LANGS.length; i++) {
+async function playItem(job, myToken) {
+  if (!job || !job.item) return;
+  var blobs = await prepareItem(job);
+  var played = 0;
+  for (var i = 0; i < blobs.length; i++) {
     if (myToken !== token) return;
-    var blob = null;
-    try { blob = await blobFor(LANGS[i], item[LANGS[i]]); }
-    catch (e) { blob = null; }
-    if (blob && myToken === token) await playBlob(blob, myToken);
+    if (!blobs[i]) continue;
+    if (played) await new Promise(function (res) {
+      setTimeout(res, GAP_MS); });
+    if (myToken !== token) return;
+    await playBlob(blobs[i], myToken);
+    played++;
   }
 }
 async function pump() {
@@ -133,7 +208,10 @@ async function pump() {
   try {
     while (queue.length && myToken === token) {
       var job = queue.shift();
-      await playItem(job.item, myToken);
+      /* 播放目前一段時，背景備妥下一段三語（如歡迎詞播緊，
+         同時預備下一站），到時即連貫播 */
+      if (queue.length && queue[0].item) prepareItem(queue[0], "low");
+      await playItem(job, myToken);
     }
   } finally {
     playing = false;
@@ -147,25 +225,61 @@ function enqueue(job) {
   if (job.kind === "next")
     queue = queue.filter(function (j) { return j.kind !== "next"; });
   queue.push(job);
+  /* 隊首高優先備妥；其後段落低優先背景備妥，唔會排喺
+     目前段英文／普通話之前，又可喺播放時預備好下一站 */
+  if (job.item) prepareItem(job,
+    queue.length === 1 && !playing ? "high" : "low");
   pump();
 }
 window.AnnouncePlay = {
   setContext: function (project, dir, stops, disp) {
     ctx = {project: project, dir: dir, stops: stops || [], disp: disp};
+    /* 動態屏本身亦可預生成：將全程三語項目交畀生成模組，
+       唔倚賴主頁開住先收到 display-opened 廣播 */
+    try {
+      var all = [], seen = {};
+      function add(it) {
+        if (!it) return;
+        var k = (it.label || "") + "|" + (it.yue || "");
+        if (seen[k]) return; seen[k] = 1; all.push(it);
+      }
+      add(welcomeItem());
+      for (var i = 1; i < ctx.stops.length; i++) add(nextItem(i));
+      add(arrivedItem());
+      window.__announceItemsOverride = all;
+      window.__announceDir = dir;
+    } catch (e) {}
   },
   unlock: function () {
-    /* 跟隨／GPS 按鈕手勢內解鎖自動播放 */
+    /* 跟隨／GPS 按鈕或點按畫面手勢內，用同一播放器播
+       無聲片段解鎖；之後三語共用此播放器連貫播 */
     try {
-      var a = new Audio();
-      a.muted = true;
-      var p = a.play();
-      if (p && p.catch) p.catch(function () {});
+      var a = ensureAudio();
+      if (!playing && a.paused) {
+        a.muted = true;
+        a.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEA" +
+          "EAgAEAAAEABAAEACAAAACAAAgAAgAAQAAAgAAABAAEAAQAAAgAA";
+        var p = a.play();
+        var done = function () {
+          a.muted = false; unlocked = true;
+          var w = unlockWaiters; unlockWaiters = [];
+          w.forEach(function (fn) { fn(); });
+        };
+        if (p && p.then) p.then(done).catch(function () {
+          a.muted = false; });
+        else done();
+      } else {
+        unlocked = true;
+        var w2 = unlockWaiters; unlockWaiters = [];
+        w2.forEach(function (fn) { fn(); });
+      }
     } catch (e) {}
   },
   reset: function () {
     token++; queue = []; welcomed = false;
     lastNextIdx = null; arrivedDone = false;
-    if (audio) { try { audio.pause(); } catch (e) {} audio = null; }
+    if (audio) { try { audio.pause(); audio.removeAttribute("src");
+      audio.load(); } catch (e) {} }
   },
   /* 巴士離開總站：先歡迎詞，完結後先播下一站（佇列保證次序） */
   departed: function (nextIdx) {

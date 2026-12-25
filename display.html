@@ -232,17 +232,17 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=304"></script>
-<script src="js/model-zip.js?v=304"></script>
-<script src="js/ort-loader.js?v=304"></script>
-<script src="js/qwen-en.js?v=304"></script>
-<script src="js/qwen-en-preset.js?v=304"></script>
-<script src="js/jyutvoice-yue-preset.js?v=304"></script>
-<script src="js/zipvoice-zh.js?v=304"></script>
-<script src="js/zipvoice-zh-preset.js?v=304"></script>
-<script src="js/jyutvoice-yue.js?v=304"></script>
-<script src="js/announce-voice.js?v=304"></script>
-<script src="js/announce-play.js?v=304"></script>
+<script src="js/eta.js?v=305"></script>
+<script src="js/model-zip.js?v=305"></script>
+<script src="js/ort-loader.js?v=305"></script>
+<script src="js/qwen-en.js?v=305"></script>
+<script src="js/qwen-en-preset.js?v=305"></script>
+<script src="js/jyutvoice-yue-preset.js?v=305"></script>
+<script src="js/zipvoice-zh.js?v=305"></script>
+<script src="js/zipvoice-zh-preset.js?v=305"></script>
+<script src="js/jyutvoice-yue.js?v=305"></script>
+<script src="js/announce-voice.js?v=305"></script>
+<script src="js/announce-play.js?v=305"></script>
 <script>
 "use strict";
 var project = null;
@@ -2916,13 +2916,29 @@ function shiftBus(d) {
 }
 document.getElementById("prevBusBtn").addEventListener("click", function () { shiftBus(-1); });
 document.getElementById("nextBusBtn").addEventListener("click", function () { shiftBus(1); });
-document.getElementById("followBtn").addEventListener("click", function () {
+function announceGesture() {
   if (window.AnnouncePlay) AnnouncePlay.unlock();
+  if (typeof window.__announcePregenerate === "function")
+    window.__announcePregenerate();
+}
+document.getElementById("followBtn").addEventListener("click", function () {
+  announceGesture();
   if (follow) stopFollow(); else startFollow();
 });
 document.getElementById("gpsBtn").addEventListener("click", function () {
-  if (window.AnnouncePlay) AnnouncePlay.unlock();
+  announceGesture();
   toggleGps();
+});
+/* 任何點按／按鍵都可解鎖報站聲音；被自動播放政策擋住時
+   唔跳段，提示點按後原段續播 */
+document.addEventListener("pointerdown", function () {
+  if (window.AnnouncePlay) AnnouncePlay.unlock();
+}, true);
+document.addEventListener("keydown", function () {
+  if (window.AnnouncePlay) AnnouncePlay.unlock();
+}, true);
+window.addEventListener("announce-play-blocked", function () {
+  statusEl.textContent = "點按畫面啟用報站聲音";
 });
 document.getElementById("nearStation").addEventListener("change",
   function () {
@@ -2994,6 +3010,9 @@ window.addEventListener("storage", function (e) {
     document.title = (project.routeNo || "") + " 動態顯示屏";
     loadStops();
     render();
+    /* 開動態屏即按行程次序逐項三語預生成，唔倚賴主頁開住 */
+    if (typeof window.__announcePregenerate === "function")
+      window.__announcePregenerate();
   } catch (e) {
     panel.innerHTML = '<div class="empty">未有路線資料。請先在路線圖生成器搜尋路線，再按「動態顯示屏」開啟此頁。</div>';
   }

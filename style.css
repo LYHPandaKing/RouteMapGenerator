@@ -155,6 +155,8 @@ header { position: relative; }
 /* 隱藏報站三語掣：站名欄固定比例，掣欄三等分，長站名換行不推掣 */
 #voicePlayers .voice-row { display:grid; grid-template-columns:minmax(0,38%) repeat(3,minmax(0,1fr)); gap:8px; align-items:center; margin:6px 0; }
 #voicePlayers .voice-stop { min-width:0; overflow-wrap:anywhere; line-height:1.4; }
+#voicePlayers .voice-stop-play { text-align:left; white-space:normal; border-color:transparent; background:transparent; color:var(--text); padding:6px 2px; text-decoration:underline; text-decoration-color:#d99; text-underline-offset:4px; }
+#voicePlayers .voice-stop-play:hover { background:var(--btn-hover); }
 #voicePlayers .voice-row button { width:100%; min-width:0; padding-left:4px; padding-right:4px; }
 @media (max-width:480px) { #voicePlayers .voice-row { grid-template-columns:minmax(0,32%) repeat(3,minmax(0,1fr)); gap:6px; } }
 

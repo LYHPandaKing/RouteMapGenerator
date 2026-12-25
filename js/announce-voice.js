@@ -9,7 +9,22 @@ const CLONE_MODELS=[
 {key:"yue",name:"廣東話 JyutVoice v14",size:"ONNX 子集約 451 MB；運行約需 1.5–2 GB RAM",source:"https://huggingface.co/hon9kon9ize/JyutVoice",licence:"自家權重只限研究用途，其他用途須聯絡作者",params:window.JyutVoiceYue?window.JyutVoiceYue.params:"v14 基準；句級分段；粵拼讀音覆寫；pitch×0.97、lowshelf 250Hz +1.75dB、highshelf 2.2kHz −1.75dB、loudnorm −16 LUFS",state:"瀏覽器生成管線已接通：下載 ONNX 子集後，可在本機生成廣東話報站；參考聲線 preset 已內置，毋須匯入。桌面 Chrome WebGPU 較穩妥，iPhone Safari 可能因記憶體被系統終止。",zipName:"announce-model-cantonese-jyutvoice.zip",files:["onnx_models/text_encoder.onnx","onnx_models/flow_duration_sampler.onnx","onnx_models/prosody_sampler.onnx","onnx_models/manifest.json","pretrained_models/campplus.onnx","pretrained_models/flow_decoder_estimator.onnx","pretrained_models/flow_spk_affine.onnx","pretrained_models/hift.onnx"].map(p=>({label:p,url:"https://huggingface.co/hon9kon9ize/JyutVoice/resolve/main/"+p}))},
 {key:"en",name:"英文 Qwen3-TTS v3 基準（ONNX INT4 瀏覽器原型）",size:"ONNX 子集約 1.34 GB；運行記憶體估計 1.5–2.5 GB，iPhone Safari 可能被系統終止，桌面 Chrome WebGPU 較穩妥",source:"https://huggingface.co/wavekat/Qwen3-TTS-0.6B-Base-ONNX",licence:"Apache-2.0（Qwen3-TTS 權重及 ONNX 匯出）",params:window.QwenEn?window.QwenEn.params:"temperature 0.7；seed 20261225",state:"瀏覽器生成原型已接通：下載 ONNX 子集後，可在本機生成英文歡迎詞；參考聲線 preset 已內置，毋須匯入。text_embedding 1.24 GB 不全下載，生成時逐行 Range 取用。",zipName:"announce-model-english-qwen3-tts.zip",files:window.QwenEn?window.QwenEn.FILES:[]},
 {key:"zh",name:"普通話 ZipVoice Distill INT8",size:"模型約 109 MB＋vocos 約 54 MB",source:"https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models",licence:"按 sherpa-onnx 及 ZipVoice 發布條款",params:window.ZipVoiceZh?window.ZipVoiceZh.params:"num_steps 4；speed 1.0",state:"瀏覽器生成管線已接通：下載 tar.bz2＋vocos 後於本機解壓，以 ONNX Runtime Web 行 encoder／decoder／vocos 生成普通話；參考聲線 preset 已內置，毋須匯入。GitHub 官方下載未提供跨來源許可，網站改經 Hugging Face 鏡像下載，失敗時自動改試官方來源。",zipName:"announce-model-mandarin-zipvoice.zip",files:window.ZipVoiceZh?window.ZipVoiceZh.FILES:[]}];
-let pregenerating=false;
+let pregenerating=false,pregenerateAgain=false;
+/* 生成串行化：三模型唔同時載入爆記憶體；即時播放優先過預生成 */
+const genQueue=[];let genRunning=false;
+function serializeGen(priority,task){
+ return new Promise((resolve,reject)=>{
+  const entry={priority:priority==="low"?1:0,task,resolve,reject};
+  if(entry.priority===0){
+   const i=genQueue.findIndex(e=>e.priority===1);
+   if(i<0)genQueue.push(entry);else genQueue.splice(i,0,entry);
+  }else genQueue.push(entry);
+  pumpGen();});}
+async function pumpGen(){
+ if(genRunning)return;genRunning=true;
+ try{while(genQueue.length){const e=genQueue.shift();
+  try{e.resolve(await e.task());}catch(err){e.reject(err);}}}
+ finally{genRunning=false;}}
 let renderSeq=0;
 function status(t){const e=$("voiceStatus");if(e)e.textContent=t;}
 function consentPopup(message){
@@ -211,7 +226,7 @@ async function importZip(m,file,ui){
 function audioKey(lang,text){let h=5381;const t=lang+"\n"+text;
  for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))>>>0;
  return lang+"/"+h.toString(36)+"/"+text.length;}
-async function englishBlob(text,onProgress){
+async function englishBlob(text,onProgress,priority){
  const key=audioKey("en",text);
  const cached=await idbGet("audio",key).catch(()=>null);
  if(cached&&cached.blob)return{blob:cached.blob,cached:true};
@@ -225,9 +240,12 @@ async function englishBlob(text,onProgress){
   return rec&&rec.blob?rec.blob:null;};
  if(!window.QwenEn.getPreset()&&window.QwenEnPreset)window.QwenEn.setPreset(window.QwenEnPreset);
  if(!window.QwenEn.getPreset())throw new Error("內置英文聲線 preset 未能載入，請重新整理頁面再試。");
- const r=await window.QwenEn.generate(text,getFile,onProgress||(()=>{}));
- await idbPut("audio",key,{blob:r.blob,text,savedAt:Date.now()}).catch(()=>{});
- return{blob:r.blob,cached:false,duration:r.duration,seconds:r.seconds};}
+ return serializeGen(priority,async()=>{
+  const again=await idbGet("audio",key).catch(()=>null);
+  if(again&&again.blob)return{blob:again.blob,cached:true};
+  const r=await window.QwenEn.generate(text,getFile,onProgress||(()=>{}));
+  await idbPut("audio",key,{blob:r.blob,text,savedAt:Date.now()}).catch(()=>{});
+  return{blob:r.blob,cached:false,duration:r.duration,seconds:r.seconds};});}
 let playingAudio=null;
 async function playEnglish(it,btn){
  btn.disabled=true;const old=btn.textContent;btn.textContent="生成中";
@@ -258,7 +276,7 @@ async function generateEnglish(ui){
   a.textContent="下載生成音檔";box.appendChild(a);}
  ui.set(2,2,1,"英文生成完成：音訊 "+r.duration.toFixed(1)+" 秒，用時 "+r.seconds.toFixed(0)+" 秒。");
  status("英文瀏覽器生成完成。");}
-async function cantoneseBlob(text,onProgress){
+async function cantoneseBlob(text,onProgress,priority){
  const key=audioKey("yue",text);
  const cached=await idbGet("audio",key).catch(()=>null);
  if(cached&&cached.blob)return{blob:cached.blob,cached:true};
@@ -271,9 +289,12 @@ async function cantoneseBlob(text,onProgress){
   return f?storedBlob(m,f):null;};
  if(!window.JyutVoiceYue.getPreset()&&window.JyutVoiceYuePreset)
   window.JyutVoiceYue.setPreset(window.JyutVoiceYuePreset);
- const r=await window.JyutVoiceYue.generate(text,onProgress||(()=>{}),getFile);
- await idbPut("audio",key,{blob:r.blob,text,savedAt:Date.now()}).catch(()=>{});
- return{blob:r.blob,cached:false,duration:r.duration,seconds:r.seconds};}
+ return serializeGen(priority,async()=>{
+  const again=await idbGet("audio",key).catch(()=>null);
+  if(again&&again.blob)return{blob:again.blob,cached:true};
+  const r=await window.JyutVoiceYue.generate(text,onProgress||(()=>{}),getFile);
+  await idbPut("audio",key,{blob:r.blob,text,savedAt:Date.now()}).catch(()=>{});
+  return{blob:r.blob,cached:false,duration:r.duration,seconds:r.seconds};});}
 async function playCantonese(it,btn){
  btn.disabled=true;const old=btn.textContent;btn.textContent="生成中";
  try{const r=await cantoneseBlob(it.yue,t=>status(it.label+" 廣東話："+t));
@@ -298,7 +319,7 @@ async function generateCantonese(ui){
   (r.duration?"：音訊 "+r.duration.toFixed(1)+" 秒":"")+
   (r.seconds?"，用時 "+r.seconds.toFixed(0)+" 秒":"")+"。");
  status("廣東話瀏覽器生成完成。");}
-async function mandarinBlob(text,onProgress){
+async function mandarinBlob(text,onProgress,priority){
  const key=audioKey("zh",text);
  const cached=await idbGet("audio",key).catch(()=>null);
  if(cached&&cached.blob)return{blob:cached.blob,cached:true};
@@ -315,9 +336,12 @@ async function mandarinBlob(text,onProgress){
   window.ZipVoiceZh.setPreset(window.ZipVoiceZhPreset);
  if(!window.ZipVoiceZh.getPreset())
   throw new Error("內置普通話聲線 preset 未能載入，請重新整理頁面再試。");
- const r=await window.ZipVoiceZh.generate(text,onProgress||(()=>{}),getFile);
- await idbPut("audio",key,{blob:r.blob,text,savedAt:Date.now()}).catch(()=>{});
- return{blob:r.blob,cached:false,duration:r.duration,seconds:r.seconds};}
+ return serializeGen(priority,async()=>{
+  const again=await idbGet("audio",key).catch(()=>null);
+  if(again&&again.blob)return{blob:again.blob,cached:true};
+  const r=await window.ZipVoiceZh.generate(text,onProgress||(()=>{}),getFile);
+  await idbPut("audio",key,{blob:r.blob,text,savedAt:Date.now()}).catch(()=>{});
+  return{blob:r.blob,cached:false,duration:r.duration,seconds:r.seconds};});}
 async function playMandarin(it,btn){
  btn.disabled=true;const old=btn.textContent;btn.textContent="生成中";
  try{const r=await mandarinBlob(it.zh,t=>status(it.label+" 普通話："+t));
@@ -455,9 +479,17 @@ function exportPresets(){const data={version:2,architecture:"models downloaded o
  a.download="announce-voice-presets.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
 
 /* ---------- 預生成佇列 ---------- */
-function items(){return typeof window.__announceItems==="function"?window.__announceItems():[];}
+function items(){
+ if(Array.isArray(window.__announceItemsOverride)&&window.__announceItemsOverride.length)
+  return window.__announceItemsOverride;
+ if(typeof window.__announceItems==="function"){
+  const list=window.__announceItems();if(list&&list.length)return list;}
+ try{const snap=JSON.parse(localStorage.getItem("rmg-announce-items-v1")||"null");
+  const dir=window.__announceDir||"outbound";
+  if(snap&&snap.dirs&&Array.isArray(snap.dirs[dir]))return snap.dirs[dir];}catch(e){}
+ return[];}
 async function pregenerate(reason){
- if(pregenerating)return;
+ if(pregenerating){pregenerateAgain=true;return;}
  if(!enabled()){if(reason==="manual")status("請先啟用報站功能。");return;}
  pregenerating=true;
  try{
@@ -471,28 +503,35 @@ async function pregenerate(reason){
   await idbPut("jobs","latest",{reason:reason||"manual",jobs,savedAt:Date.now()}).catch(()=>{});
   const p=$("voiceProgress");if(p){p.hidden=false;p.value=0;p.max=100;}
   renderPlayers();
-  const langs=[["yue","廣東話",cantoneseBlob],["en","英文",englishBlob],["zh","普通話",mandarinBlob]];
-  const summary=[];
-  for(const[lang,name,fn]of langs){
+  /* 按行程次序逐項三語預生成：歡迎詞廣英普齊全先，
+     再下一站三語，動態屏一開播就連貫，唔係生成晒
+     全線廣東話先輪到英文 */
+  const langInfo={yue:["廣東話",cantoneseBlob],en:["英文",englishBlob],zh:["普通話",mandarinBlob]};
+  const stat={};for(const lang of["yue","en","zh"]){
    const model=CLONE_MODELS.find(m=>m.key===lang);
-   const ready=counts[lang].n>=model.files.length;
-   let done=0,cached=0,failed=0;
-   if(ready){
-    for(let i=0;i<list.length;i++){
-     const it=list[i];
-     status(name+"預生成 "+(i+1)+" / "+list.length+"："+it.label);
-     try{const r=await fn(it[lang],t=>status(name+"預生成 "+(i+1)+" / "+list.length+" "+it.label+"："+t));
-      done++;if(r.cached)cached++;}
-     catch(e){failed++;status(name+"預生成未完成（"+it.label+"）："+e.message);break;}
-     if(p)p.value=Math.round((i+1)/list.length*100);
-    }
+   stat[lang]={ready:counts[lang].n>=model.files.length,done:0,cached:0,failed:0};}
+  const total=list.length*3;let finished=0;
+  for(let i=0;i<list.length;i++){
+   const it=list[i];
+   for(const lang of["yue","en","zh"]){
+    const[name,fn]=langInfo[lang],st=stat[lang];
+    finished++;
+    if(p)p.value=Math.round(finished/total*100);
+    if(!st.ready||st.failed)continue;
+    status(name+"預生成 "+(i+1)+" / "+list.length+"："+it.label);
+    try{const r=await fn(it[lang],t=>status(name+"預生成 "+(i+1)+" / "+list.length+" "+it.label+"："+t),"low");
+     st.done++;if(r.cached)st.cached++;}
+    catch(e){st.failed++;status(name+"預生成未完成（"+it.label+"）："+e.message);}
    }
-   summary.push(name+(ready?("已預生成 "+done+" / "+list.length+" 項"+(cached?"（其中 "+cached+" 項用本機快取）":"")+(failed?"，其後項目因錯誤停止":"")):"模型未齊全，暫不能生成"));
   }
+  const summary=["yue","en","zh"].map(lang=>{
+   const st=stat[lang],name=langInfo[lang][0];
+   return name+(st.ready?("已預生成 "+st.done+" / "+list.length+" 項"+(st.cached?"（其中 "+st.cached+" 項用本機快取）":"")+(st.failed?"，其後項目因錯誤停止":"")):"模型未齊全，暫不能生成");});
   const missingText=missing.length?"模型未齊全："+missing.map(m=>m.name+" "+counts[m.key].n+"/"+m.files.length).join("；")+"。":"";
-  status(missingText+summary.join("；")+"，可按逐站列表「廣」／「英」／「普」播放。");
+  status(missingText+summary.join("；")+"。輕觸站名可連續播放三語，亦可按「廣」／「英」／「普」分開播放。");
   renderPlayers();
- }finally{pregenerating=false;}}
+ }finally{pregenerating=false;
+  if(pregenerateAgain){pregenerateAgain=false;pregenerate("again");}}}
 async function oneClick(){
  const btn=$("voiceOneClick"),prog=$("voiceOneClickProgress"),st=$("voiceOneClickStatus");
  const consent=$("voiceConsent"),en=$("voiceEnabled");
@@ -513,6 +552,34 @@ async function oneClick(){
   status(st?st.textContent:""); renderCloneModels(); await pregenerate("enable");}
  catch(e){if(st)st.textContent="一鍵啟用未完成："+e.message;status("失敗："+e.message);}
  finally{if(btn)btn.disabled=false;}}
+let trilingualToken=0;
+async function playTrilingual(it,btn){
+ const my=++trilingualToken;
+ const old=btn.textContent;btn.disabled=true;btn.setAttribute("aria-busy","true");
+ try{
+  status(it.label+"：備妥廣東話、英文、普通話後連續播放");
+  const parts=[["yue","廣東話",cantoneseBlob],["en","英文",englishBlob],["zh","普通話",mandarinBlob]];
+  const blobs=[];
+  for(const[lang,name,fn]of parts){
+   const r=await fn(it[lang],t=>status(it.label+" "+name+"："+t));
+   blobs.push(r.blob);}
+  if(my!==trilingualToken)return;
+  if(!playingAudio){playingAudio=new Audio();try{playingAudio.playsInline=true;}catch(e){}}
+  for(let i=0;i<blobs.length;i++){
+   if(my!==trilingualToken)return;
+   if(i)await new Promise(r=>setTimeout(r,350));
+   const url=URL.createObjectURL(blobs[i]);
+   playingAudio.src=url;
+   status(it.label+"：連續播放"+parts[i][1]+"（"+(i+1)+" / 3）");
+   await new Promise((resolve,reject)=>{
+    playingAudio.onended=()=>{URL.revokeObjectURL(url);resolve();};
+    playingAudio.onerror=()=>{URL.revokeObjectURL(url);resolve();};
+    const pr=playingAudio.play();
+    if(pr&&pr.catch)pr.catch(reject);});}
+  status(it.label+"：廣東話、英文、普通話連續播放完成。");
+ }catch(e){status(it.label+" 連續播放未完成："+e.message);}
+ finally{if(my===trilingualToken){btn.disabled=false;
+  btn.removeAttribute("aria-busy");btn.textContent=old;}}}
 function renderPlayers(){const box=$("voicePlayers");if(!box)return;
  if(typeof window.__syncAnnounceDir==="function")window.__syncAnnounceDir();
  box.textContent="";
@@ -523,7 +590,13 @@ function renderPlayers(){const box=$("voicePlayers");if(!box)return;
  head.textContent="逐站播放：廣東話、英文、普通話均可生成及播放（生成後保存於本機快取）。";
  box.appendChild(head);
  list.forEach((it,idx)=>{const row=document.createElement("div");row.className="voice-row";
-  const lab=document.createElement("span");lab.className="voice-stop";lab.textContent=(idx+1)+". "+it.label;row.appendChild(lab);
+  const lab=document.createElement("button");lab.type="button";
+  lab.className="voice-stop voice-stop-play";
+  lab.textContent=(idx+1)+". "+it.label;
+  lab.title="輕觸站名連續播放廣東話、英文、普通話";
+  lab.setAttribute("aria-label",it.label+"：連續播放廣東話、英文、普通話");
+  lab.addEventListener("click",()=>playTrilingual(it,lab));
+  row.appendChild(lab);
   for(const [lang,short,name] of[["yue","廣","廣東話"],["en","英","English"],["zh","普","普通話"]]){
    const b=document.createElement("button");b.type="button";b.textContent=short;
    b.setAttribute("aria-label",it.label+" "+name);
@@ -535,10 +608,10 @@ function renderPlayers(){const box=$("voicePlayers");if(!box)return;
     b.addEventListener("click",()=>playMandarin(it,b));}
    row.appendChild(b);}
   box.appendChild(row);});}
-window.__announceBlob=(lang,text,onProgress)=>
- lang==="yue"?cantoneseBlob(text,onProgress)
- :lang==="zh"?mandarinBlob(text,onProgress)
- :englishBlob(text,onProgress);
+window.__announceBlob=(lang,text,onProgress,priority)=>
+ lang==="yue"?cantoneseBlob(text,onProgress,priority)
+ :lang==="zh"?mandarinBlob(text,onProgress,priority)
+ :englishBlob(text,onProgress,priority);
 window.__announcePregenerate=()=>pregenerate("display");
 window.__announceDisplayOpened=()=>pregenerate("display");
 
