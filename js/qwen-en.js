@@ -330,7 +330,11 @@ async function generate(text,getFile,progress){
  progress("完成：音訊 "+dur.toFixed(1)+" 秒，生成用時 "+secs.toFixed(0)+
   " 秒（RTF "+(secs/dur).toFixed(1)+"）");
  return{blob:wavBlob(wav,24000),duration:dur,seconds:secs,frames:allCodes.length};}
-window.QwenEn={FILES,TEXT_EMB_URL,generate,makePreset,
+async function releaseSessions(){
+ for(const k of Object.keys(sessions)){
+  try{await sessions[k].release();}catch(e){}delete sessions[k];}
+ emb=null;tokenizer=null;}
+window.QwenEn={FILES,TEXT_EMB_URL,generate,makePreset,release:releaseSessions,
  setPreset:p=>{preset=p;},getPreset:()=>preset,
  params:"temperature 0.7；seed 20261225；top_k 50；top_p 0.9；repetition_penalty 1.05；atempo 0.90；pitch x1.06；loudnorm -16 LUFS",
  sizeNote:"ONNX INT4 子集約 1.34 GB（talker 472 MB 共用、code predictor 335 MB、codec 解碼器 130 MB、參考編碼器 227 MB、嵌入表約 165 MB）；text_embedding 1.24 GB 不全下載，逐行 Range 取用。運行記憶體估計 1.5–2.5 GB，iPhone Safari 可能被系統終止，桌面 Chrome WebGPU 較穩妥。"};

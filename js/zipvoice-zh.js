@@ -263,7 +263,11 @@ async function generate(text,onProgress,getFile){
  progress("普通話完成：音訊 "+duration.toFixed(1)+" 秒，生成用時 "+
   seconds.toFixed(0)+" 秒");
  return{blob:wavBlob(audio,PARAMS.sampleRate),duration,seconds};}
-window.ZipVoiceZh={FILES,generate,
+async function releaseSessions(){
+ if(sessions){for(const k of Object.keys(sessions)){
+  try{await sessions[k].release();}catch(e){}}sessions=null;}
+ loading=null;}
+window.ZipVoiceZh={FILES,generate,release:releaseSessions,
  params:"ZipVoice Distill INT8；num_steps 4；speed 1.0；t_shift 0.5；guidance_scale 1.0；feat_scale 0.1；v1 逐句生成、句間停頓 0.45 秒；第三句「中途将有广播」連讀（v3）；參考聲線 preset 已內置",
  PARAMS,splitSentences,
  setPreset:p=>{window.ZipVoiceZhPreset=p;presetMel=null;},

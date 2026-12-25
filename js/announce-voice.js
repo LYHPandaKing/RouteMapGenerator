@@ -20,10 +20,18 @@ function serializeGen(priority,task){
    if(i<0)genQueue.push(entry);else genQueue.splice(i,0,entry);
   }else genQueue.push(entry);
   pumpGen();});}
+async function releaseAllModels(){
+ for(const m of[window.JyutVoiceYue,window.QwenEn,window.ZipVoiceZh]){
+  if(m&&m.release)try{await m.release();}catch(e){}}}
 async function pumpGen(){
  if(genRunning)return;genRunning=true;
  try{while(genQueue.length){const e=genQueue.shift();
-  try{e.resolve(await e.task());}catch(err){e.reject(err);}}}
+  try{localStorage.setItem("rmg-announce-generating",String(Date.now()));}catch(_){}
+  try{e.resolve(await e.task());}catch(err){e.reject(err);}
+  /* 逐語釋放 session，避免三模型同時佔記憶體令 Safari reload */
+  await releaseAllModels();
+  try{localStorage.removeItem("rmg-announce-generating");}catch(_){}
+  await new Promise(r=>setTimeout(r,400));}}
  finally{genRunning=false;}}
 let renderSeq=0;
 function status(t){const e=$("voiceStatus");if(e)e.textContent=t;}
@@ -490,6 +498,12 @@ function items(){
  return[];}
 async function pregenerate(reason){
  if(pregenerating){pregenerateAgain=true;return;}
+ /* 上次生成期間頁面被系統重載：唔自動再預生成，避免崩潰循環；
+    已生成音檔喺快取，按「提前全部生成」可續跑未完成項目 */
+ try{if(localStorage.getItem("rmg-announce-generating")&&reason!=="manual"){
+  localStorage.removeItem("rmg-announce-generating");
+  status("上次生成期間頁面被系統重載，已暫停自動預生成避免重複崩潰。已完成音檔已保存，按「提前全部生成」可續跑。");
+  return;}}catch(e){}
  if(!enabled()){if(reason==="manual")status("請先啟用報站功能。");return;}
  pregenerating=true;
  try{
@@ -518,10 +532,13 @@ async function pregenerate(reason){
     finished++;
     if(p)p.value=Math.round(finished/total*100);
     if(!st.ready||st.failed)continue;
+    while(document.hidden){status("預生成已暫停（頁面在背景），返回前景後繼續。");
+     await new Promise(r=>setTimeout(r,1000));}
     status(name+"預生成 "+(i+1)+" / "+list.length+"："+it.label);
     try{const r=await fn(it[lang],t=>status(name+"預生成 "+(i+1)+" / "+list.length+" "+it.label+"："+t),"low");
      st.done++;if(r.cached)st.cached++;}
     catch(e){st.failed++;status(name+"預生成未完成（"+it.label+"）："+e.message);}
+    await new Promise(r=>setTimeout(r,600));
    }
   }
   const summary=["yue","en","zh"].map(lang=>{
