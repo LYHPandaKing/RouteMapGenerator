@@ -44,16 +44,20 @@ zh:`各位乘客，欢迎乘坐${comp[2]}${rz}线。本班车将由${simp(from.t
 stops.forEach((s,i)=>{if(i===0)return;
 if(i===stops.length-1)return;
 items.push({label:s.tc||s.en,yue:`下一站係：${s.tc}。`,en:`The next stop is: ${s.en}.`,zh:`下一站是：${simp(s.tc)}。`});});
+items.push({label:to.tc||to.en,yue:`下一站係：${to.tc}。`,en:`The next stop is: ${to.en}.`,zh:`下一站是：${simp(to.tc)}。`});
 items.push({label:"到達總站",yue:`各位乘客，本班車已經到達${to.tc}，請各位乘客落車，多謝乘搭${rz}線。`,
 en:`We have now arrived at ${to.en}. All passengers please alight here. Thank you for travelling on our route number ${route}.`,
 zh:`各位乘客，本班车已经到达${simp(to.tc)}，请各位乘客下车，多谢乘坐${rz}线。`});
 return items;}
 let dir="outbound",mode="whole",items=[];
 function saved(){try{return JSON.parse(APP.project.announceText||"{}");}catch(e){return{};}}
-function persist(){const s=saved();s[dir]=items;APP.project.announceText=JSON.stringify(s);
+function snapshot(){try{const s=saved();s[dir]=items;
+const dirs={};["outbound","inbound"].forEach(d=>{dirs[d]=Array.isArray(s[d])&&s[d].length?s[d]:generate(APP.project,d);});
+localStorage.setItem("rmg-announce-items-v1",JSON.stringify({routeNo:APP.project.routeNo||"",companyPreset:APP.project.companyPreset||"",dirs,savedAt:Date.now()}));}catch(e){}}
+function persist(){const s=saved();s[dir]=items;APP.project.announceText=JSON.stringify(s);snapshot();
 if(typeof scheduleDraftSave==="function")scheduleDraftSave();}
 function load(){if(typeof uiToProject==="function")uiToProject();
-const s=saved();items=Array.isArray(s[dir])&&s[dir].length?s[dir]:generate(APP.project,dir);render();
+const s=saved();items=Array.isArray(s[dir])&&s[dir].length?s[dir]:generate(APP.project,dir);snapshot();render();
 document.dispatchEvent(new CustomEvent("announce-items-changed"));}
 function render(){const box=$("announceItems");if(!box)return;box.textContent="";
 $("announceDir").value=dir;

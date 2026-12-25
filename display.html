@@ -232,7 +232,16 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=300"></script>
+<script src="js/eta.js?v=301"></script>
+<script src="js/model-zip.js?v=301"></script>
+<script src="js/qwen-en.js?v=301"></script>
+<script src="js/qwen-en-preset.js?v=301"></script>
+<script src="js/jyutvoice-yue-preset.js?v=301"></script>
+<script src="js/zipvoice-zh.js?v=301"></script>
+<script src="js/zipvoice-zh-preset.js?v=301"></script>
+<script src="js/jyutvoice-yue.js?v=301"></script>
+<script src="js/announce-voice.js?v=301"></script>
+<script src="js/announce-play.js?v=301"></script>
 <script>
 "use strict";
 var project = null;
@@ -381,6 +390,7 @@ function beginEnded() {
   endedPhase = "full";
   endedFullShownAt = Date.now();
   endedSeq++;
+  if (window.AnnouncePlay) AnnouncePlay.arrived();
   view = "full"; fullPage = fullPageCount() - 1;
   freezeRideTimer();
   scheduleEndedThanks();
@@ -416,7 +426,14 @@ function effIdx() {
 function setWelcomeStage(on) {
   var v = !!on && !!(project && (project.welcomeTc || project.welcomeEn));
   if (welcomeStage === v) return;
+  var wasWelcome = welcomeStage;
   welcomeStage = v;
+  /* 離開總站（歡迎階段結束）：先播歡迎詞，完結後播下一站。
+     只喺跟隨中觸發，手動瀏覽唔播。 */
+  if (wasWelcome && !v && follow && !followEnded && window.AnnouncePlay)
+    AnnouncePlay.departed(project && project.layout === "circular"
+      ? Math.max(0, followIdx)
+      : Math.min(Math.max(1, followIdx), stops.length - 1));
   if (view === "full") fullPage = currentFullPage();
 }
 /* 與 js/app.js encodeShare 相同格式：g.<gzip base64url> / r.<raw base64url> */
@@ -650,6 +667,8 @@ function loadStops() {
     return '<option value="' + i + '">' + esc(dispStop(s).tc) + "</option>";
   }).join("");
   sel.value = String(Math.max(0, idx));
+  if (window.AnnouncePlay)
+    AnnouncePlay.setContext(project, dir, stops, dispStop);
 }
 
 /* 站序變動對應：優先 stopId，其次中英文站名（同名取最接近
@@ -2014,6 +2033,8 @@ async function calibrateOnce() {
     gpsDepartDone = true; }
   if (adv.idx !== followIdx) {
     followIdx = adv.idx;
+    if (!adv.ended && window.AnnouncePlay)
+      AnnouncePlay.nextStop(followIdx);
     /* 用 adv 低水位做鏈起點：目標站第一班可能係下一班，
        唔可以重算鏈時用返嗰個大分鐘重置低水位遲結束 */
     busEtas = busEtasChain(etas, followIdx, adv.minEta,
@@ -2333,10 +2354,11 @@ function gpsAdvance(ref) {
   }
   followIdx = newIdx;
   setIdx(newIdx);
+  if (window.AnnouncePlay) AnnouncePlay.nextStop(newIdx);
   if (newIdx >= lastIdx) {
     preserveTiming = true; schedule = [];
-    stopGpsWatch();
     pollCalibrate();
+    maybeStartGpsWatch(); /* 繼續 GPS 量度到總站 50 米內報結束詞 */
   }
   tick();
 }
@@ -2399,7 +2421,14 @@ function gpsProcess(pos, gen) {
   }
   /* 總站用實時到站確認；只有不支援實時到站嘅公司
      先用 GPS 入站再離站確認完成 */
-  if (followIdx >= stops.length - 1 && !etaUnsupported) return;
+  if (followIdx >= stops.length - 1 && !etaUnsupported) {
+    /* 到達總站 50 米內報結束詞（ETA 到站確認亦會觸發，去重） */
+    var termCoord = stopCoord(stops[stops.length - 1]);
+    if (termCoord && window.AnnouncePlay &&
+        haversineM(here.lat, here.long, termCoord.lat, termCoord.long) <= 50)
+      AnnouncePlay.arrived();
+    return;
+  }
   var ref = gpsRefIdx();
   if (ref == null) {
     gpsFallbackToEta("GPS 跟隨中：餘下站點缺座標，改用到站時間推算");
@@ -2407,6 +2436,8 @@ function gpsProcess(pos, gen) {
   }
   var refCoord = stopCoord(stops[ref]);
   var dist = haversineM(here.lat, here.long, refCoord.lat, refCoord.long);
+  if (ref >= stops.length - 1 && dist <= 50 && window.AnnouncePlay)
+    AnnouncePlay.arrived();
   var moved = gpsLastPos
     ? haversineM(here.lat, here.long,
                  gpsLastPos.lat, gpsLastPos.long) : null;
@@ -2471,8 +2502,7 @@ function maybeStartGpsWatch() {
   if (!gpsMode || !follow || followEnded ||
       gpsFallbackEta || gpsWatchId != null) return;
   if (waitingDepart && followIdx !== 0) return;
-  if (!waitingDepart && followIdx >= stops.length - 1 &&
-      !etaUnsupported) return;
+  /* 到總站階段仍開 GPS 量度 50 米結束詞觸發 */
   if (!navigator.geolocation) { gpsError({code: 1}); return; }
   if (!gpsWatchdogAt) gpsWatchdogAt = Date.now();
   /* 世代標記：呢批回調只屬於今次 watch，
@@ -2598,6 +2628,7 @@ async function startFollow() {
 }
 function stopFollow() {
   if (!follow) return;
+  if (window.AnnouncePlay) AnnouncePlay.reset();
   stopRideTimer();
   followSession++;
   follow = false;
@@ -2743,6 +2774,8 @@ function gpsManualStep(d) {
   if (newIdx > 0) { waitingDepart = false; gpsDepartDone = true; }
   setBlackout(waitingDepart);
   setIdx(newIdx);
+  if (window.AnnouncePlay && newIdx > 0)
+    AnnouncePlay.nextStop(newIdx);
   resetFullToCurrent(); render();
   statusEl.textContent = "GPS 跟隨中：已手動更正，下一站" +
     dispStop(stops[newIdx]).tc;
@@ -2832,6 +2865,7 @@ function shiftBus(d) {
     return;
   }
   saveBusSnapshot();
+  if (window.AnnouncePlay) AnnouncePlay.reset();
   gpsTerminusNearAt = 0; gpsTermNullStreak = 0;
   gpsTermNullLastAt = 0; gpsCircularBoarding = false;
   calibrateGen++; /* 作廢飛行中 poll，舊班次結果唔覆寫新班次 */
@@ -2882,9 +2916,13 @@ function shiftBus(d) {
 document.getElementById("prevBusBtn").addEventListener("click", function () { shiftBus(-1); });
 document.getElementById("nextBusBtn").addEventListener("click", function () { shiftBus(1); });
 document.getElementById("followBtn").addEventListener("click", function () {
+  if (window.AnnouncePlay) AnnouncePlay.unlock();
   if (follow) stopFollow(); else startFollow();
 });
-document.getElementById("gpsBtn").addEventListener("click", toggleGps);
+document.getElementById("gpsBtn").addEventListener("click", function () {
+  if (window.AnnouncePlay) AnnouncePlay.unlock();
+  toggleGps();
+});
 document.getElementById("nearStation").addEventListener("change",
   function () {
     nearStationChosen = true;
