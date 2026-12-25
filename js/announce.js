@@ -57,10 +57,14 @@ localStorage.setItem("rmg-announce-items-v1",JSON.stringify({routeNo:APP.project
 function persist(){const s=saved();s[dir]=items;APP.project.announceText=JSON.stringify(s);snapshot();
 if(typeof scheduleDraftSave==="function")scheduleDraftSave();}
 function load(){if(typeof uiToProject==="function")uiToProject();
+if(APP.project&&APP.project.layout==="circular")dir="outbound";
 const s=saved();items=Array.isArray(s[dir])&&s[dir].length?s[dir]:generate(APP.project,dir);snapshot();render();
 document.dispatchEvent(new CustomEvent("announce-items-changed"));}
 function render(){const box=$("announceItems");if(!box)return;box.textContent="";
-$("announceDir").value=dir;
+const circular=APP.project&&APP.project.layout==="circular",dirSel=$("announceDir");
+if(circular){dir="outbound";if(dirSel.options.length!==1||dirSel.options[0].textContent!=="循環線")dirSel.innerHTML='<option value="outbound">循環線</option>';}
+else if(dirSel.options.length!==2)dirSel.innerHTML='<option value="outbound">去程</option><option value="inbound">回程</option>';
+dirSel.value=dir;
 if(mode==="whole"){LANGS.forEach(([k,name])=>{const lab=document.createElement("label");
 lab.className="field-label";lab.textContent=name;box.appendChild(lab);
 const ta=document.createElement("textarea");ta.rows=14;ta.dataset.lang=k;
@@ -85,6 +89,7 @@ function wanted(){return /(?:^|[#&?])announce(?:=1)?(?:$|[&#])/.test(location.ha
 document.addEventListener("DOMContentLoaded",()=>{
 if(!$("announceCard"))return;
 $("announceDir").addEventListener("change",e=>{dir=e.target.value;load();});
+const layoutMode=$("layoutMode");if(layoutMode)layoutMode.addEventListener("change",()=>setTimeout(load,50));
 $("announceMode").addEventListener("change",e=>{mode=e.target.value;render();});
 $("announceRegen").addEventListener("click",()=>{if(typeof uiToProject==="function")uiToProject();
 items=generate(APP.project,dir);persist();render();document.dispatchEvent(new CustomEvent("announce-items-changed"));

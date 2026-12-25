@@ -513,7 +513,9 @@ async function oneClick(){
   status(st?st.textContent:""); renderCloneModels(); await pregenerate("enable");}
  catch(e){if(st)st.textContent="一鍵啟用未完成："+e.message;status("失敗："+e.message);}
  finally{if(btn)btn.disabled=false;}}
-function renderPlayers(){const box=$("voicePlayers");if(!box)return;box.textContent="";
+function renderPlayers(){const box=$("voicePlayers");if(!box)return;
+ if(typeof window.__syncAnnounceDir==="function")window.__syncAnnounceDir();
+ box.textContent="";
  const list=items();
  if(!list.length){const p=document.createElement("p");p.className="hint";
   p.textContent="未有逐站報站列表，請先搜尋路線。";box.appendChild(p);return;}
@@ -544,9 +546,18 @@ function updateStateBanner(){const b=$("announceState");if(b)b.hidden=!enabled()
 document.addEventListener("DOMContentLoaded",()=>{
  renderCloneModels();updateStateBanner();renderPlayers();
  const dirSel=$("announceDir"),dirOut=$("announceDirOut"),dirIn=$("announceDirIn");
- function syncDirBtns(){const v=dirSel?dirSel.value:"outbound";
-  if(dirOut)dirOut.classList.toggle("primary",v==="outbound");
-  if(dirIn)dirIn.classList.toggle("primary",v==="inbound");}
+ function syncDirBtns(){const layoutMode=$("layoutMode");
+  const circular=(layoutMode&&layoutMode.value==="circular")||
+   (typeof APP!=="undefined"&&APP.project&&APP.project.layout==="circular");
+  const group=$("announceDirGroup");if(group)group.classList.toggle("circular",!!circular);
+  if(circular&&dirSel&&dirSel.value!=="outbound"){dirSel.value="outbound";
+   dirSel.dispatchEvent(new Event("change"));}
+  const v=circular?"outbound":(dirSel?dirSel.value:"outbound");
+  if(dirOut){dirOut.textContent=circular?"循環線":"去程";
+   dirOut.classList.toggle("primary",v==="outbound");}
+  if(dirIn){dirIn.hidden=!!circular;
+   dirIn.classList.toggle("primary",v==="inbound");}}
+ window.__syncAnnounceDir=syncDirBtns;
  function setDir(v){if(dirSel&&dirSel.value!==v){dirSel.value=v;
    dirSel.dispatchEvent(new Event("change"));}syncDirBtns();
   setTimeout(renderPlayers,50);}
@@ -554,6 +565,8 @@ document.addEventListener("DOMContentLoaded",()=>{
  if(dirIn)dirIn.addEventListener("click",()=>setDir("inbound"));
  if(dirSel)dirSel.addEventListener("change",()=>{syncDirBtns();setTimeout(renderPlayers,50);});
  syncDirBtns();
+ const layoutMode=$("layoutMode");
+ if(layoutMode)layoutMode.addEventListener("change",()=>setTimeout(()=>{syncDirBtns();renderPlayers();},80));
  const pe=$("voicePresetExport");if(pe)pe.addEventListener("click",exportPresets);
  const en=$("voiceEnabled"),consent=$("voiceConsent");
  if(en){en.checked=enabled();

@@ -189,6 +189,7 @@ header { position: relative; }
 #announceCard progress { display:block; width:100%; height:18px; margin:8px 0 4px; }
 #announceCard .announce-dir { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0 6px; }
 #announceCard .announce-dir button { width:100%; min-width:0; }
+#announceCard .announce-dir.circular { grid-template-columns:1fr; }
 #announceCard .announce-fold { border:1px solid var(--border); border-radius:8px; padding:4px 12px; margin:10px 0; }
 #announceCard .announce-fold > summary { cursor:pointer; font-weight:600; font-size:15px; padding:10px 0; }
 #announceCard .row { flex-wrap:wrap; }
