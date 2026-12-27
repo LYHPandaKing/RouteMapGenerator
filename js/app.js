@@ -637,7 +637,7 @@ function fillSelectOptions(select, items) {
 /* 站點索引（快取或檔案）逐項驗證型別，畸形項目丟棄 */
 function cleanStopIndex(value) {
     if (!Array.isArray(value)) return [];
-    return value.filter(s => s && typeof s === "object" &&
+    const list = value.filter(s => s && typeof s === "object" &&
         !Array.isArray(s) && typeof s.tc === "string" && s.tc.trim() &&
         typeof s.lat === "number" && Number.isFinite(s.lat) &&
         Math.abs(s.lat) <= 90 &&
@@ -649,6 +649,31 @@ function cleanStopIndex(value) {
             co: typeof s.co === "string" ? s.co.trim().slice(0, 100) : "",
             lat: s.lat, long: s.long
         }));
+    return enrichStopIndexEnglish(list);
+}
+/* 城巴英文名多數喺「站名, 街道」嗰條索引，運輸署嗰條只有
+   中文短名，兩者座標可差數十米。缺英文時向同主體、100 米內
+   最近一條借用（只取逗號前英文主體），避免搜尋加站冇英文。 */
+function enrichStopIndexEnglish(list) {
+    const byBase = new Map();
+    list.forEach(s => {
+        if (!s.en) return;
+        const base = stopBaseName(s.tc);
+        if (!base) return;
+        if (!byBase.has(base)) byBase.set(base, []);
+        byBase.get(base).push(s);
+    });
+    list.forEach(s => {
+        if (s.en) return;
+        const candidates = byBase.get(stopBaseName(s.tc)) || [];
+        let best = null, bestDist = 100;
+        candidates.forEach(c => {
+            const d = stopDistanceMeters(s, c);
+            if (d <= bestDist) { best = c; bestDist = d; }
+        });
+        if (best) s.en = best.en.split(/[,，]/)[0].trim();
+    });
+    return list;
 }
 
 /* ---------- 站點搜尋：同名近距離合併、街道方向 ---------- */
@@ -1740,10 +1765,12 @@ function bindEvents() {
                 if (!have.has(k)) out.push(x);
             });
         } catch (e) {}
+        const enrichedOut = cleanStopIndex(out);
+        out.length = 0; out.push(...enrichedOut);
         let saved = false;
         if (out.length > 1000) {
             try {
-                localStorage.setItem("rmg-stop-index-v2", JSON.stringify(out));
+                localStorage.setItem("rmg-stop-index-v3", JSON.stringify(out));
                 saved = true;
                 setStorageWarning("stopIndex", null);
             } catch (e) {
@@ -1988,7 +2015,7 @@ function bindEvents() {
         if (!stopIndex) {
             box.textContent = "載入全港站點資料…";
             try {
-                const cached = localStorage.getItem("rmg-stop-index-v2");
+                const cached = localStorage.getItem("rmg-stop-index-v3");
                 stopIndex = cached ? cleanStopIndex(JSON.parse(cached)) : [];
             } catch (e) {
                 stopIndex = [];
