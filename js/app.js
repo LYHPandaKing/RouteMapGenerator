@@ -2070,9 +2070,15 @@ async function searchRoute() {
         if (APP.refreshEtaIfOn) APP.refreshEtaIfOn();
         const outCount = APP.project.outbound.filter(e => e.type !== "section").length;
         const inCount = APP.project.inbound.filter(e => e.type !== "section").length;
+        const loopNote = APP.project.layout === "circular" &&
+            APP.loopSource && APP.loopSource !== "destination"
+            ? `循環點按${{ junction: "偽去回程交界",
+                farthest: "距起點最遠站",
+                midpoint: "站序中點" }[APP.loopSource]}判定，請在「循環點」確認。`
+            : "";
         updateStatus(`已載入路線 ${routeNo}：去程 ${outCount} 項` +
             (inCount ? `、回程 ${inCount} 項` : "") +
-            `，模式：${{ dual: "雙向", single: "單向", circular: "循環線" }[APP.project.layout]}。`, "success");
+            `，模式：${{ dual: "雙向", single: "單向", circular: "循環線" }[APP.project.layout]}。${loopNote}`, "success");
     } catch (err) {
         if (stale()) return;
         if (loadStarted) {
@@ -2132,7 +2138,7 @@ async function loadOutbound(generation) {
     if (APP.project.layout === "circular") {
         APP.circularStops = stops;
         const loopName = (variant.loop_tc || variant.dest_tc || "")
-            .replace("（循環線）", "").trim();
+            .replace(/[（(]循環線[）)]/g, "").trim();
         APP.project.terminusBottom = {
             tc: loopName,
             en: (variant.loop_en || variant.dest_en || "")
@@ -2144,8 +2150,10 @@ async function loadOutbound(generation) {
         if (!APP.project.terminusBottom.en &&
             stops[split.loopIndex])
             APP.project.terminusBottom.en = stops[split.loopIndex].en || "";
+        APP.loopSource = split.loopSource;
         populateLoopPoints(split.loopIndex);
     } else {
+        APP.loopSource = null;
         /* 非循環線：清除之前循環點選項 */
         APP.circularStops = null;
         fillSelectOptions($("loopPoint"),

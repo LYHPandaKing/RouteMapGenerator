@@ -417,6 +417,9 @@ function mergeCircularStops(outStops, inStops) {
 function splitCircular(stops, loopStopName) {
     const entries = stops.map(stopToEntry);
     let idx = -1;
+    let loopSource = "midpoint";
+    loopStopName = String(loopStopName || "")
+        .replace(/[（(]循環線[）)]/g, "").trim();
     if (loopStopName) {
         const norm = s => String(s || "").replace(/[\s（）()・·\-－—]/g, "");
         /* 循環點以目的地最後一段為準（啟德醫院／郵輪碼頭
@@ -428,20 +431,60 @@ function splitCircular(stops, loopStopName) {
                 .map(m => m[1])])
             .map(norm).filter(t => t.length >= 2);
         const base = e => norm(String(e.tc || "").split(/[,，]/)[0]);
-        const tiers = [
-            (e, t) => base(e) === t,
-            (e, t) => base(e).includes(t) || t.includes(base(e)),
-            (e, t) => norm(e.tc).includes(t) ||
-                (Math.min(norm(e.tc).length, t.length) >= 3 &&
-                 norm(e.tc).endsWith(t))
-        ];
+        /* 候選評分：站名主體全等最高；地區名喺補充資料
+           而主體係車站者次之（27 旺角→太子站，旺角花墟，
+           唔揀下一站旺角道）；街道後綴最低 */
+        const score = (e, t) => {
+            const b = base(e), full = norm(e.tc);
+            if (!b) return 0;
+            if (b === t) return 100;
+            if (b === t + "站") return 95;
+            if (full.includes(t) && b.endsWith("站") &&
+                !b.includes(t)) return 85;
+            if (b.includes(t) || t.includes(b)) return 70;
+            if (full.includes(t)) return 60;
+            return 0;
+        };
         for (const t of loopTokens) {
-            for (const tier of tiers) {
-                idx = entries.findIndex((e, i) =>
-                    i > 0 && i < entries.length - 1 && base(e) && tier(e, t));
-                if (idx >= 0) break;
-            }
+            let bestScore = 0;
+            entries.forEach((e, i) => {
+                if (i <= 0 || i >= entries.length - 1) return;
+                const sc = score(e, t);
+                if (sc > bestScore) { bestScore = sc; idx = i; }
+            });
             if (idx >= 0) break;
+        }
+        if (idx >= 0) loopSource = "destination";
+    }
+    /* 城巴偽去回程交界：合併共同段（etaDir OI）中點
+       約九成係循環點附近，目的地配唔到站名先用 */
+    if (idx < 0) {
+        const oi = entries.map((e, i) => e.etaDir === "OI" ? i : -1)
+            .filter(i => i > 0 && i < entries.length - 1);
+        if (oi.length) {
+            idx = oi[Math.floor(oi.length / 2)];
+            loopSource = "junction";
+        }
+    }
+    /* 地區名配唔到站（九巴 10 大角咀）：用距起點最遠
+       一帶第一站做折返點（富榮花園；27 旺角配到太子站
+       屬目的地配對，5M 九龍灣站直配） */
+    if (idx < 0 && entries.length > 2 &&
+        entries[0].lat != null && entries[0].long != null) {
+        const o = entries[0];
+        const dist = e => e.lat == null || e.long == null ? -1
+            : Math.hypot((e.lat - o.lat) * 111,
+                         (e.long - o.long) * 104);
+        let max = 0;
+        entries.forEach((e, i) => {
+            if (i > 0 && i < entries.length - 1)
+                max = Math.max(max, dist(e));
+        });
+        if (max > 0) {
+            idx = entries.findIndex((e, i) =>
+                i > 0 && i < entries.length - 1 &&
+                dist(e) >= max * 0.98);
+            if (idx >= 0) loopSource = "farthest";
         }
     }
     if (idx < 0) idx = Math.floor(entries.length / 2);
@@ -453,7 +496,7 @@ function splitCircular(stops, loopStopName) {
         inbound[inbound.length - 1].stopId === entries[0].stopId) {
         inbound = inbound.slice(0, -1);
     }
-    return { outbound, inbound, loopIndex: idx };
+    return { outbound, inbound, loopIndex: idx, loopSource };
 }
 
 /* ---------- 時間表文字解析 ---------- */
