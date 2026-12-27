@@ -486,18 +486,35 @@ const BusApi = (() => {
         return KmbApi.getSimilarRoutes(routeNo);
     }
     const ctbStopCache = new Map();
+    /* 城巴個別站點在 open data 只有編號、站點資料為空；以其他公開
+       資料補回站名及座標，編號仍保留作 ETA 查詢。 */
+    const CTB_STOP_OVERRIDES = {
+        "002265": { tc: "赤柱正灘, 赤柱灘道",
+            en: "Stanley Main Beach, Stanley Beach Road",
+            lat: 22.21964, long: 114.21318 }
+    };
     async function ctbStop(id) {
         if (ctbStopCache.has(id)) return ctbStopCache.get(id);
+        const override = CTB_STOP_OVERRIDES[id];
         try {
             const d = (await fetchRaw(
                 `https://rt.data.gov.hk/v2/transport/citybus/stop/${id}`)).data;
             const coord = normalizeStopCoord(d.lat, d.long);
-            const stop = { id, tc: d.name_tc || id, en: d.name_en || "",
-                lat: coord.lat, long: coord.long };
+            const stop = { id,
+                tc: d.name_tc || (override && override.tc) || "站名未提供",
+                en: d.name_en || (override && override.en) || "",
+                lat: coord.lat != null ? coord.lat :
+                    (override ? override.lat : null),
+                long: coord.long != null ? coord.long :
+                    (override ? override.long : null) };
             ctbStopCache.set(id, stop);
             return stop;
         } catch (e) {
-            return { id, tc: id, en: "", lat: null, long: null };
+            return { id,
+                tc: (override && override.tc) || "站名未提供",
+                en: (override && override.en) || "",
+                lat: override ? override.lat : null,
+                long: override ? override.long : null };
         }
     }
     const gmbStopCache = new Map();
