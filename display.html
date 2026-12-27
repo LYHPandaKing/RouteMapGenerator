@@ -265,9 +265,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=328"></script>
-<script src="js/led.js?v=328"></script>
-<script src="js/tts.js?v=328"></script>
+<script src="js/eta.js?v=329"></script>
+<script src="js/led.js?v=329"></script>
+<script src="js/tts.js?v=329"></script>
 <script>
 "use strict";
 var project = null;
@@ -288,7 +288,15 @@ var tickTimer = null;
 var schedule = null;
 var prevFirst = null;
 var followEnded = false;
-var ledWelcomeArmed = false; /* 開出嗰下先播歡迎路線號，再入下一站程序 */
+/* 歡迎播報狀態機（Lo 2026-12-27 規格）：
+   welcomeStage（等開出）報站屏全空白、動態屏歡迎乘搭；
+   開出／手動由歡迎推進 -> welcomeAnnouncing：報站屏只顯示
+   路線號（全形 -> 英文普通 -> 全形），動態屏保留歡迎乘搭不動；
+   歡迎三語完成（LED 序列同 TTS 語音取較遲者）先跳去下一站
+   播報，動態屏同報站屏同一刻轉下一站。 */
+var welcomeAnnouncing = false, welcomeGen = 0, welcomeTimers = [];
+var welcomeLang = "tc", welcomeNeedLed = false, welcomeNeedTts = false;
+var welcomeLedDone = true, welcomeTtsDone = true;
 var welcomeStage = false; /* 未關門開出／仍在總站上客：顯示歡迎階段，
                              唔好提早播報首站（跟隨／GPS／手動一致） */
 var followIdx = 0;
@@ -413,6 +421,7 @@ function scheduleEndedThanks() {
 }
 function beginEnded() {
   if (followEnded && endedPhase) return; /* 已結束，唔重置計時 */
+  cancelWelcomeAnnouncement();
   welcomeStage = false;
   followEnded = true;
   endedPhase = "full";
@@ -448,24 +457,103 @@ function esc(s) {
    到達總站 followEnded 另行處理。followIdx 本身不變，
    ETA／GPS 推算唔受顯示階段影響。 */
 function effIdx() {
+  /* 歡迎播報期間動態屏保留歡迎乘搭，唔提早跳下一站 */
+  if (welcomeAnnouncing && project &&
+      (project.welcomeTc || project.welcomeEn)) return -1;
   if (idx < 0) return -1;
   return (welcomeStage && !followEnded && project &&
     (project.welcomeTc || project.welcomeEn)) ? -1 : idx;
 }
-function setWelcomeStage(on) {
+/* 下一站喺 stops 嘅索引：非循環 idx 0 係開出總站階段，
+   下一站係第一中途站 stops[1]，唔可以顯示開出總站名
+   （B14 誤顯示皇崗口岸就係呢個索引錯）；循環 stops[0]
+   已係第一中途站。 */
+function nextStopIndex(i) {
+  return i === 0 && project && project.layout !== "circular" &&
+    stops.length > 1 ? 1 : Math.max(0, i);
+}
+function clearWelcomeTimers() {
+  welcomeTimers.forEach(clearTimeout);
+  welcomeTimers = [];
+}
+function cancelWelcomeAnnouncement() {
+  welcomeGen++;
+  clearWelcomeTimers();
+  welcomeAnnouncing = false;
+  welcomeNeedLed = welcomeNeedTts = false;
+  welcomeLedDone = welcomeTtsDone = true;
+}
+function finishWelcomeAnnouncement() {
+  if (!welcomeAnnouncing) return;
+  cancelWelcomeAnnouncement();
+  /* 歡迎完成先播報下一站：聲音同畫面同一刻轉 */
+  if (!followEnded && window.AnnouncePlay &&
+      AnnouncePlay.isEnabled && AnnouncePlay.isEnabled())
+    AnnouncePlay.nextStop(nextStopIndex(idx));
+  render();
+}
+function checkWelcomeFinish(gen) {
+  if (!welcomeAnnouncing || gen !== welcomeGen) return;
+  if ((!welcomeNeedLed || welcomeLedDone) &&
+      (!welcomeNeedTts || welcomeTtsDone))
+    finishWelcomeAnnouncement();
+}
+/* 進入歡迎播報。報站機同聲音都關就唔使等，即刻下一站。
+   LED 路線號三語每語空白 0.55＋升入 0.96＋停留 8 秒；
+   TTS 開住就等語音讀完，兩者取較遲先轉下一站。 */
+function startWelcomeAnnouncement() {
+  if (welcomeAnnouncing || followEnded || !project || !stops.length)
+    return false;
+  var needLed = typeof moduleState !== "undefined" &&
+    moduleState.top === "bm2000";
+  var needTts = !!(window.AnnouncePlay && AnnouncePlay.isEnabled &&
+    AnnouncePlay.isEnabled() && AnnouncePlay.welcome);
+  if (!needLed && !needTts) return false;
+  welcomeAnnouncing = true;
+  var gen = ++welcomeGen;
+  welcomeLang = "tc";
+  welcomeNeedLed = needLed; welcomeNeedTts = needTts;
+  welcomeLedDone = !needLed; welcomeTtsDone = !needTts;
+  var stepMs = 550 + 960 + 8000;
+  welcomeTimers = [
+    setTimeout(function () {
+      if (gen !== welcomeGen) return;
+      welcomeLang = "en"; syncLed();
+    }, stepMs),
+    setTimeout(function () {
+      if (gen !== welcomeGen) return;
+      welcomeLang = "tc"; syncLed();
+    }, stepMs * 2),
+    setTimeout(function () {
+      if (gen !== welcomeGen) return;
+      welcomeLedDone = true; checkWelcomeFinish(gen);
+    }, stepMs * 3)
+  ];
+  if (needTts) {
+    AnnouncePlay.armWelcome();
+    /* 語音異常唔回調都唔可以永遠卡喺歡迎 */
+    welcomeTimers.push(setTimeout(function () {
+      if (gen !== welcomeGen) return;
+      welcomeTtsDone = true; checkWelcomeFinish(gen);
+    }, 90000));
+    AnnouncePlay.welcome(function () {
+      if (gen !== welcomeGen) return;
+      welcomeTtsDone = true; checkWelcomeFinish(gen);
+    });
+  }
+  return true;
+}
+function setWelcomeStage(on, departure) {
   var v = !!on && !!(project && (project.welcomeTc || project.welcomeEn));
   if (v && window.AnnouncePlay && AnnouncePlay.armWelcome)
     AnnouncePlay.armWelcome(); /* 首個下一站報站之前先播歡迎詞 */
   if (welcomeStage === v) return;
   var wasWelcome = welcomeStage;
   welcomeStage = v;
-  /* 離開總站（歡迎階段結束）：先播歡迎詞，完結後播下一站。
-     只喺跟隨中觸發，手動瀏覽唔播。 */
-  if (wasWelcome && !v && follow && !followEnded) ledWelcomeArmed = true;
-  if (wasWelcome && !v && follow && !followEnded && window.AnnouncePlay)
-    AnnouncePlay.departed(project && project.layout === "circular"
-      ? Math.max(0, followIdx)
-      : Math.min(Math.max(1, followIdx), stops.length - 1));
+  if (v) cancelWelcomeAnnouncement(); /* 返去等開出：報站屏回復全空白 */
+  else if (wasWelcome && departure && follow && !followEnded)
+    startWelcomeAnnouncement(); /* 真開出先入歡迎播報 */
+  else if (wasWelcome) cancelWelcomeAnnouncement();
   if (view === "full") fullPage = currentFullPage();
 }
 /* 與 js/app.js encodeShare 相同格式：g.<gzip base64url> / r.<raw base64url> */
@@ -822,6 +910,7 @@ function applyDataUpdate() {
     /* 路線／公司／模式／班次識別已變：舊跟隨班次唔存在，
        全面重置，請重新選擇最近車站再跟隨 */
     if (follow) stopFollow();
+    cancelWelcomeAnnouncement();
     if (window.AnnouncePlay) AnnouncePlay.reset();
     dir = "outbound"; idx = -1; fullPage = 0; welcomeStage = true;
     nearStationChosen = false;
@@ -907,8 +996,7 @@ function renderNext() {
   }
   /* 非循環 stops[0] 係開出總站，歡迎格已代表總站出發，
      下一站唔重複顯示總站：idx 0 顯示第一中途站 */
-  var nextDispIdx = effIdx() === 0 && project.layout !== "circular" &&
-    stops.length > 1 ? 1 : Math.max(0, effIdx());
+  var nextDispIdx = nextStopIndex(effIdx());
   var s = dispStop(stops[nextDispIdx] || {tc: "", en: ""});
   panel.innerHTML =
     '<div class="next-label">下一站:</div>' +
@@ -1159,27 +1247,28 @@ function syncLed() {
       {lang:"tc", pages:["巴士總站","多謝乘搭"], short:1300,
         final:true}];
     key = "ended";
+  } else if (welcomeAnnouncing) {
+    /* 歡迎詞只顯示路線號：中／普全形，英文普通大小。
+       逐語由狀態機切換，每語先清空再升入，最後停喺全形
+       路線號直至歡迎完成先轉下一站，唔顯示目的地／總站名。 */
+    var route = String(project.routeNo || "").toUpperCase();
+    var fw = route.replace(/[A-Z0-9]/g, function (c) {
+      return String.fromCharCode(c.charCodeAt(0) + 0xFEE0); });
+    groups = [{lang: welcomeLang,
+      pages: [welcomeLang === "en" ? route : fw], final: true}];
+    key = "welcome:" + welcomeGen + ":" + welcomeLang + ":" + route;
   } else if (effIdx() < 0) {
     /* 未進入歡迎詞：全空白，冇任何顯示 */
     groups = []; key = "blank";
   } else {
-    var st = stops[effIdx()];
+    /* 下一站索引映射：idx 0 顯示第一中途站，唔顯示開出總站 */
+    var stopIdx = nextStopIndex(effIdx());
+    var st = stops[stopIdx] ? dispStop(stops[stopIdx]) : null;
     var name = st ? String(st.tc || "").split(",")[0].trim() : "";
     var nameEn = st ? String(st.en || "").split(",")[0].trim() : "";
     var tc = LedAnnouncer._tcPages(name);
     var en = nameEn ? LedAnnouncer._enPages(nameEn) : [];
     groups = [];
-    if (ledWelcomeArmed) {
-      /* 歡迎詞只顯示路線號：中／普全形，英文普通大小 */
-      ledWelcomeArmed = false;
-      var route = String(project.routeNo || "").toUpperCase();
-      var fw = route.replace(/[A-Z0-9]/g, function (c) {
-        return String.fromCharCode(c.charCodeAt(0) + 0xFEE0); });
-      groups.push({lang:"tc", pages:[fw], hold:8000});
-      groups.push({lang:"en", pages:[route], hold:8000});
-      groups.push({lang:"tc", pages:[fw], hold:8000});
-      key = "welcome+next:";
-    } else key = "next:";
     /* 直接顯示站名，唔出「下一站」；廣東話中文 -> 清空英文 ->
        清空中文（普通話）停喺最後一頁，直至下一站 */
     if (tc.length) groups.push({lang:"tc", pages:tc, short:1300,
@@ -1188,7 +1277,7 @@ function syncLed() {
       hold:Math.min(5000, 1800 + nameEn.split(/\s+/).length * 450)});
     if (tc.length) groups.push({lang:"tc", pages:tc, short:1300,
       final:true});
-    key += effIdx() + ":" + name + nameEn;
+    key = "next:" + stopIdx + ":" + name + nameEn;
   }
   LedAnnouncer.setSequence(key, groups);
 }
@@ -1255,14 +1344,32 @@ function step(d) {
     }
     return;
   }
+  /* 歡迎播報中再推進＝跳過歡迎，即刻播報下一站；
+     退後＝返去等開出（報站屏全空白、動態屏歡迎乘搭） */
+  if (welcomeAnnouncing) {
+    if (d > 0) { finishWelcomeAnnouncement(); return; }
+    cancelWelcomeAnnouncement();
+    if (window.AnnouncePlay) AnnouncePlay.reset();
+    idx = -1; welcomeStage = false; setWelcomeStage(true);
+    render(); return;
+  }
   if (d > 0 && idx >= stops.length - 1 && stops.length) {
     beginEnded(); render(); return;
+  }
+  /* 手動由歡迎推進：同真開出同一程序，先歡迎路線號三語，
+     動態屏保留歡迎乘搭，完成先跳下一站 */
+  if (d > 0 && idx < 0) {
+    welcomeStage = false;
+    idx = 0;
+    if (!startWelcomeAnnouncement() && window.AnnouncePlay &&
+        AnnouncePlay.isEnabled && AnnouncePlay.isEnabled())
+      AnnouncePlay.nextStop(nextStopIndex(idx));
+    render(); return;
   }
   setWelcomeStage(false);
   setIdx(idx + d);
   if (idx < 0) setWelcomeStage(true);
 }
-
 /* 自動輪換畫面，每頁約 5.5 秒（官方 5-6 秒，Lo 實機片）；
    到總站多謝頁停留唔再輪換，直至停止跟隨／切換班次 */
 var rotationTimer = null;
@@ -1352,6 +1459,7 @@ document.getElementById("dirBtn").addEventListener("click", function () {
   dir = dir === "outbound" ? "inbound" : "outbound";
   nearStationChosen = false;
   leaveEnded(); resumeRideTimer();
+  cancelWelcomeAnnouncement();
   if (window.AnnouncePlay) AnnouncePlay.reset();
   idx = -1; fullPage = 0; welcomeStage = true; loadStops();
   setWelcomeStage(true);
@@ -2241,8 +2349,9 @@ async function calibrateOnce() {
     gpsDepartDone = true; }
   if (adv.idx !== followIdx) {
     followIdx = adv.idx;
-    if (!adv.ended && window.AnnouncePlay)
-      AnnouncePlay.nextStop(followIdx);
+    /* 歡迎播報中唔提早播下一站，完成嗰刻先播目前下一站 */
+    if (!adv.ended && !welcomeAnnouncing && window.AnnouncePlay)
+      AnnouncePlay.nextStop(nextStopIndex(followIdx));
     /* 用 adv 低水位做鏈起點：目標站第一班可能係下一班，
        唔可以重算鏈時用返嗰個大分鐘重置低水位遲結束 */
     busEtas = busEtasChain(etas, followIdx, adv.minEta,
@@ -2320,7 +2429,7 @@ async function calibrateOnce() {
   schedule = buildSchedule(busEtas, followIdx, Date.now());
   /* 未開出（總站上客）顯示歡迎階段；一有開出／過首站證據
      followIdx 推進或 notDeparted 解除，即播報首站 */
-  setWelcomeStage(!followEnded && (!!notDeparted || departNoBus));
+  setWelcomeStage(!followEnded && (!!notDeparted || departNoBus), true);
   if (idx !== followIdx) setIdx(followIdx);
   else render(); /* 歡迎階段／結束切換 idx 無變都要重畫 */
   if (gpsMode) {
@@ -2540,7 +2649,7 @@ function stopGpsWatch() {
   gpsWatchId = null;
 }
 function gpsAdvance(ref) {
-  setWelcomeStage(false); /* 已離站，播報下一站 */
+  setWelcomeStage(false, welcomeStage); /* 由總站離站先入歡迎播報 */
   var lastIdx = stops.length - 1;
   calibrateGen++; /* 舊 ETA 載入唔好覆寫 GPS 跳站後位置 */
   gpsState = null; gpsLastDist = null;
@@ -2567,7 +2676,8 @@ function gpsAdvance(ref) {
   }
   followIdx = newIdx;
   setIdx(newIdx);
-  if (window.AnnouncePlay) AnnouncePlay.nextStop(newIdx);
+  if (!welcomeAnnouncing && window.AnnouncePlay)
+    AnnouncePlay.nextStop(nextStopIndex(newIdx));
   if (newIdx >= lastIdx) {
     preserveTiming = true; schedule = [];
     pollCalibrate();
@@ -2618,7 +2728,7 @@ function gpsProcess(pos, gen) {
     if (rd.advance && dDep >= 60) { /* 46米飄移唔誤判開出 */
       calibrateGen++;
       waitingDepart = false; gpsDepartDone = true;
-      setWelcomeStage(false); /* GPS 證實已開出，播報首站 */
+      setWelcomeStage(false, true); /* GPS 證實已開出，先歡迎播報 */
       gpsDepartState = null; gpsState = null; gpsLastDist = null;
       gpsWatchdogAt = Date.now();
       setBlackout(false);
@@ -2861,6 +2971,7 @@ async function startFollow() {
 }
 function stopFollow() {
   if (!follow) return;
+  cancelWelcomeAnnouncement();
   if (window.AnnouncePlay) AnnouncePlay.reset();
   stopRideTimer();
   followSession++;
@@ -2920,6 +3031,7 @@ function saveBusSnapshot() {
   };
 }
 function restoreBusSnapshot(snap) {
+  cancelWelcomeAnnouncement();
   /* 快照計時加年齡：保存後經過嘅時間照計入乘車／全灰頁，
      唔好切返去時間倒退 */
   var snapAge = Math.max(0, Date.now() - (snap.savedAt || Date.now()));
@@ -3006,13 +3118,14 @@ function gpsManualStep(d) {
   gpsTermNullLastAt = 0;
   if (newIdx > 0) gpsCircularBoarding = false;
   leaveEnded();
+  cancelWelcomeAnnouncement();
   setWelcomeStage(newIdx === 0);
   resumeRideTimer(); /* 手動更正離開結束狀態繼續計 */
   if (newIdx > 0) { waitingDepart = false; gpsDepartDone = true; }
   setBlackout(waitingDepart);
   setIdx(newIdx);
   if (window.AnnouncePlay && newIdx > 0)
-    AnnouncePlay.nextStop(newIdx);
+    AnnouncePlay.nextStop(nextStopIndex(newIdx));
   resetFullToCurrent(); render();
   statusEl.textContent = "GPS 跟隨中：已手動更正，下一站" +
     dispStop(stops[newIdx]).tc;
@@ -3051,6 +3164,7 @@ function shiftBus(d) {
   }
   if (snap) {
     saveBusSnapshot();
+    cancelWelcomeAnnouncement();
     if (window.AnnouncePlay) AnnouncePlay.reset();
     gpsTerminusNearAt = 0; gpsTermNullStreak = 0;
     gpsTermNullLastAt = 0; gpsCircularBoarding = false;
@@ -3103,6 +3217,7 @@ function shiftBus(d) {
     return;
   }
   saveBusSnapshot();
+  cancelWelcomeAnnouncement();
   if (window.AnnouncePlay) AnnouncePlay.reset();
   gpsTerminusNearAt = 0; gpsTermNullStreak = 0;
   gpsTermNullLastAt = 0; gpsCircularBoarding = false;
@@ -3188,7 +3303,8 @@ document.getElementById("nearStation").addEventListener("change",
     if (!project || !stops.length) return;
     nearStationChosen = true;
     if (!follow) {
-      leaveEnded(); setWelcomeStage(false);
+      leaveEnded(); cancelWelcomeAnnouncement();
+      setWelcomeStage(false);
       setIdx(Number(this.value || 0));
     }
   });
@@ -3267,6 +3383,9 @@ function applyModules() {
       presets[id][0] === moduleState.top &&
       presets[id][1] === moduleState.bottom);
   });
+  if (welcomeAnnouncing && moduleState.top !== "bm2000") {
+    welcomeNeedLed = false; checkWelcomeFinish(welcomeGen);
+  }
   try {
     localStorage.setItem("rmg-modules-v1", JSON.stringify(moduleState));
     localStorage.setItem("rmg-led",
@@ -3356,7 +3475,10 @@ if (window.LocalTts) {
   document.getElementById("ttsBtn").addEventListener("click", function () {
     LocalTts.setEnabled(!LocalTts.isEnabled());
     applyTts();
-    if (LocalTts.isEnabled()) LocalTts.preview();
+    if (!LocalTts.isEnabled() && welcomeAnnouncing) {
+      welcomeNeedTts = false; checkWelcomeFinish(welcomeGen);
+    }
+    if (LocalTts.isEnabled() && !welcomeAnnouncing) LocalTts.preview();
   });
   LocalTts.onVoicesChanged(fillTtsVoices);
   applyTts();

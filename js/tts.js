@@ -22,6 +22,7 @@ var COMPANY = {
   blank: ["巴士公司", "the bus company", "巴士公司"]
 };
 var enabled = false, unlocked = false, welcomePending = false;
+var speakGen = 0; /* 舊句取消後嘅回調唔可以完成新一組播報 */
 var arrivedSpoken = false, lastNextIdx = -1, lastNextAt = 0;
 var ctx = null; /* {project, dir, stops, disp, idx} */
 var chosen = {}; /* key -> voiceURI（用戶選擇，存本機） */
@@ -163,11 +164,21 @@ function arrivedTexts() {
   ];
 }
 
-/* 播一組三語：先取消舊句，避免跳站後追唔上或重疊 */
-function speak(items) {
+/* 播一組三語：先取消舊句，避免跳站後追唔上或重疊。
+   onDone 喺成組讀完（或全部冇聲線／出錯）先呼叫，
+   歡迎播報靠佢知幾時先轉下一站。 */
+function speak(items, onDone) {
+  var gen = ++speakGen;
   var s = synth();
-  if (!enabled || !s || !items.length) return;
+  var done = function () {
+    if (onDone && gen === speakGen) onDone();
+  };
+  if (!enabled || !s || !items.length) {
+    if (onDone) setTimeout(done, 0);
+    return;
+  }
   s.cancel();
+  var pending = 0;
   items.forEach(function (it) {
     var v = pickVoice(it.key);
     if (!v) return; /* 冇嗰語聲線就跳過，唔冒充 */
@@ -177,9 +188,17 @@ function speak(items) {
       it.key === "en" ? "en-GB" : "zh-CN");
     u.rate = it.key === "en" ? 0.95 : 0.92;
     u.pitch = 1;
+    pending++;
+    var settled = false;
+    u.onend = u.onerror = function () {
+      if (settled) return;
+      settled = true;
+      if (--pending <= 0) done();
+    };
     s.speak(u);
   });
   if (s.paused) s.resume();
+  if (!pending && onDone) setTimeout(done, 0);
 }
 
 var api = {
@@ -194,7 +213,7 @@ var api = {
   setEnabled: function (on) {
     enabled = !!on;
     try { localStorage.setItem("rmg-tts", enabled ? "1" : "0"); } catch (e) {}
-    if (!enabled) { var s = synth(); if (s) s.cancel(); }
+    if (!enabled) { speakGen++; var s = synth(); if (s) s.cancel(); }
     else api.unlock();
   },
   /* 用戶點按時解鎖（iOS 要求手勢先出聲） */
@@ -214,6 +233,16 @@ var api = {
            disp: disp || function (e) { return e; }, idx: idx || 0};
   },
   armWelcome: function () { welcomePending = true; },
+  /* 只播歡迎詞三語，讀完先 onDone；下一站由顯示狀態機
+     喺歡迎完成嗰刻先觸發，唔再歡迎＋下一站一次過排隊 */
+  welcome: function (onDone) {
+    if (!ctx || !welcomePending) {
+      if (onDone) setTimeout(onDone, 0);
+      return;
+    }
+    welcomePending = false;
+    speak(welcomeTexts(), onDone);
+  },
   departed: function (idx) {
     if (!ctx) return;
     var items = welcomePending ? welcomeTexts() : [];
@@ -236,6 +265,7 @@ var api = {
     speak(arrivedTexts());
   },
   reset: function () {
+    speakGen++; /* 作廢舊組 onDone */
     var s = synth();
     if (s) s.cancel();
     welcomePending = false;
