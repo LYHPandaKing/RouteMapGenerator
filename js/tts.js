@@ -307,9 +307,42 @@ function speakEnName(s) {
       return w;
     });
 }
+/* 官方顯示縮寫嘅播報展開（Lo 2026-12-27）：報站屏因雙行
+   限制用縮寫顯示（HZMB／KITEC），播報要讀完整站名。
+   同 led.js 顯示詞典反向。分辨原則：縮寫係長設施名嘅
+   官方簡稱先展開；本身係正式名稱、照字母讀嘅
+   （CLP／MTR／BBI／IFC）唔展開。未知縮寫唔亂估，
+   照字母讀。英文資料本身已係全名就直接讀全名。 */
+var EN_SPEECH_FULL = {
+  hzmb: "Hong Kong-Zhuhai-Macao Bridge",
+  kitec: "Kowloon Bay International Trade and Exhibition Centre",
+  ekcc: "East Kowloon Cultural Centre",
+  hkcec: "Hong Kong Convention and Exhibition Centre",
+  icc: "International Commerce Centre",
+  hkust: "Hong Kong University of Science and Technology",
+  cuhk: "Chinese University of Hong Kong",
+  hkbu: "Hong Kong Baptist University",
+  cityu: "City University of Hong Kong",
+  hkmu: "Hong Kong Metropolitan University",
+  eduhk: "Education University of Hong Kong",
+  hsuhk: "Hang Seng University of Hong Kong",
+  hksyu: "Hong Kong Shue Yan University",
+  ive: "Institute of Vocational Education",
+  hkdi: "Hong Kong Design Institute",
+  hkia: "Hong Kong International Airport",
+  awe: "AsiaWorld-Expo"
+};
+function expandEnAbbr(s) {
+  return String(s || "")
+    .replace(/\bHK\s+PolyU\b/gi, "Hong Kong Polytechnic University")
+    .replace(/\bPolyU\b/gi, "Hong Kong Polytechnic University")
+    .replace(/[A-Za-z]+/g, function (w) {
+    return EN_SPEECH_FULL[w.toLowerCase()] || w;
+  });
+}
 function cleanEn(s, tc) {
-  return speakEnName(parenEn(String(s || ""), false, tc)
-    .replace(/\s+/g, " ").trim());
+  return speakEnName(expandEnAbbr(parenEn(String(s || ""), false, tc)
+    .replace(/\s+/g, " ").trim()));
 }
 function termini() {
   var p = ctx.project, stops = ctx.stops;
