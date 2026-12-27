@@ -844,63 +844,62 @@ function annHasCustom(obj) {
     return !!(obj && ((obj.speak && Object.keys(obj.speak).length) ||
         (obj.disp && Object.keys(obj.disp).length)));
 }
-function annTargetObj() {
-    const sel = $("annTarget");
-    if (!sel) return null;
-    const v = sel.value;
-    if (v === "welcome" || v === "arrived") {
-        if (!APP.project.announceCustom)
-            APP.project.announceCustom = { welcome: {}, arrived: {} };
-        if (!APP.project.announceCustom[v])
-            APP.project.announceCustom[v] = {};
-        return { obj: APP.project.announceCustom[v], entry: null, kind: v };
+/* 自動分析結果（同乘車顯示同一套 led.js／tts.js 邏輯）：
+   顯示含 | 同語轉頁、^ 英文分行；朗讀係完整站名。 */
+function annAuto(entry) {
+    const L = window.LedAnnouncer, T = window.LocalTts;
+    const tc = entry.tc || "", en = entry.en || "";
+    const dispTc = L ? L._tcPages(tc).join("|") : tc;
+    const dispEn = L ? L._enPages(en, tc).join("|").replace(/\n/g, "^") : en;
+    const speakTc = T ? T.cleanTc(tc) : tc;
+    /* 朗讀欄顯示可讀全名（唔係 TTS 拼讀改寫，改寫喺播報時先做） */
+    const speakEn = T ? T.expandEnAbbr(T.parenEn(en, false, tc)) : en;
+    return { dispTc, dispEn, speakTc, speakEn,
+        abbr: dispTc.replace(/[|^]/g, "") !== tc.replace(/\s/g, "") ||
+              dispEn.replace(/[|^]/g, " ").replace(/\s+/g, " ").trim()
+                  .toUpperCase() !== en.replace(/\s+/g, " ").trim().toUpperCase() };
+}
+let annTab = "outbound", annFilter = "all", annOpen = null, annSplitZh = false;
+function annIsCircular() {
+    return APP.project && APP.project.layout === "circular";
+}
+/* 循環線合為一個大「循環線」選項（Lo 2026-12-28），唔分去回程，
+   同網站上面路線模式操作統一；站序去程欄＋回程欄順序列出。 */
+function annTabs() {
+    return annIsCircular()
+        ? [{ v: "circular", label: "循環線", big: true },
+           { v: "welcome", label: "歡迎／結束" }]
+        : [{ v: "outbound", label: "去程" },
+           { v: "inbound", label: "回程" },
+           { v: "welcome", label: "歡迎／結束" }];
+}
+function annItems() {
+    if (annTab === "welcome") {
+        const c = APP.project.announceCustom || {};
+        return [{ key: "welcome", name: "歡迎詞", kind: "welcome",
+                  obj: c.welcome },
+                { key: "arrived", name: "結束詞", kind: "arrived",
+                  obj: c.arrived }];
     }
-    const dir = $("annDir").value;
-    const entry = (APP.project[dir] || [])[Number(v)];
-    if (!entry) return null;
-    if (!entry.ann) entry.ann = {};
-    return { obj: entry.ann, entry, kind: "stop" };
-}
-function renderAnnEditor() {
-    const sel = $("annTarget");
-    if (!sel || !APP.project) return;
-    const dir = $("annDir").value;
-    const prev = sel.value;
-    const custom = APP.project.announceCustom || {};
-    const opts = [
-        { value: "welcome", label: "歡迎詞" +
-            (annHasCustom(custom.welcome) ? "（已修改）" : "") },
-        { value: "arrived", label: "結束詞" +
-            (annHasCustom(custom.arrived) ? "（已修改）" : "") }
-    ];
-    (APP.project[dir] || []).forEach((e, i) => {
-        if (!ANN_STOP_TYPES.includes(e.type)) return;
-        opts.push({ value: String(i),
-            label: `${opts.length - 1}. ${e.tc || e.en || "（無站名）"}` +
-                (annHasCustom(e.ann) ? "（已修改）" : "") });
-    });
-    sel.replaceChildren(...opts.map(o => {
-        const el = document.createElement("option");
-        el.value = o.value; el.textContent = o.label;
-        return el;
+    const dirs = annTab === "circular" ? ["outbound", "inbound"] : [annTab];
+    const out = [];
+    dirs.forEach(dir => (APP.project[dir] || []).forEach((e, i) => {
+        if (ANN_STOP_TYPES.includes(e.type))
+            out.push({ key: dir + ":" + i, dir, idx: i, entry: e,
+                       name: e.tc || e.en || "（無站名）", kind: "stop" });
     }));
-    if (opts.some(o => o.value === prev)) sel.value = prev;
-    fillAnnFields();
+    return out;
 }
-function fillAnnFields() {
-    const t = annTargetObj();
-    document.querySelectorAll(".ann-field").forEach(input => {
-        const part = t && t.obj[input.dataset.kind];
-        input.value = (part && part[input.dataset.lang]) || "";
-        if (t && t.kind === "stop") {
-            input.placeholder = input.dataset.lang === "en"
-                ? (t.entry.en || "English") + "（留空自動）"
-                : (t.entry.tc || "") + "（留空自動）";
-        } else if (t) {
-            input.placeholder = input.dataset.kind === "speak"
-                ? "留空用自動全文" : "留空用自動顯示";
-        }
-    });
+function annObjOf(item) {
+    if (item.kind === "stop") {
+        if (!item.entry.ann) item.entry.ann = {};
+        return item.entry.ann;
+    }
+    if (!APP.project.announceCustom)
+        APP.project.announceCustom = { welcome: {}, arrived: {} };
+    if (!APP.project.announceCustom[item.kind])
+        APP.project.announceCustom[item.kind] = {};
+    return APP.project.announceCustom[item.kind];
 }
 function annSave() {
     scheduleDraftSave();
@@ -908,35 +907,169 @@ function annSave() {
     const st = $("annStatus");
     if (st) st.textContent = "已保存。乘車顯示分頁按「更新資料」後套用。";
 }
-function initAnnEditor() {
-    if (!$("annTarget")) return;
-    $("annDir").addEventListener("change", renderAnnEditor);
-    $("annTarget").addEventListener("change", fillAnnFields);
-    document.querySelectorAll(".ann-field").forEach(input => {
+function annEsc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g,
+        c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;",
+                '"': "&quot;", "'": "&#39;" }[c]));
+}
+function renderAnnEditor() {
+    const tabsEl = $("annTabs"), listEl = $("annList");
+    if (!tabsEl || !listEl || !APP.project) return;
+    const tabs = annTabs();
+    if (!tabs.some(t => t.v === annTab)) annTab = tabs[0].v;
+    tabsEl.innerHTML = tabs.map(t =>
+        `<button type="button" data-ann-tab="${t.v}"` +
+        ` class="${t.big ? "ann-circular " : ""}${annTab === t.v ? "active" : ""}">` +
+        `${t.label}</button>`).join("");
+    tabsEl.querySelectorAll("[data-ann-tab]").forEach(b =>
+        b.addEventListener("click", () => {
+            annTab = b.dataset.annTab; annOpen = null; renderAnnEditor();
+        }));
+    document.querySelectorAll("[data-ann-filter]").forEach(b => {
+        b.classList.toggle("active", annFilter === b.dataset.annFilter);
+        const n = annItems().filter(it => annFilterMatch(it, b.dataset.annFilter)).length;
+        b.textContent = { all: "全部", abbr: "有簡稱", mod: "已修改" }[b.dataset.annFilter] + " " + n;
+    });
+    const q = ($("annSearch") ? $("annSearch").value : "").trim();
+    const items = annItems().filter(it =>
+        annFilterMatch(it, annFilter) &&
+        (!q || it.name.includes(q) ||
+         (it.entry && (it.entry.en || "").toLowerCase().includes(q.toLowerCase()))));
+    listEl.innerHTML = items.length ? "" :
+        '<div class="ann-row">沒有符合的站點。</div>';
+    items.forEach((it, n) => {
+        const auto = it.entry ? annAuto(it.entry) : null;
+        const mod = annHasCustom(it.entry ? it.entry.ann : it.obj);
+        const row = document.createElement("div");
+        row.className = "ann-row";
+        row.innerHTML =
+            (mod ? '<span class="ann-badge">已修改</span>' : "") +
+            `<div class="ann-name">${annTab === "welcome" ? "" : (n + 1) + ". "}${annEsc(it.name)}</div>` +
+            (auto ? `<div class="ann-auto"><span class="d">顯示 ${annEsc(auto.dispTc)}` +
+                (auto.dispEn ? " · " + annEsc(auto.dispEn) : "") + "</span><br>" +
+                `<span class="s">朗讀 ${annEsc(auto.speakTc)}` +
+                (auto.speakEn ? " · EN " + annEsc(auto.speakEn) : "") + "</span></div>"
+             : '<div class="ann-auto">點按編輯三語朗讀／顯示全文</div>');
+        row.addEventListener("click", () => {
+            annOpen = annOpen === it.key ? null : it.key;
+            renderAnnEditor();
+        });
+        listEl.appendChild(row);
+        if (annOpen === it.key) listEl.appendChild(annEditEl(it, auto));
+    });
+}
+function annFilterMatch(it, f) {
+    if (f === "all") return true;
+    if (f === "mod") return annHasCustom(it.entry ? it.entry.ann : it.obj);
+    return !!(it.entry && annAuto(it.entry).abbr);
+}
+function annEditEl(it, auto) {
+    const obj = annObjOf(it);
+    const get = (kind, lang, autoVal) =>
+        (obj[kind] && obj[kind][lang]) || autoVal || "";
+    const wrap = document.createElement("div");
+    wrap.className = "ann-edit";
+    const fields = [
+        ["disp", "yue", "顯示 · 廣／普", auto && auto.dispTc],
+        ["disp", "en", "顯示 · 英", auto && auto.dispEn],
+        ["speak", "yue", "朗讀 · 廣／普", auto && auto.speakTc],
+        ["speak", "en", "朗讀 · 英", auto && auto.speakEn]
+    ];
+    if (annSplitZh) {
+        fields.splice(1, 0, ["disp", "zh", "顯示 · 普通話",
+            (obj.disp && obj.disp.zh) || (auto && auto.dispTc)]);
+        fields.push(["speak", "zh", "朗讀 · 普通話",
+            (obj.speak && obj.speak.zh) || (auto && auto.speakTc)]);
+    }
+    wrap.innerHTML =
+        `<div class="hint">自動分析（可直接改）</div>` +
+        fields.map(([kind, lang, label, autoVal]) =>
+            `<label>${label}</label>` +
+            `<input type="text" class="ann-field" data-kind="${kind}"` +
+            ` data-lang="${lang}" data-auto="${annEsc(autoVal || "")}"` +
+            ` value="${annEsc(get(kind, lang, autoVal))}">`).join("") +
+        `<label><input type="checkbox" id="annSplitZh" ${annSplitZh ? "checked" : ""}> 分開普通話</label>` +
+        `<div class="ann-btns">
+            <button type="button" data-ins="|">| 同語轉頁</button>
+            <button type="button" data-ins="^">^ 英文分行</button>
+            <button type="button" id="annReset">還原自動</button>
+            <button type="button" id="annTrial">試播</button>
+            <button type="button" id="annDone">完成</button>
+        </div>
+        <div class="ann-preview" id="annPreview"></div>`;
+    let lastField = null;
+    const preview = () => {
+        const f = wrap.querySelector('[data-kind="disp"][data-lang="yue"]');
+        const pv = wrap.querySelector("#annPreview");
+        if (f && pv) pv.textContent =
+            (f.value.split("|")[0] || "").slice(0, 6) || "（空白）";
+    };
+    wrap.querySelectorAll(".ann-field").forEach(input => {
+        input.addEventListener("focus", () => { lastField = input; });
         input.addEventListener("input", () => {
-            const t = annTargetObj();
-            if (!t) return;
             const kind = input.dataset.kind, lang = input.dataset.lang;
             const text = input.value.trim();
-            if (text) {
-                if (!t.obj[kind]) t.obj[kind] = {};
-                t.obj[kind][lang] = text;
-            } else if (t.obj[kind]) {
-                delete t.obj[kind][lang];
-                if (!Object.keys(t.obj[kind]).length) delete t.obj[kind];
-            }
+            /* 改到同自動一樣即當冇自訂，唔留冗餘 */
+            const isAuto = text === (input.dataset.auto || "").trim();
+            const setLang = (l, t) => {
+                if (t) { if (!obj[kind]) obj[kind] = {}; obj[kind][l] = t; }
+                else if (obj[kind]) {
+                    delete obj[kind][l];
+                    if (!Object.keys(obj[kind]).length) delete obj[kind];
+                }
+            };
+            setLang(lang, isAuto ? "" : text);
+            /* 廣／普合併欄：普通話跟廣東話 */
+            if (!annSplitZh && lang === "yue") setLang("zh", "");
+            preview();
             annSave();
         });
-        /* 改完離開欄位先更新下拉「已修改」標記，唔打斷輸入 */
-        input.addEventListener("change", renderAnnEditor);
     });
-    $("annClearBtn").addEventListener("click", () => {
-        const t = annTargetObj();
-        if (!t) return;
-        delete t.obj.speak; delete t.obj.disp;
-        renderAnnEditor();
-        annSave();
+    wrap.querySelectorAll("[data-ins]").forEach(b =>
+        b.addEventListener("click", () => {
+            const f = lastField || wrap.querySelector(".ann-field");
+            if (!f) return;
+            const pos = f.selectionStart != null ? f.selectionStart : f.value.length;
+            f.value = f.value.slice(0, pos) + b.dataset.ins + f.value.slice(pos);
+            f.dispatchEvent(new Event("input", { bubbles: true }));
+            f.focus();
+        }));
+    wrap.querySelector("#annSplitZh").addEventListener("change", e => {
+        annSplitZh = e.target.checked; renderAnnEditor();
     });
+    wrap.querySelector("#annReset").addEventListener("click", () => {
+        delete obj.speak; delete obj.disp; annSave(); renderAnnEditor();
+    });
+    wrap.querySelector("#annDone").addEventListener("click", () => {
+        annOpen = null; renderAnnEditor();
+    });
+    wrap.querySelector("#annTrial").addEventListener("click", () => {
+        if (!("speechSynthesis" in window)) return;
+        const yue = wrap.querySelector('[data-kind="speak"][data-lang="yue"]');
+        const en = wrap.querySelector('[data-kind="speak"][data-lang="en"]');
+        speechSynthesis.cancel();
+        [[yue && yue.value, "zh-HK"], [en && en.value, "en-HK"]]
+            .forEach(([text, lang]) => {
+                if (!text || !text.trim()) return;
+                const u = new SpeechSynthesisUtterance(
+                    it.kind === "stop"
+                        ? (lang === "zh-HK" ? "下一站係：" : "The next stop is: ") + text
+                        : text);
+                u.lang = lang;
+                speechSynthesis.speak(u);
+            });
+    });
+    preview();
+    return wrap;
+}
+function initAnnEditor() {
+    if (!$("annList")) return;
+    document.querySelectorAll("[data-ann-filter]").forEach(b =>
+        b.addEventListener("click", () => {
+            annFilter = b.dataset.annFilter; renderAnnEditor();
+        }));
+    const search = $("annSearch");
+    if (search) search.addEventListener("input", renderAnnEditor);
     renderAnnEditor();
 }
 

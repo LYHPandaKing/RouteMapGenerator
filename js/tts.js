@@ -706,7 +706,7 @@ var api = {
     speak(nextTexts(idx));
   },
   onStatus: function (fn) { statusFn = fn; },
-  speakEnName: speakEnName,
+  speakEnName: speakEnName, cleanTc: cleanTc, cleanEn: cleanEn, expandEnAbbr: expandEnAbbr, parenEn: parenEn,
   silentFailed: function () { return lastSilentFail; },
   onVoicesChanged: function (fn) {
     var s = synth();

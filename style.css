@@ -216,4 +216,27 @@ header { position: relative; }
     #cloneModels .model-actions { grid-template-columns:repeat(3,1fr); }
 }
 
+/* 10. 報站文字編輯（清單固定高度內捲，唔拉長網站） */
+.ann-tabs { display:flex; gap:6px; margin:8px 0; }
+.ann-tabs button { flex:1; min-height:44px; }
+.ann-tabs button.ann-circular { flex:2; font-weight:700; }
+.ann-tabs button.active { background:#c0392b; color:#fff; border-color:#c0392b; }
+.ann-filters { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+.ann-filters button.active { background:var(--accent,#2563eb); color:#fff; }
+.ann-filters input { flex:1; min-width:110px; }
+.ann-list { max-height:420px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; }
+.ann-row { padding:10px 12px; border-bottom:1px solid var(--border); cursor:pointer; }
+.ann-row:last-child { border-bottom:none; }
+.ann-row .ann-name { font-weight:600; }
+.ann-row .ann-auto { font-size:13px; opacity:.85; overflow-wrap:anywhere; }
+.ann-row .ann-auto .d { color:#d98a00; } .ann-row .ann-auto .s { color:#5b8dd9; }
+.ann-badge { float:right; font-size:12px; background:#8a5a00; color:#fff;
+    border-radius:10px; padding:2px 8px; }
+.ann-edit { padding:12px; border-bottom:1px solid var(--border); background:var(--surface-2,transparent); }
+.ann-edit label { display:block; font-size:13px; margin:8px 0 4px; }
+.ann-edit input[type=text] { width:100%; box-sizing:border-box; }
+.ann-edit .ann-btns { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+.ann-preview { background:#000; border:6px solid #888; border-radius:6px;
+    color:#ffb52e; text-align:center; font-size:26px; font-weight:700;
+    padding:14px 6px; margin-top:10px; letter-spacing:4px; overflow-wrap:anywhere; }
 .ann-field { margin-bottom: 8px; }

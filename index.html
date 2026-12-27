@@ -9,7 +9,7 @@
     <meta name="description" content="融合九巴開放數據，復刻舊款車廂路線圖（954×1320）：自動載入站點、編輯街道／分段／時間表／收費表，下載同尺寸 PNG 及 A4 PDF，支援多路線資料庫 export／import。非官方工具。">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22></text></svg>">
 
-    <link rel="stylesheet" href="style.css?v=348">
+    <link rel="stylesheet" href="style.css?v=349">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -319,25 +319,15 @@
 
             <section class="card">
                 <h2>10. 報站文字</h2>
-                <p class="hint">逐站自訂乘車顯示的報站朗讀文字及報站機（BM-2000-KMB）顯示文字，分廣東話、英文、普通話。留空即用自動生成。逐站朗讀只填站名讀法（例如改讀音），句式照舊；歡迎詞及結束詞朗讀填全文。顯示文字可用 <code>|</code> 同語轉頁、<code>^</code> 英文分行，中文每頁最多六字、英文每行最多 17 字元，超出自動分頁。修改即時保存，隨草稿、資料庫及分享連結一併保存；乘車顯示分頁按「更新資料」後套用。</p>
-                <label class="field-label" for="annDir">方向</label>
-                <select id="annDir">
-                    <option value="outbound">去程（右欄）</option>
-                    <option value="inbound">回程（左欄）</option>
-                </select>
-                <label class="field-label" for="annTarget">站點</label>
-                <select id="annTarget"></select>
-                <label class="field-label">朗讀文字</label>
-                <input class="ann-field" data-kind="speak" data-lang="yue" type="text" placeholder="廣東話（留空自動）">
-                <input class="ann-field" data-kind="speak" data-lang="en" type="text" placeholder="English（留空自動）">
-                <input class="ann-field" data-kind="speak" data-lang="zh" type="text" placeholder="普通話（留空自動）">
-                <label class="field-label">報站機顯示文字</label>
-                <input class="ann-field" data-kind="disp" data-lang="yue" type="text" placeholder="廣東話顯示（留空自動）">
-                <input class="ann-field" data-kind="disp" data-lang="en" type="text" placeholder="English display（留空自動）">
-                <input class="ann-field" data-kind="disp" data-lang="zh" type="text" placeholder="普通話顯示（留空自動，唔填跟廣東話）">
-                <div class="row">
-                    <button id="annClearBtn" type="button">清除此項自訂</button>
+                <p class="hint">每站顯示自動分析結果（簡稱、括號、地區名處理後），點按站名展開直接修改朗讀及報站機顯示文字。顯示可用 <code>|</code> 同語轉頁、<code>^</code> 英文分行。改完自動保存，隨草稿、資料庫及分享連結保存；乘車顯示按「更新資料」後套用。</p>
+                <div id="annTabs" class="ann-tabs"></div>
+                <div class="ann-filters">
+                    <button type="button" data-ann-filter="all">全部</button>
+                    <button type="button" data-ann-filter="abbr">有簡稱</button>
+                    <button type="button" data-ann-filter="mod">已修改</button>
+                    <input id="annSearch" type="search" placeholder="搜尋站名">
                 </div>
+                <div id="annList" class="ann-list"></div>
                 <div id="annStatus" class="status"></div>
             </section>
 
@@ -369,16 +359,18 @@
 
 </div>
 
-<script src="js/api.js?v=348"></script>
-<script src="js/model.js?v=348"></script>
-<script src="js/draw.js?v=348"></script>
-<script src="js/osm.js?v=348"></script>
-<script src="js/govdata.js?v=348"></script>
-<script src="js/database.js?v=348"></script>
-<script src="js/download.js?v=348"></script>
-<script src="js/eta.js?v=348"></script>
-<script src="js/hkbus.js?v=348"></script>
-<script src="js/app.js?v=348"></script>
+<script src="js/api.js?v=349"></script>
+<script src="js/model.js?v=349"></script>
+<script src="js/draw.js?v=349"></script>
+<script src="js/osm.js?v=349"></script>
+<script src="js/govdata.js?v=349"></script>
+<script src="js/database.js?v=349"></script>
+<script src="js/download.js?v=349"></script>
+<script src="js/eta.js?v=349"></script>
+<script src="js/hkbus.js?v=349"></script>
+<script src="js/led.js?v=349"></script>
+    <script src="js/tts.js?v=349"></script>
+    <script src="js/app.js?v=349"></script>
 
 <script>
 /* 移除舊版 PWA 登記同快取，回復一般網站 */
