@@ -253,9 +253,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=325"></script>
-<script src="js/led.js?v=325"></script>
-<script src="js/tts.js?v=325"></script>
+<script src="js/eta.js?v=326"></script>
+<script src="js/led.js?v=326"></script>
+<script src="js/tts.js?v=326"></script>
 <script>
 "use strict";
 var project = null;
@@ -276,6 +276,7 @@ var tickTimer = null;
 var schedule = null;
 var prevFirst = null;
 var followEnded = false;
+var ledWelcomeArmed = false; /* 開出嗰下先播歡迎路線號，再入下一站程序 */
 var welcomeStage = false; /* 未關門開出／仍在總站上客：顯示歡迎階段，
                              唔好提早播報首站（跟隨／GPS／手動一致） */
 var followIdx = 0;
@@ -448,6 +449,7 @@ function setWelcomeStage(on) {
   welcomeStage = v;
   /* 離開總站（歡迎階段結束）：先播歡迎詞，完結後播下一站。
      只喺跟隨中觸發，手動瀏覽唔播。 */
+  if (wasWelcome && !v && follow && !followEnded) ledWelcomeArmed = true;
   if (wasWelcome && !v && follow && !followEnded && window.AnnouncePlay)
     AnnouncePlay.departed(project && project.layout === "circular"
       ? Math.max(0, followIdx)
@@ -1134,26 +1136,46 @@ function renderThanks() {
 }
 function syncLed() {
   if (!window.LedAnnouncer || !project) return;
-  var msgs, key;
+  var groups, key;
   if (followEnded) {
-    msgs = [{t:"巴士總站"}, {t:"BUS TERMINUS",lang:"en"},
-            {t:"多謝乘搭"}, {t:"THANK YOU FOR TRAVELLING",lang:"en"}];
+    /* 到達目的地（hkbus）：巴士總站 -> THANK YOU -> 多謝乘搭停留 */
+    groups = [
+      {lang:"tc", pages:["巴士總站"], hold:3500},
+      {lang:"en", pages:["THANK YOU\nFOR TRAVELLING"], hold:3500},
+      {lang:"tc", pages:["多謝乘搭"], final:true}];
     key = "ended";
   } else if (effIdx() < 0) {
-    var w = (project.welcomeTc || "歡迎乘坐").replace(/\s+/g, "");
-    var we = project.welcomeEn || "WELCOME ABOARD";
-    msgs = [{t:w,hold:4000}, {t:we,lang:"en"}]; key = "welcome:" + w + we;
+    /* 未進入歡迎詞：全空白，冇任何顯示 */
+    groups = []; key = "blank";
   } else {
     var st = stops[effIdx()];
     var name = st ? String(st.tc || "").split(",")[0].trim() : "";
     var nameEn = st ? String(st.en || "").split(",")[0].trim() : "";
-    msgs = [{t:"下一站"}, {t:name}];
-    if (nameEn) msgs.push({t:nameEn,lang:"en"});
-    msgs.push({t:"請緊握扶手",hold:3600});
-    msgs.push({t:"PLEASE HOLD THE HANDRAIL TIGHTLY",lang:"en"});
-    key = "next:" + effIdx() + ":" + name + nameEn;
+    var tc = LedAnnouncer._tcPages(name);
+    var en = nameEn ? LedAnnouncer._enPages(nameEn) : [];
+    groups = [];
+    if (ledWelcomeArmed) {
+      /* 歡迎詞只顯示路線號：中／普全形，英文普通大小 */
+      ledWelcomeArmed = false;
+      var route = String(project.routeNo || "").toUpperCase();
+      var fw = route.replace(/[A-Z0-9]/g, function (c) {
+        return String.fromCharCode(c.charCodeAt(0) + 0xFEE0); });
+      groups.push({lang:"tc", pages:[fw], hold:8000});
+      groups.push({lang:"en", pages:[route], hold:8000});
+      groups.push({lang:"tc", pages:[fw], hold:8000});
+      key = "welcome+next:";
+    } else key = "next:";
+    /* 直接顯示站名，唔出「下一站」；廣東話中文 -> 清空英文 ->
+       清空中文（普通話）停喺最後一頁，直至下一站 */
+    if (tc.length) groups.push({lang:"tc", pages:tc, short:1300,
+      hold:Math.min(4500, 2200 + name.length * 300)});
+    if (en.length) groups.push({lang:"en", pages:en, short:1100,
+      hold:Math.min(5000, 1800 + nameEn.split(/\s+/).length * 450)});
+    if (tc.length) groups.push({lang:"tc", pages:tc, short:1300,
+      final:true});
+    key += effIdx() + ":" + name + nameEn;
   }
-  LedAnnouncer.setSequence(key, msgs);
+  LedAnnouncer.setSequence(key, groups);
 }
 function render() {
   syncLed();
