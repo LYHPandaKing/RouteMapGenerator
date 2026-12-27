@@ -187,7 +187,7 @@
   .ctl-more summary::after { content:"›"; margin-left:auto; font-size:22px; }
   .ctl-more[open] summary::after { transform:rotate(90deg); }
   .ctl-more .ctl-row { margin-top:8px; }
-  #pipVideo { position:fixed; width:2px; height:2px; opacity:0;
+  #pipVideo { position:fixed; right:8px; bottom:8px; width:120px; height:24px; opacity:0.01; pointer-events:none; z-index:1;
     pointer-events:none; left:0; bottom:0; }
   .ctl-status { position:fixed; left:12px; right:52px; bottom:4px; z-index:12;
     text-align:center; color:rgba(0,0,0,.55); font-size:11px;
@@ -230,7 +230,7 @@
   <div class="panel" id="panel"><div class="empty">載入中</div></div>
 </div>
 
-<video id="pipVideo" playsinline muted></video>
+<video id="pipVideo" playsinline webkit-playsinline muted autoplay></video>
 <div class="blackout" id="blackout"></div>
 <div class="controls hidden" id="controls">
   <button id="ctlToggle" type="button" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L14.9 3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.4 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
@@ -282,9 +282,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=331"></script>
-<script src="js/led.js?v=331"></script>
-<script src="js/tts.js?v=331"></script>
+<script src="js/eta.js?v=332"></script>
+<script src="js/led.js?v=332"></script>
+<script src="js/tts.js?v=332"></script>
 <script>
 "use strict";
 var project = null;
@@ -3560,23 +3560,46 @@ function startPipStream() {
   if (!pipTimer) pipTimer = setInterval(drawPip, 100);
   return v;
 }
-async function togglePip() {
+function togglePip() {
   var v = document.getElementById("pipVideo");
   try {
-    if (document.pictureInPictureElement) {
-      await document.exitPictureInPicture(); return;
+    if (v.webkitPresentationMode === "picture-in-picture") {
+      v.webkitSetPresentationMode("inline"); return;
     }
-    if (!startPipStream() || !v.requestPictureInPicture)
-      throw new Error("unsupported");
-    await v.play();
-    await v.requestPictureInPicture();
+    if (document.pictureInPictureElement) {
+      document.exitPictureInPicture(); return;
+    }
+    if (!startPipStream()) throw new Error("no-captureStream");
+    v.muted = true;
+    var p = v.play(); if (p && p.catch) p.catch(function(){});
+    /* iOS: 必須喺 click 同步呼叫，唔可以 await 之後先叫 */
+    if (v.webkitSupportsPresentationMode &&
+        v.webkitSupportsPresentationMode("picture-in-picture") &&
+        v.webkitSetPresentationMode) {
+      v.webkitSetPresentationMode("picture-in-picture");
+    } else if (v.requestPictureInPicture) {
+      var q = v.requestPictureInPicture();
+      if (q && q.catch) q.catch(function(e){
+        statusEl.textContent = "子母畫面開啟失敗：" + e.name;
+      });
+    } else throw new Error("no-pip-api");
     statusEl.textContent = "子母畫面已開啟，可推瀏覽器到後台";
   } catch (e) {
     statusEl.textContent =
-      "此瀏覽器不支援子母畫面，請保持此頁在前景";
+      "此瀏覽器不支援子母畫面（" + e.message + "），請保持此頁在前景";
   }
 }
 document.getElementById("pipBtn").addEventListener("click", togglePip);
+/* 預熱：click 前已播緊，readyState 先夠入 PiP */
+try { var pv = startPipStream();
+  if (pv) { pv.muted = true; var pp = pv.play();
+    if (pp && pp.catch) pp.catch(function(){}); } } catch (e) {}
+document.addEventListener("pointerdown", function oncePip() {
+  document.removeEventListener("pointerdown", oncePip, true);
+  try { var pv2 = startPipStream();
+    if (pv2) { var pp2 = pv2.play();
+      if (pp2 && pp2.catch) pp2.catch(function(){}); } } catch (e) {}
+}, true);
 async function requestWake() {
   try {
     if (navigator.wakeLock && !wakeLock) {
