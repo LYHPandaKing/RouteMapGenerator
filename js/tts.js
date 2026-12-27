@@ -102,51 +102,113 @@ function numZh(s) {
   if (n) r += d[n];
   return (r || "零") + m[2].toUpperCase();
 }
-/* 括號站名分析（Lo 2026-12-27）：
-   - 拆走括號唔影響理解：去括號保留內容再分頁
-     （啟德（德朗邨）→啟德德朗邨，一頁六字，如官方圖）。
-   - 附近地標／途經補充，唔係必要：顯示同報站都唔出
-     （九龍灣站（東九文化中心）→九龍灣站；（經…）（近…）同理）。
-   - 必要指示（方向、閘口、分校等）：保留內容
-     （科技大學（北）→科技大學北）。
-   - 編號類（Y11月台）拆括號會混淆：保留括號，如官方圖。 */
-function parenTc(name){
- return String(name||"").replace(/[（(]([^）)]*)[）)]/g,
-  function(m,c,off,whole){
-   c=c.trim(); if(!c) return "";
-   if(/^(經|近|往|向)/.test(c)) return "";
-   if(/循環線/.test(c)) return m;
-   if(/[A-Za-z0-9]/.test(c)) return m;
-   var before=whole.slice(0,off).replace(/[（(][^）)]*[）)]/g,"");
-   var after=whole.slice(off+m.length).replace(/[（(][^）)]*[）)]/g,"");
-   var essential=/^[東南西北上下內外](面|邊|翼|座|期|閘|門|入口|出口)?$/.test(c)||
-    /(分校|分院|校舍|總部|北閘|南閘|東閘|西閘|入口|出口)$/.test(c)||
-    /^第[一二三四五六七八九十0-9]+(期|座|層)$/.test(c);
-   if(essential) return c;
-   var stripped=before+c+after;
-   if(Array.from(stripped).length<=6) return c;
-   /* 主名已係完整設施名，括號只係附近地標補充：唔顯示唔播報 */
-   if(before.length>=3&&/(站|總站|交匯處|轉車站|碼頭|機場|隧道|大橋|中心|廣場|公園|醫院|大學|學院|中學|小學)$/.test(before))
-    return "";
-   return c;
-  });
+/* 地區名前綴（Lo 2026-12-27）：冠地區名嘅站名，地區名唔重要，
+   必要站名係後面條街（新蒲崗四美街→四美街）。只喺餘下係
+   完整街名（X街／X道／X路／X里／X巷）先略去，避免斬錯
+   黃大仙下邨、牛頭角道呢類地區名本身係站名一部分嘅情況。
+   中英文統一：重要性以中文判斷，英文跟隨同一決定——中文
+   刪括號地標，英文括號（EKCC 等）同步刪；中文刪地區名，
+   英文地區名同步刪；中文保留，英文亦保留。唔再各刪各。 */
+var DISTRICTS=[
+ ["新蒲崗","San Po Kong"],["土瓜灣","To Kwa Wan"],["紅磡","Hung Hom"],
+ ["何文田","Ho Man Tin"],["九龍灣","Kowloon Bay"],["牛頭角","Ngau Tau Kok"],
+ ["觀塘","Kwun Tong"],["藍田","Lam Tin"],["油塘","Yau Tong"],
+ ["將軍澳","Tseung Kwan O"],["調景嶺","Tiu Keng Leng"],["坑口","Hang Hau"],
+ ["寶琳","Po Lam"],["柴灣","Chai Wan"],["筲箕灣","Shau Kei Wan"],
+ ["西灣河","Sai Wan Ho"],["鰂魚涌","Quarry Bay"],["北角","North Point"],
+ ["炮台山","Fortress Hill"],["天后","Tin Hau"],["銅鑼灣","Causeway Bay"],
+ ["灣仔","Wan Chai"],["金鐘","Admiralty"],["上環","Sheung Wan"],
+ ["西營盤","Sai Ying Pun"],["石塘咀","Shek Tong Tsui"],
+ ["堅尼地城","Kennedy Town"],["香港仔","Aberdeen"],["黃竹坑","Wong Chuk Hang"],
+ ["鴨脷洲","Ap Lei Chau"],["赤柱","Stanley"],["淺水灣","Repulse Bay"],
+ ["跑馬地","Happy Valley"],["樂富","Lok Fu"],["黃大仙","Wong Tai Sin"],
+ ["慈雲山","Tsz Wan Shan"],["鑽石山","Diamond Hill"],["彩虹","Choi Hung"],
+ ["九龍城","Kowloon City"],["啟德","Kai Tak"],["馬頭圍","Ma Tau Wai"],
+ ["大角咀","Tai Kok Tsui"],["旺角","Mong Kok"],["太子","Prince Edward"],
+ ["深水埗","Sham Shui Po"],["長沙灣","Cheung Sha Wan"],
+ ["荔枝角","Lai Chi Kok"],["美孚","Mei Foo"],["葵涌","Kwai Chung"],
+ ["葵芳","Kwai Fong"],["青衣","Tsing Yi"],["荃灣","Tsuen Wan"],
+ ["屯門","Tuen Mun"],["元朗","Yuen Long"],["天水圍","Tin Shui Wai"],
+ ["上水","Sheung Shui"],["粉嶺","Fanling"],["大埔","Tai Po"],
+ ["沙田","Sha Tin"],["馬鞍山","Ma On Shan"],["火炭","Fo Tan"],
+ ["大圍","Tai Wai"],["西貢","Sai Kung"],["清水灣","Clear Water Bay"],
+ ["東涌","Tung Chung"],["尖沙咀","Tsim Sha Tsui"],["佐敦","Jordan"],
+ ["油麻地","Yau Ma Tei"],["九龍塘","Kowloon Tong"],["石硤尾","Shek Kip Mei"],
+ ["長洲","Cheung Chau"],["梅窩","Mui Wo"],["大澳","Tai O"]];
+function districtPrefix(t){
+ var best=null;
+ DISTRICTS.forEach(function(d){
+  if(t.indexOf(d[0])!==0) return;
+  var rest=t.slice(d[0].length);
+  if(/^.{2,}(街|道|路|里|巷)$/.test(rest)&&
+     (!best||d[0].length>best[0].length)) best=d;
+ });
+ return best;
 }
-function parenEn(name){
- return String(name||"").replace(/\(([^)]*)\)/g,
+function tcAnalyze(name){
+ var actions=[];
+ var text=String(name||"").replace(/[（(]([^）)]*)[）)]/g,
   function(m,c,off,whole){
-   c=c.trim(); if(!c) return "";
+   c=c.trim();
+   var act;
+   if(!c) act="drop";
+   else if(/^(經|近|往|向)/.test(c)) act="drop";
+   else if(/循環線/.test(c)||/[A-Za-z0-9]/.test(c)) act="keepParen";
+   else{
+    var before=whole.slice(0,off).replace(/[（(][^）)]*[）)]/g,"");
+    var after=whole.slice(off+m.length).replace(/[（(][^）)]*[）)]/g,"");
+    var essential=/^[東南西北上下內外](面|邊|翼|座|期|閘|門|入口|出口)?$/.test(c)||
+     /(分校|分院|校舍|總部|北閘|南閘|東閘|西閘|入口|出口)$/.test(c)||
+     /^第[一二三四五六七八九十0-9]+(期|座|層)$/.test(c);
+    if(essential) act="keep";
+    else if(Array.from(before+c+after).length<=6) act="keep";
+    else if(before.length>=3&&/(站|總站|交匯處|轉車站|碼頭|機場|隧道|大橋|中心|廣場|公園|醫院|大學|學院|中學|小學)$/.test(before))
+     act="drop";
+    else act="keep";
+   }
+   actions.push(act);
+   return act==="drop"?"":act==="keepParen"?m:c;
+  });
+ var district=null;
+ var cm=text.match(/^(.+?)[,，]\s*([^,，]+)$/);
+ if(cm){
+  var cd=DISTRICTS.filter(function(d){return d[0]===cm[2].trim();})[0];
+  if(cd){ district=cd; text=cm[1].trim(); }
+ }
+ if(!district){
+  var d=districtPrefix(text.replace(/\s+/g,""));
+  if(d){ district=d; text=text.replace(/\s+/g,"").slice(d[0].length); }
+ }
+ return {text:text,actions:actions,district:district};
+}
+function parenTc(name){ return tcAnalyze(name).text; }
+function parenEn(name,mark,tcName){
+ var dec=tcName?tcAnalyze(tcName):null, idx=0;
+ var out=String(name||"").replace(/\(([^)]*)\)/g,
+  function(m,c,off,whole){
+   c=c.trim(); var act=dec?dec.actions[idx]:null; idx++;
+   if(act==="drop") return " ";
+   if(act==="keep") return (mark?" \u0001":" ")+c+" ";
+   if(act==="keepParen") return m;
+   if(!c) return "";
    if(/^(via|near|opp\.?|opposite)\b/i.test(c)) return "";
    if(/^[A-Z]?\d+[A-Z]?$/i.test(c)) return m;
    var before=whole.slice(0,off).replace(/\([^)]*\)/g,"").trim();
    var essential=/^(north|south|east|west|upper|lower)(\s+(gate|entrance|exit|wing))?$/i.test(c)||
     /\b(campus|branch|headquarters)$/i.test(c);
-   if(essential) return " "+c+" ";
+   if(essential) return (mark?" \u0001":" ")+c+" ";
    var stripped=(before+" "+c).replace(/\s+/g," ").trim();
-   if(stripped.length<=34) return " "+c+" ";
+   if(stripped.length<=34) return (mark?" \u0001":" ")+c+" ";
    if(before.length>=8&&/\b(station|terminus|interchange|pier|airport|tunnel|bridge|centre|center|plaza|park|hospital|university|college|school)$/i.test(before))
     return " ";
-   return " "+c+" ";
-  }).replace(/\s+/g," ").trim();
+   return (mark?" \u0001":" ")+c+" ";
+  });
+ if(dec&&dec.district){
+  var en=dec.district[1].replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  out=out.replace(new RegExp("^\\s*"+en+"\\b[\\s,]*","i"),"")
+         .replace(new RegExp("[,\\s]*\\b"+en+"\\s*$","i"),"");
+ }
+ return out.replace(/ +/g," ").trim();
 }
 function cleanTc(s) {
   return parenTc(String(s || "")).replace(/[,，]/g, "，")
@@ -245,8 +307,9 @@ function speakEnName(s) {
       return w;
     });
 }
-function cleanEn(s) {
-  return speakEnName(parenEn(String(s || "")).replace(/\s+/g, " ").trim());
+function cleanEn(s, tc) {
+  return speakEnName(parenEn(String(s || ""), false, tc)
+    .replace(/\s+/g, " ").trim());
 }
 function termini() {
   var p = ctx.project, stops = ctx.stops;
@@ -271,7 +334,7 @@ function welcomeTexts() {
       "。中途將有廣播，提示各位乘客落車。祝各位旅途愉快。"},
     {key: "en", text: "Dear passengers, on behalf of " + comp[1] +
       ", I would like to welcome you on board our route number " + route +
-      " to " + cleanEn(t.to.en) +
+      " to " + cleanEn(t.to.en, t.to.tc) +
       ". Further announcements will be made as we approach various " +
       "midway bus stops. It is our pleasure to have you on board " +
       "and we wish you a pleasant journey."},
@@ -287,7 +350,7 @@ function nextTexts(idx) {
   if (d.tc) out.push({key: "yue",
     text: "下一站係：" + cleanTc(d.tc) + "。"});
   if (d.en) out.push({key: "en",
-    text: "The next stop is: " + cleanEn(d.en) + "."});
+    text: "The next stop is: " + cleanEn(d.en, d.tc) + "."});
   if (d.tc) out.push({key: "zh",
     text: "下一站是：" + cleanTc(d.tc) + "。"});
   return out;
@@ -298,7 +361,7 @@ function arrivedTexts() {
   return [
     {key: "yue", text: "各位乘客，本班車已經到達" + cleanTc(t.to.tc) +
       "，請各位乘客落車，多謝乘搭" + rz + "線。"},
-    {key: "en", text: "We have now arrived at " + cleanEn(t.to.en) +
+    {key: "en", text: "We have now arrived at " + cleanEn(t.to.en, t.to.tc) +
       ". All passengers please alight here. Thank you for travelling " +
       "on our route number " + route + "."},
     {key: "zh", text: "各位乘客，本班车已经到达" + cleanTc(t.to.tc) +
