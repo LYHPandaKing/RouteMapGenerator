@@ -94,13 +94,56 @@ function enLineCols(line){
    唔顯示「下一站」三字，直接顯示站名。 */
 var steps=[], enabled=false, curKey="", phaseStart=0, RISE=960, BLANK=550;
 
+
+/* 括號站名分析（Lo 2026-12-27）：
+   - 拆走括號唔影響理解：去括號保留內容再分頁
+     （啟德（德朗邨）→啟德德朗邨，一頁六字，如官方圖）。
+   - 附近地標／途經補充，唔係必要：顯示同報站都唔出
+     （九龍灣站（東九文化中心）→九龍灣站；（經…）（近…）同理）。
+   - 必要指示（方向、閘口、分校等）：保留內容
+     （科技大學（北）→科技大學北）。
+   - 編號類（Y11月台）拆括號會混淆：保留括號，如官方圖。 */
+function parenTc(name){
+ return String(name||"").replace(/[（(]([^）)]*)[）)]/g,
+  function(m,c,off,whole){
+   c=c.trim(); if(!c) return "";
+   if(/^(經|近|往|向)/.test(c)) return "";
+   if(/循環線/.test(c)) return m;
+   if(/[A-Za-z0-9]/.test(c)) return m;
+   var before=whole.slice(0,off).replace(/[（(][^）)]*[）)]/g,"");
+   var after=whole.slice(off+m.length).replace(/[（(][^）)]*[）)]/g,"");
+   var essential=/^[東南西北上下內外](面|邊|翼|座|期|閘|門|入口|出口)?$/.test(c)||
+    /(分校|分院|校舍|總部|北閘|南閘|東閘|西閘|入口|出口)$/.test(c)||
+    /^第[一二三四五六七八九十0-9]+(期|座|層)$/.test(c);
+   if(essential) return c;
+   var stripped=before+c+after;
+   if(Array.from(stripped).length<=6) return c;
+   /* 主名已係完整設施名，括號只係附近地標補充：唔顯示唔播報 */
+   if(before.length>=3&&/(站|總站|交匯處|轉車站|碼頭|機場|隧道|大橋|中心|廣場|公園|醫院|大學|學院|中學|小學)$/.test(before))
+    return "";
+   return c;
+  });
+}
+function parenEn(name,mark){
+ return String(name||"").replace(/\(([^)]*)\)/g,
+  function(m,c,off,whole){
+   c=c.trim(); if(!c) return "";
+   if(/^(via|near|opp\.?|opposite)\b/i.test(c)) return "";
+   if(/^[A-Z]?\d+[A-Z]?$/i.test(c)) return m;
+   var before=whole.slice(0,off).replace(/\([^)]*\)/g,"").trim();
+   var essential=/^(north|south|east|west|upper|lower)(\s+(gate|entrance|exit|wing))?$/i.test(c)||
+    /\b(campus|branch|headquarters)$/i.test(c);
+   if(essential) return (mark?" \u0001":" ")+c+" ";
+   var stripped=(before+" "+c).replace(/\s+/g," ").trim();
+   if(stripped.length<=34) return (mark?" \u0001":" ")+c+" ";
+   if(before.length>=8&&/\b(station|terminus|interchange|pier|airport|tunnel|bridge|centre|center|plaza|park|hospital|university|college|school)$/i.test(before))
+    return " ";
+   return (mark?" \u0001":" ")+c+" ";
+  }).replace(/ +/g," ").trim();
+}
 function tcLen(s){ return Array.from(s).length; }
 function abbrTc(name){
- var t=String(name||"").replace(/\s+/g,"").trim();
- if(tcLen(t)<=6) return t;
- /* 括號補充：主名夠清楚就刪補充（如啟德世運道（經宋皇臺站）） */
- var main=t.replace(/[（(].*?[）)]/g,"");
- if(tcLen(main)>=3) t=main;
+ var t=parenTc(String(name||"").replace(/\s+/g,"").trim());
  if(tcLen(t)<=6) return t;
  var reps=[
   ["香港專業教育學院","專業教育學院"],["香港理工大學","理工大學"],
@@ -164,7 +207,7 @@ function tcPages(name){
  return pages;
 }
 function abbrEn(name){
- var t=String(name||"").toUpperCase().replace(/,/g," ")
+ var t=parenEn(String(name||""),true).toUpperCase().replace(/,/g," ")
   .replace(/\s+/g," ").trim();
  var whole={
   "KOWLOON BAY INTERNATIONAL TRADE & EXHIBITION CENTRE":"KITEC",
@@ -186,7 +229,16 @@ function abbrEn(name){
 }
 function enPages(name){
  var t=abbrEn(name); if(!t) return [];
- var words=t.split(/\s+/), lines=[], cur="";
+ /* 括號內容另起一行（KAI TAK／TAK LONG ESTATE，如官方圖） */
+ if(t.indexOf("\u0001")>=0){
+  var parts=t.split("\u0001").map(function(s){return s.trim();})
+   .filter(Boolean);
+  if(parts.length===2&&parts.join(" ").length>17&&parts[0].length<=17&&parts[1].length<=17)
+   return [parts[0]+"\n"+parts[1]];
+  t=parts.join(" ");
+ }
+ var words=t.split(/\s+/);
+ var lines=[], cur="";
  words.forEach(function(w){
   while(w.length>17){
    if(cur){ lines.push(cur); cur=""; }

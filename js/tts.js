@@ -102,8 +102,54 @@ function numZh(s) {
   if (n) r += d[n];
   return (r || "零") + m[2].toUpperCase();
 }
+/* 括號站名分析（Lo 2026-12-27）：
+   - 拆走括號唔影響理解：去括號保留內容再分頁
+     （啟德（德朗邨）→啟德德朗邨，一頁六字，如官方圖）。
+   - 附近地標／途經補充，唔係必要：顯示同報站都唔出
+     （九龍灣站（東九文化中心）→九龍灣站；（經…）（近…）同理）。
+   - 必要指示（方向、閘口、分校等）：保留內容
+     （科技大學（北）→科技大學北）。
+   - 編號類（Y11月台）拆括號會混淆：保留括號，如官方圖。 */
+function parenTc(name){
+ return String(name||"").replace(/[（(]([^）)]*)[）)]/g,
+  function(m,c,off,whole){
+   c=c.trim(); if(!c) return "";
+   if(/^(經|近|往|向)/.test(c)) return "";
+   if(/循環線/.test(c)) return m;
+   if(/[A-Za-z0-9]/.test(c)) return m;
+   var before=whole.slice(0,off).replace(/[（(][^）)]*[）)]/g,"");
+   var after=whole.slice(off+m.length).replace(/[（(][^）)]*[）)]/g,"");
+   var essential=/^[東南西北上下內外](面|邊|翼|座|期|閘|門|入口|出口)?$/.test(c)||
+    /(分校|分院|校舍|總部|北閘|南閘|東閘|西閘|入口|出口)$/.test(c)||
+    /^第[一二三四五六七八九十0-9]+(期|座|層)$/.test(c);
+   if(essential) return c;
+   var stripped=before+c+after;
+   if(Array.from(stripped).length<=6) return c;
+   /* 主名已係完整設施名，括號只係附近地標補充：唔顯示唔播報 */
+   if(before.length>=3&&/(站|總站|交匯處|轉車站|碼頭|機場|隧道|大橋|中心|廣場|公園|醫院|大學|學院|中學|小學)$/.test(before))
+    return "";
+   return c;
+  });
+}
+function parenEn(name){
+ return String(name||"").replace(/\(([^)]*)\)/g,
+  function(m,c,off,whole){
+   c=c.trim(); if(!c) return "";
+   if(/^(via|near|opp\.?|opposite)\b/i.test(c)) return "";
+   if(/^[A-Z]?\d+[A-Z]?$/i.test(c)) return m;
+   var before=whole.slice(0,off).replace(/\([^)]*\)/g,"").trim();
+   var essential=/^(north|south|east|west|upper|lower)(\s+(gate|entrance|exit|wing))?$/i.test(c)||
+    /\b(campus|branch|headquarters)$/i.test(c);
+   if(essential) return " "+c+" ";
+   var stripped=(before+" "+c).replace(/\s+/g," ").trim();
+   if(stripped.length<=34) return " "+c+" ";
+   if(before.length>=8&&/\b(station|terminus|interchange|pier|airport|tunnel|bridge|centre|center|plaza|park|hospital|university|college|school)$/i.test(before))
+    return " ";
+   return " "+c+" ";
+  }).replace(/\s+/g," ").trim();
+}
 function cleanTc(s) {
-  return String(s || "").replace(/[,，]/g, "，")
+  return parenTc(String(s || "")).replace(/[,，]/g, "，")
     .replace(/\s+/g, " ").trim();
 }
 /* 英文朗讀改寫（只改送入 TTS 嘅文字，顯示站名不變）：
@@ -200,7 +246,7 @@ function speakEnName(s) {
     });
 }
 function cleanEn(s) {
-  return speakEnName(String(s || "").replace(/\s+/g, " ").trim());
+  return speakEnName(parenEn(String(s || "")).replace(/\s+/g, " ").trim());
 }
 function termini() {
   var p = ctx.project, stops = ctx.stops;
