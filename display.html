@@ -275,9 +275,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=333"></script>
-<script src="js/led.js?v=333"></script>
-<script src="js/tts.js?v=333"></script>
+<script src="js/eta.js?v=334"></script>
+<script src="js/led.js?v=334"></script>
+<script src="js/tts.js?v=334"></script>
 <script>
 "use strict";
 var project = null;
@@ -307,6 +307,10 @@ var followEnded = false;
 var welcomeAnnouncing = false, welcomeGen = 0, welcomeTimers = [];
 var welcomeLang = "tc", welcomeNeedLed = false, welcomeNeedTts = false;
 var welcomeLedDone = true, welcomeTtsDone = true;
+/* LED＋聲音同步狀態機：聲音一出字先由下升入，該語讀完
+   （同 LED 頁面播完，取較遲）先清空轉下一語。 */
+var annSync = {gen: 0, active: false, done: false, kind: "",
+  stopIdx: -1, groups: [], ledKey: "", timers: [], at: 0};
 var welcomeStage = false; /* 未關門開出／仍在總站上客：顯示歡迎階段，
                              唔好提早播報首站（跟隨／GPS／手動一致） */
 var followIdx = 0;
@@ -437,7 +441,7 @@ function beginEnded() {
   endedPhase = "full";
   endedFullShownAt = Date.now();
   endedSeq++;
-  if (window.AnnouncePlay) AnnouncePlay.arrived();
+  announceArrived();
   view = "full"; fullPage = fullPageCount() - 1;
   freezeRideTimer();
   scheduleEndedThanks();
@@ -482,6 +486,162 @@ function nextStopIndex(i) {
   return i === 0 && project && project.layout !== "circular" &&
     stops.length > 1 ? 1 : Math.max(0, i);
 }
+
+/* ---- LED＋聲音逐語同步 ---- */
+function ledOn() {
+  return typeof moduleState !== "undefined" &&
+    moduleState.top === "bm2000" && !!window.LedAnnouncer;
+}
+function ttsOn() {
+  return !!(window.AnnouncePlay && AnnouncePlay.isEnabled &&
+    AnnouncePlay.isEnabled() && AnnouncePlay.plan);
+}
+function ledGroupsFor(kind, stopIdx) {
+  if (!project) return [];
+  if (kind === "welcome") {
+    var route = String(project.routeNo || "").toUpperCase();
+    var fw = route.replace(/[A-Z0-9]/g, function (c) {
+      return String.fromCharCode(c.charCodeAt(0) + 0xFEE0); });
+    return [{lang: "tc", pages: [fw], hold: 8000},
+            {lang: "en", pages: [route], hold: 8000},
+            {lang: "tc", pages: [fw], hold: 8000, final: true}];
+  }
+  if (kind === "arrived") {
+    return [{lang: "tc", pages: ["巴士總站", "多謝乘搭"],
+              short: 1300, hold: 2600},
+            {lang: "en", pages: ["THANK YOU\nFOR TRAVELLING"],
+              hold: 3500},
+            {lang: "tc", pages: ["巴士總站", "多謝乘搭"],
+              short: 1300, final: true}];
+  }
+  var st = stops[stopIdx] ? dispStop(stops[stopIdx]) : null;
+  var name = st ? String(st.tc || "").split(",")[0].trim() : "";
+  var nameEn = st ? String(st.en || "").split(",")[0].trim() : "";
+  var tc = LedAnnouncer._tcPages(name);
+  var en = nameEn ? LedAnnouncer._enPages(nameEn) : [];
+  var groups = [];
+  if (tc.length) groups.push({lang: "tc", pages: tc, short: 1300,
+    hold: Math.min(4500, 2200 + name.length * 300)});
+  if (en.length) groups.push({lang: "en", pages: en, short: 1100,
+    hold: Math.min(5000, 1800 + nameEn.split(/\s+/).length * 450)});
+  if (tc.length) groups.push({lang: "tc", pages: tc, short: 1300,
+    final: true});
+  return groups;
+}
+function groupMinMs(g) {
+  if (!g) return 0;
+  var n = g.pages.length;
+  return 960 + (n - 1) * (960 + (g.short || 1300)) + 1400;
+}
+function cancelAnnounceSync() {
+  annSync.gen++;
+  annSync.timers.forEach(clearTimeout);
+  annSync.timers = [];
+  annSync.active = false; annSync.done = false; annSync.kind = "";
+  annSync.groups = []; annSync.ledKey = "";
+  if (window.AnnouncePlay && AnnouncePlay.cancelCurrent)
+    AnnouncePlay.cancelCurrent();
+}
+function resetAnnounce() {
+  cancelAnnounceSync();
+  resetAnnounce();
+}
+/* kind: welcome／next／arrived。LED 同聲音都開就逐語同步：
+   先清空 0.55 秒，播該語，聲音一開始字即由下升入；
+   該語讀完兼 LED 頁播完先清空，轉下一語；最後一語停留。 */
+function announceSync(kind, stopIdx, onDone) {
+  var led = ledOn(), tts = ttsOn();
+  if (!led && !tts) { if (onDone) onDone(); return false; }
+  var groupsAll = led ? ledGroupsFor(kind, stopIdx) : [];
+  var items = tts ? AnnouncePlay.plan(kind, stopIdx) : [];
+  var pairs = [], used = {};
+  if (tts) {
+    items.forEach(function (it) {
+      var want = it.key === "en" ? "en" : "tc", g = null;
+      for (var i = 0; i < groupsAll.length; i++)
+        if (!used[i] && groupsAll[i].lang === want) {
+          used[i] = 1; g = groupsAll[i]; break;
+        }
+      pairs.push({item: it, group: g});
+    });
+  } else {
+    groupsAll.forEach(function (g) { pairs.push({item: null, group: g}); });
+  }
+  if (!pairs.length) { if (onDone) onDone(); return false; }
+  cancelAnnounceSync();
+  var gen = ++annSync.gen;
+  annSync.active = true; annSync.done = false;
+  annSync.kind = kind; annSync.stopIdx = stopIdx;
+  annSync.at = Date.now();
+  annSync.groups = []; annSync.ledKey = "sync:" + gen + ":blank";
+  syncLed();
+  function later(ms, fn) {
+    annSync.timers.push(setTimeout(function () {
+      if (gen === annSync.gen) fn();
+    }, ms));
+  }
+  function finish() {
+    annSync.active = false; annSync.done = true;
+    if (onDone) onDone();
+  }
+  if (!tts) {
+    annSync.groups = groupsAll;
+    annSync.ledKey = "sync:" + gen + ":timed";
+    syncLed();
+    var total = 0;
+    groupsAll.forEach(function (g) {
+      total += 550 + groupMinMs(g) - 1400 +
+        (g.final ? 2600 : (g.hold || 2600));
+    });
+    later(total, finish);
+    return true;
+  }
+  function step(i) {
+    if (i >= pairs.length) { finish(); return; }
+    var pair = pairs[i];
+    annSync.groups = [];
+    annSync.ledKey = "sync:" + gen + ":blank" + i;
+    syncLed();
+    later(550, function () {
+      var riseAt = 0, shown = false;
+      function showGroup() {
+        if (shown || gen !== annSync.gen) return;
+        shown = true; riseAt = Date.now();
+        if (pair.group) {
+          var g = {lang: pair.group.lang, pages: pair.group.pages,
+            short: pair.group.short, final: true, noBlank: true};
+          annSync.groups = [g];
+          annSync.ledKey = "sync:" + gen + ":lang" + i;
+          syncLed();
+        }
+      }
+      later(700, showGroup);
+      AnnouncePlay.speakItem(pair.item, {
+        onStart: showGroup,
+        onEnd: function () {
+          showGroup();
+          var wait = Math.max(0,
+            riseAt + groupMinMs(pair.group) - Date.now());
+          later(wait, function () { step(i + 1); });
+        }
+      });
+    });
+  }
+  step(0);
+  return true;
+}
+function announceNext(stopIdx, force) {
+  if (!force && annSync.kind === "next" &&
+      annSync.stopIdx === stopIdx &&
+      Date.now() - annSync.at < 8000) return;
+  announceSync("next", stopIdx);
+}
+function announceArrived() {
+  if (annSync.kind === "arrived" &&
+      (annSync.active || annSync.done)) return;
+  announceSync("arrived", stops.length - 1);
+}
+
 function clearWelcomeTimers() {
   welcomeTimers.forEach(clearTimeout);
   welcomeTimers = [];
@@ -489,6 +649,7 @@ function clearWelcomeTimers() {
 function cancelWelcomeAnnouncement() {
   welcomeGen++;
   clearWelcomeTimers();
+  if (annSync.kind === "welcome") cancelAnnounceSync();
   welcomeAnnouncing = false;
   welcomeNeedLed = welcomeNeedTts = false;
   welcomeLedDone = welcomeTtsDone = true;
@@ -497,9 +658,7 @@ function finishWelcomeAnnouncement() {
   if (!welcomeAnnouncing) return;
   cancelWelcomeAnnouncement();
   /* 歡迎完成先播報下一站：聲音同畫面同一刻轉 */
-  if (!followEnded && window.AnnouncePlay &&
-      AnnouncePlay.isEnabled && AnnouncePlay.isEnabled())
-    AnnouncePlay.nextStop(nextStopIndex(idx));
+  if (!followEnded) announceNext(nextStopIndex(idx), true);
   render();
 }
 function checkWelcomeFinish(gen) {
@@ -514,43 +673,15 @@ function checkWelcomeFinish(gen) {
 function startWelcomeAnnouncement() {
   if (welcomeAnnouncing || followEnded || !project || !stops.length)
     return false;
-  var needLed = typeof moduleState !== "undefined" &&
-    moduleState.top === "bm2000";
-  var needTts = !!(window.AnnouncePlay && AnnouncePlay.isEnabled &&
-    AnnouncePlay.isEnabled() && AnnouncePlay.welcome);
-  if (!needLed && !needTts) return false;
+  if (!ledOn() && !ttsOn()) return false;
   welcomeAnnouncing = true;
   var gen = ++welcomeGen;
-  welcomeLang = "tc";
-  welcomeNeedLed = needLed; welcomeNeedTts = needTts;
-  welcomeLedDone = !needLed; welcomeTtsDone = !needTts;
-  var stepMs = 550 + 960 + 8000;
-  welcomeTimers = [
-    setTimeout(function () {
-      if (gen !== welcomeGen) return;
-      welcomeLang = "en"; syncLed();
-    }, stepMs),
-    setTimeout(function () {
-      if (gen !== welcomeGen) return;
-      welcomeLang = "tc"; syncLed();
-    }, stepMs * 2),
-    setTimeout(function () {
-      if (gen !== welcomeGen) return;
-      welcomeLedDone = true; checkWelcomeFinish(gen);
-    }, stepMs * 3)
-  ];
-  if (needTts) {
-    AnnouncePlay.armWelcome();
-    /* 語音異常唔回調都唔可以永遠卡喺歡迎 */
-    welcomeTimers.push(setTimeout(function () {
-      if (gen !== welcomeGen) return;
-      welcomeTtsDone = true; checkWelcomeFinish(gen);
-    }, 90000));
-    AnnouncePlay.welcome(function () {
-      if (gen !== welcomeGen) return;
-      welcomeTtsDone = true; checkWelcomeFinish(gen);
-    });
-  }
+  /* 路線號三語逐語同步：全形 -> 英文 -> 全形，
+     每語聲音一出字升入，讀完先清空轉下一語；
+     三語完成先跳下一站播報 */
+  announceSync("welcome", 0, function () {
+    if (gen === welcomeGen) finishWelcomeAnnouncement();
+  });
   return true;
 }
 function setWelcomeStage(on, departure) {
@@ -921,7 +1052,7 @@ function applyDataUpdate() {
        全面重置，請重新選擇最近車站再跟隨 */
     if (follow) stopFollow();
     cancelWelcomeAnnouncement();
-    if (window.AnnouncePlay) AnnouncePlay.reset();
+    resetAnnounce();
     dir = "outbound"; idx = -1; fullPage = 0; welcomeStage = true;
     nearStationChosen = false;
     followIdx = 0; followAnchorIdx = 0; busShift = 0;
@@ -1246,6 +1377,21 @@ function renderThanks() {
 }
 function syncLed() {
   if (!window.LedAnnouncer || !project) return;
+  /* 同步狀態機進行中／已停留最後一語：跟佢嘅畫面，
+     唔好俾定時序列覆寫，字升入時刻由聲音觸發 */
+  if (annSync.kind && (annSync.active || annSync.done)) {
+    var match =
+      (annSync.kind === "welcome" && welcomeAnnouncing) ||
+      (annSync.kind === "arrived" &&
+        (annSync.active || followEnded)) ||
+      (annSync.kind === "next" && !followEnded &&
+        !welcomeAnnouncing && effIdx() >= 0 &&
+        annSync.stopIdx === nextStopIndex(effIdx()));
+    if (match) {
+      LedAnnouncer.setSequence(annSync.ledKey, annSync.groups);
+      return;
+    }
+  }
   var groups, key;
   if (followEnded) {
     /* BM-2000 結束詞（Lo 規格，| 同語轉頁、^ 英文分行）：
@@ -1359,7 +1505,7 @@ function step(d) {
   if (welcomeAnnouncing) {
     if (d > 0) { finishWelcomeAnnouncement(); return; }
     cancelWelcomeAnnouncement();
-    if (window.AnnouncePlay) AnnouncePlay.reset();
+    resetAnnounce();
     idx = -1; welcomeStage = false; setWelcomeStage(true);
     render(); return;
   }
@@ -1371,17 +1517,14 @@ function step(d) {
   if (d > 0 && idx < 0) {
     welcomeStage = false;
     idx = 0;
-    if (!startWelcomeAnnouncement() && window.AnnouncePlay &&
-        AnnouncePlay.isEnabled && AnnouncePlay.isEnabled())
-      AnnouncePlay.nextStop(nextStopIndex(idx));
+    if (!startWelcomeAnnouncement())
+      announceNext(nextStopIndex(idx), true);
     render(); return;
   }
   setWelcomeStage(false);
   setIdx(idx + d);
   if (idx < 0) setWelcomeStage(true);
-  else if (window.AnnouncePlay && AnnouncePlay.isEnabled &&
-      AnnouncePlay.isEnabled())
-    AnnouncePlay.nextStop(nextStopIndex(idx)); /* 手動中途站都要報站 */
+  else announceNext(nextStopIndex(idx), true); /* 手動中途站都要報站 */
 }
 /* 自動輪換畫面，每頁約 5.5 秒（官方 5-6 秒，Lo 實機片）；
    到總站多謝頁停留唔再輪換，直至停止跟隨／切換班次 */
@@ -1473,7 +1616,7 @@ document.getElementById("dirBtn").addEventListener("click", function () {
   nearStationChosen = false;
   leaveEnded(); resumeRideTimer();
   cancelWelcomeAnnouncement();
-  if (window.AnnouncePlay) AnnouncePlay.reset();
+  resetAnnounce();
   idx = -1; fullPage = 0; welcomeStage = true; loadStops();
   setWelcomeStage(true);
   resetRotationTimer(); render();
@@ -2364,7 +2507,7 @@ async function calibrateOnce() {
     followIdx = adv.idx;
     /* 歡迎播報中唔提早播下一站，完成嗰刻先播目前下一站 */
     if (!adv.ended && !welcomeAnnouncing && window.AnnouncePlay)
-      AnnouncePlay.nextStop(nextStopIndex(followIdx));
+      announceNext(nextStopIndex(followIdx));
     /* 用 adv 低水位做鏈起點：目標站第一班可能係下一班，
        唔可以重算鏈時用返嗰個大分鐘重置低水位遲結束 */
     busEtas = busEtasChain(etas, followIdx, adv.minEta,
@@ -2690,7 +2833,7 @@ function gpsAdvance(ref) {
   followIdx = newIdx;
   setIdx(newIdx);
   if (!welcomeAnnouncing && window.AnnouncePlay)
-    AnnouncePlay.nextStop(nextStopIndex(newIdx));
+    announceNext(nextStopIndex(newIdx));
   if (newIdx >= lastIdx) {
     preserveTiming = true; schedule = [];
     pollCalibrate();
@@ -2762,7 +2905,7 @@ function gpsProcess(pos, gen) {
     var termCoord = stopCoord(stops[stops.length - 1]);
     if (termCoord && window.AnnouncePlay &&
         haversineM(here.lat, here.long, termCoord.lat, termCoord.long) <= 50)
-      AnnouncePlay.arrived();
+      announceArrived();
     return;
   }
   var ref = gpsRefIdx();
@@ -2773,7 +2916,7 @@ function gpsProcess(pos, gen) {
   var refCoord = stopCoord(stops[ref]);
   var dist = haversineM(here.lat, here.long, refCoord.lat, refCoord.long);
   if (ref >= stops.length - 1 && dist <= 50 && window.AnnouncePlay)
-    AnnouncePlay.arrived();
+    announceArrived();
   var moved = gpsLastPos
     ? haversineM(here.lat, here.long,
                  gpsLastPos.lat, gpsLastPos.long) : null;
@@ -2907,7 +3050,7 @@ function toggleGps() {
     lastSegStarts = []; lastDepList = []; lastFirsts = null;
     lastEtas = null; segMins = []; followHeadway = 0;
     lastUnknownStops = []; lastPartialStops = [];
-    if (window.AnnouncePlay) AnnouncePlay.reset();
+    resetAnnounce();
     leaveEnded(); waitingDepart = false;
     schedule = []; prevFirst = null; followMinEta = null;
     followNullStreak = 0; followNullLastAt = 0;
@@ -2949,7 +3092,7 @@ async function startFollow() {
   lastUnknownStops = []; lastPartialStops = [];
   gpsCircularBoarding = false;
   leaveEnded();
-  if (window.AnnouncePlay) AnnouncePlay.reset();
+  resetAnnounce();
   followIdx = Number(document.getElementById("nearStation").value || 0);
   /* 循環線揀總站當上車開出，唔當到達 */
   if (project.layout === "circular" && followIdx >= stops.length - 1) {
@@ -2985,7 +3128,7 @@ async function startFollow() {
 function stopFollow() {
   if (!follow) return;
   cancelWelcomeAnnouncement();
-  if (window.AnnouncePlay) AnnouncePlay.reset();
+  resetAnnounce();
   stopRideTimer();
   followSession++;
   follow = false;
@@ -3138,7 +3281,7 @@ function gpsManualStep(d) {
   setBlackout(waitingDepart);
   setIdx(newIdx);
   if (window.AnnouncePlay && newIdx > 0)
-    AnnouncePlay.nextStop(nextStopIndex(newIdx));
+    announceNext(nextStopIndex(newIdx));
   resetFullToCurrent(); render();
   statusEl.textContent = "GPS 跟隨中：已手動更正，下一站" +
     dispStop(stops[newIdx]).tc;
@@ -3178,7 +3321,7 @@ function shiftBus(d) {
   if (snap) {
     saveBusSnapshot();
     cancelWelcomeAnnouncement();
-    if (window.AnnouncePlay) AnnouncePlay.reset();
+    resetAnnounce();
     gpsTerminusNearAt = 0; gpsTermNullStreak = 0;
     gpsTermNullLastAt = 0; gpsCircularBoarding = false;
     /* 切換班次作廢飛行中 poll 世代：舊班次 fetch 返嚟
@@ -3231,7 +3374,7 @@ function shiftBus(d) {
   }
   saveBusSnapshot();
   cancelWelcomeAnnouncement();
-  if (window.AnnouncePlay) AnnouncePlay.reset();
+  resetAnnounce();
   gpsTerminusNearAt = 0; gpsTermNullStreak = 0;
   gpsTermNullLastAt = 0; gpsCircularBoarding = false;
   calibrateGen++; /* 作廢飛行中 poll，舊班次結果唔覆寫新班次 */
@@ -3403,9 +3546,8 @@ function applyModules() {
       presets[id][0] === moduleState.top &&
       presets[id][1] === moduleState.bottom);
   });
-  if (welcomeAnnouncing && moduleState.top !== "bm2000") {
-    welcomeNeedLed = false; checkWelcomeFinish(welcomeGen);
-  }
+  if (welcomeAnnouncing && moduleState.top !== "bm2000" && !ttsOn())
+    finishWelcomeAnnouncement();
   try {
     localStorage.setItem("rmg-modules-v1", JSON.stringify(moduleState));
     localStorage.setItem("rmg-led",
@@ -3466,10 +3608,11 @@ if (window.LocalTts) {
   document.getElementById("ttsBtn").addEventListener("click", function () {
     LocalTts.setEnabled(!LocalTts.isEnabled());
     applyTts();
-    if (!LocalTts.isEnabled() && welcomeAnnouncing) {
-      welcomeNeedTts = false; checkWelcomeFinish(welcomeGen);
-    }
-    if (LocalTts.isEnabled() && !welcomeAnnouncing) LocalTts.preview();
+    if (!LocalTts.isEnabled() && welcomeAnnouncing)
+      finishWelcomeAnnouncement();
+    else if (!LocalTts.isEnabled()) { cancelAnnounceSync(); render(); }
+    if (LocalTts.isEnabled() && !welcomeAnnouncing && !followEnded)
+      announceNext(nextStopIndex(Math.max(0, effIdx())), true);
   });
   LocalTts.onVoicesChanged(fillTtsVoices);
   if (LocalTts.onStatus) LocalTts.onStatus(function (msg) {

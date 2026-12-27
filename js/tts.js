@@ -278,6 +278,68 @@ function speak(items, onDone, tries) {
   if (!pending && onDone) setTimeout(done, 0);
 }
 
+/* 逐語播一句（LED 同步用）：onStart 喺聲音真係開始嗰刻呼叫，
+   onEnd 喺該語讀完先呼叫，下一語由呼叫者決定幾時開始，
+   唔再三語一次過排隊。冇聲線／靜音封朗讀就以估算時間
+   放行，唔好卡住顯示狀態機。 */
+function estimateMs(it) {
+  if (it.key === "en")
+    return Math.min(20000, 900 + it.text.split(/\s+/).length * 400);
+  return Math.min(20000, 900 + it.text.length * 230);
+}
+function speakItem(it, hooks, tries) {
+  hooks = hooks || {};
+  claimPlayback();
+  if (!voices().length && (tries || 0) < 20) {
+    setTimeout(function () { speakItem(it, hooks, (tries || 0) + 1); }, 250);
+    return;
+  }
+  var gen = ++speakGen;
+  var s = synth(), v = enabled && s ? pickVoice(it.key) : null;
+  if (!v) { /* 冇聲線／聲音關：估算時間後放行 */
+    if (hooks.onStart) hooks.onStart();
+    setTimeout(function () {
+      if (gen === speakGen && hooks.onEnd) hooks.onEnd(true);
+    }, Math.min(estimateMs(it), 6000));
+    return;
+  }
+  var wasSpeaking = s.speaking || s.pending;
+  if (wasSpeaking) s.cancel();
+  var u = new SpeechSynthesisUtterance(it.text);
+  u.voice = v;
+  u.lang = v.lang || (it.key === "yue" ? "zh-HK" :
+    it.key === "en" ? "en-GB" : "zh-CN");
+  u.rate = it.key === "en" ? 0.95 : 0.92;
+  u.pitch = 1;
+  var settled = false, started = false;
+  u.onstart = function () {
+    started = true;
+    if (lastSilentFail) {
+      lastSilentFail = false;
+      if (statusFn) statusFn("");
+    }
+    if (gen === speakGen && hooks.onStart) hooks.onStart();
+  };
+  setTimeout(function () {
+    if (!started && !settled && gen === speakGen) {
+      lastSilentFail = true;
+      if (statusFn) statusFn("朗讀未有開始：裝置靜音模式會封系統" +
+        "朗讀，網頁無法繞過。請關閉靜音模式。");
+      if (u.onend) u.onend();
+    }
+  }, 2500);
+  u.onend = u.onerror = function () {
+    if (settled) return;
+    settled = true;
+    if (gen === speakGen && hooks.onEnd) hooks.onEnd(!started);
+  };
+  if (wasSpeaking) setTimeout(function () {
+    if (gen === speakGen) s.speak(u);
+  }, 80);
+  else s.speak(u);
+  if (s.paused) s.resume();
+}
+
 var api = {
   isEnabled: function () { return enabled; },
   availability: availability,
@@ -309,6 +371,19 @@ var api = {
            disp: disp || function (e) { return e; }, idx: idx || 0};
   },
   armWelcome: function () { welcomePending = true; },
+  /* 同步狀態機用：攞三語文字計劃，逐語播，隨時取消目前一句 */
+  plan: function (kind, idx) {
+    if (!ctx) return [];
+    if (kind === "welcome") { welcomePending = false; return welcomeTexts(); }
+    if (kind === "arrived") return arrivedTexts();
+    return nextTexts(idx);
+  },
+  speakItem: speakItem,
+  cancelCurrent: function () {
+    speakGen++;
+    var s = synth();
+    if (s) s.cancel();
+  },
   /* 只播歡迎詞三語，讀完先 onDone；下一站由顯示狀態機
      喺歡迎完成嗰刻先觸發，唔再歡迎＋下一站一次過排隊 */
   welcome: function (onDone) {

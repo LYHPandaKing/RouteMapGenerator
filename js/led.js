@@ -203,7 +203,7 @@ function makeSteps(groups){
  var out=[];
  (groups||[]).forEach(function(g){
   if(!g.pages||!g.pages.length) return;
-  out.push({type:"blank",dur:BLANK});
+  if(!g.noBlank) out.push({type:"blank",dur:BLANK});
   g.pages.forEach(function(t,i){
    var page={t:t,lang:g.lang};
    out.push({type:"rise",dur:RISE,page:page,
