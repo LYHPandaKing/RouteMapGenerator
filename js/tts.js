@@ -106,8 +106,101 @@ function cleanTc(s) {
   return String(s || "").replace(/[,，]/g, "，")
     .replace(/\s+/g, " ").trim();
 }
+/* 英文朗讀改寫（只改送入 TTS 嘅文字，顯示站名不變）：
+   系統英文聲線遇到唔識嘅短羅馬拼音音節（Nga／Chi／Ho 等）
+   會逐個字母拼讀。做法係將呢啲音節改寫成英文聲線識讀、
+   近似粵語讀音嘅拼法；真正縮寫（CLP／MTR／BBI 等）保留
+   大楷，照逐字母讀。全大楷總站名先還原成音節再改寫，
+   唔好俾聲線當縮寫拼。 */
+var EN_ACRONYM = {
+  clp: "CLP", mtr: "MTR", kmb: "KMB", ctb: "CTB", lwb: "LWB",
+  nlb: "NLB", gmb: "GMB", bbi: "BBI", ive: "IVE", hku: "HKU",
+  hkbu: "HKBU", hkust: "HKUST", cuhk: "CUHK", cityu: "CityU",
+  polyu: "PolyU", hsbc: "HSBC", hzb: "HZMB", hzmb: "HZMB",
+  lrt: "LRT", ltr: "LTR", lr: "LR", skh: "SKH", cad: "CAD",
+  bbq: "BBQ", ywca: "YWCA", ymca: "YMCA",
+  tvb: "TVB", ifc: "IFC", tko: "TKO", hk: "HK", pti: "PTI", emsd: "EMSD", hkdi: "HKDI", ccc: "CCC",
+  cnec: "CNEC", hkfyg: "HKFYG", aia: "AIA", citic: "CITIC"
+};
+var EN_SAY = {
+  /* 兩字母音節 */
+  po: "poh", on: "ohn", wo: "woh", fu: "foo", ma: "mah",
+  ha: "hah", wu: "woo", ho: "hoh", uk: "ook", yi: "yee",
+  to: "toh", ko: "koh", yu: "yoo", ka: "kah", oi: "oy",
+  fo: "foh", au: "ow", lo: "loh", so: "soh", ap: "ahp",
+  la: "lah", fa: "fah", wa: "wah", mi: "mee", ng: "ung",
+  ta: "tah", li: "lee", un: "oon", bo: "boh", ki: "kee",
+  mo: "moh", pa: "pah", ku: "koo", lu: "loo", ah: "ah",
+  go: "goh", ju: "joo", sa: "sah", ea: "ee-ah",
+  /* 三字母音節（易被拼讀／讀錯） */
+  nga: "nah", chi: "chee", tsz: "tsee", sze: "see",
+  che: "cheh", yue: "yoo-eh", muk: "mook", kuk: "kook",
+  kwo: "kwoh", kwa: "kwah", kwu: "kwoo", tiu: "tee-oo",
+  fuk: "fook", luk: "look", pik: "pick", tik: "tick",
+  yip: "yip", hip: "hip", kip: "kip", pak: "pahk",
+  tak: "tahk", kok: "gock", lok: "lock", mok: "mock",
+  hok: "hock", pok: "pock", sok: "sock", tok: "tock",
+  wai: "why", kai: "kye", lai: "lye", sai: "sigh",
+  tai: "tie", hai: "high", nai: "nigh", pai: "pie",
+  dai: "dye", fai: "fye", mau: "mow", hau: "how",
+  kau: "cow", lau: "low", yau: "yow", sau: "sow",
+  tau: "tow", wah: "wah", cha: "chah", sha: "shah",
+  kei: "kay", mei: "may", lei: "lay", hei: "hay",
+  tei: "tay", pei: "pay", fei: "fay", kee: "kee",
+  yee: "yee", foo: "foo", woo: "woo", hoi: "hoy",
+  choi: "choy", loi: "loy", mui: "mooy", pui: "pooy",
+  sui: "sooy", hui: "hooy", lui: "looy", chui: "chooy",
+  kiu: "kee-oo", hiu: "hee-oo", siu: "see-oo",
+  yiu: "yee-oo", chiu: "chee-oo", liu: "lee-oo",
+  kam: "gum", lam: "lahm", tam: "tahm", sam: "sahm",
+  nam: "nahm", yam: "yahm", hom: "hohm", sum: "sum",
+  lun: "loon", mun: "moon", sun: "soon", wun: "woon",
+  pun: "poon", tun: "toon", fun: "foon", kun: "koon",
+  yin: "yeen", lin: "leen", kin: "keen", hin: "heen",
+  sin: "seen", tin: "teen", fan: "fahn", man: "mahn",
+  san: "sahn", wan: "wahn", yan: "yahn", kan: "kahn",
+  lan: "lahn", tan: "tahn", pan: "pahn",
+  sheung: "seung", leung: "leung", yeung: "yeung",
+  keung: "keung", shui: "shoy", yuen: "yoon",
+  luen: "loon", chuen: "choon", sham: "sahm",
+  shan: "sahn", shek: "seck", chak: "chahk",
+  yat: "yaht", fat: "faht", tat: "taht", pat: "paht",
+  kat: "kaht", wat: "waht", sat: "saht",
+  /* ng-／ts- 開首（英文聲線易拼或讀成 en-／tee-ess-） */
+  ngau: "now", ngan: "nahn", ngam: "nahm", ngai: "nigh",
+  ngong: "nong", ngor: "noh", ngo: "noh", ngu: "noo",
+  tsim: "chim", tsui: "choy", tsuen: "choon", tsing: "ching",
+  tseung: "cheung", tsau: "chow", tsat: "chaht",
+  tsan: "chahn", tsin: "cheen", tsun: "choon",
+  tso: "choh", tsa: "chah", tse: "cheh", tsi: "chee",
+  /* kw- 開首 */
+  kwai: "kwhy", kwun: "kwoon", kwong: "kwong",
+  kwok: "kwock", kwan: "kwahn",
+  /* 常見縮寫讀法 */
+  st: "Street", rd: "Road", est: "Estate", ctr: "Centre",
+  sch: "School", opp: "opposite", ltd: "Limited",
+  no: "number", dr: "Doctor", ave: "Avenue",
+  bldg: "Building", dept: "Department", govt: "Government",
+  hosp: "Hospital", univ: "University", intl: "International"
+};
+function speakEnName(s) {
+  var t = String(s || "")
+    /* St. 喺專名前係 Saint，喺街名後先係 Street */
+    .replace(/\bSt\.?\s+(?=[A-Z])/g, "Saint ")
+    .replace(/\bNo\.?\s+(?=\d)/g, "number ");
+  return t.replace(/[A-Za-z]+(?:'[A-Za-z]+)?/g,
+    function (w) {
+      var low = w.toLowerCase();
+      if (EN_ACRONYM[low]) return EN_ACRONYM[low];
+      if (EN_SAY[low]) return EN_SAY[low];
+      /* 全大楷而唔係縮寫：還原大小楷，避免逐字母拼 */
+      if (w.length > 1 && w === w.toUpperCase())
+        return w.charAt(0) + w.slice(1).toLowerCase();
+      return w;
+    });
+}
 function cleanEn(s) {
-  return String(s || "").replace(/\s+/g, " ").trim();
+  return speakEnName(String(s || "").replace(/\s+/g, " ").trim());
 }
 function termini() {
   var p = ctx.project, stops = ctx.stops;
@@ -451,6 +544,7 @@ var api = {
     speak(nextTexts(idx));
   },
   onStatus: function (fn) { statusFn = fn; },
+  speakEnName: speakEnName,
   silentFailed: function () { return lastSilentFail; },
   onVoicesChanged: function (fn) {
     var s = synth();
