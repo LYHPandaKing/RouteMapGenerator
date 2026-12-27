@@ -1,0 +1,259 @@
+/* 本機報站聲音：用裝置系統聲線（Web Speech）即時合成廣東話／英文／
+   普通話，唔下載模型、唔用克隆聲。優先本機聲線（localService），
+   冇本機聲先用系統其他聲線並喺狀態列註明；冇廣東話聲就跳過廣東話，
+   唔用普通話冒充。觸發點沿用動態屏既有 AnnouncePlay 介面。 */
+(function () {
+"use strict";
+var LANGS = [
+  {key: "yue", label: "廣東話", pref: ["yue", "zh-hk", "zh-yue"]},
+  {key: "en", label: "英文", pref: ["en-hk", "en-gb", "en-us", "en"]},
+  {key: "zh", label: "普通話", pref: ["zh-cn", "zh-tw", "zh"]}
+];
+var COMPANY = {
+  kmb: ["九龍巴士公司", "Kowloon Motor Bus Company", "九龙巴士公司"],
+  lwb: ["龍運巴士公司", "Long Win Bus Company", "龙运巴士公司"],
+  ctb: ["城巴有限公司", "Citybus Limited", "城巴有限公司"],
+  nwfb: ["新世界第一巴士服務有限公司",
+         "New World First Bus Services Limited", "新世界第一巴士服务有限公司"],
+  nlb: ["新大嶼山巴士有限公司", "New Lantao Bus Company Limited",
+        "新大屿山巴士有限公司"],
+  mtr: ["港鐵巴士", "MTR Bus", "港铁巴士"],
+  kcr: ["九廣鐵路巴士", "Kowloon-Canton Railway Bus", "九广铁路巴士"],
+  blank: ["巴士公司", "the bus company", "巴士公司"]
+};
+var enabled = false, unlocked = false, welcomePending = false;
+var arrivedSpoken = false, lastNextIdx = -1, lastNextAt = 0;
+var ctx = null; /* {project, dir, stops, disp, idx} */
+var chosen = {}; /* key -> voiceURI（用戶選擇，存本機） */
+try {
+  enabled = localStorage.getItem("rmg-tts") === "1";
+  LANGS.forEach(function (l) {
+    chosen[l.key] = localStorage.getItem("rmg-tts-voice-" + l.key) || "";
+  });
+} catch (e) {}
+
+function synth() {
+  return ("speechSynthesis" in window) ? window.speechSynthesis : null;
+}
+function voices() {
+  var s = synth();
+  return s ? (s.getVoices() || []) : [];
+}
+function langOf(v) { return String(v.lang || "").toLowerCase().replace(/_/g, "-"); }
+function matches(v, key) {
+  var lang = langOf(v), name = String(v.name || "");
+  if (key === "yue")
+    return lang.indexOf("yue") === 0 || lang === "zh-hk" ||
+      /cantonese|粵|廣東|广东/i.test(name);
+  if (key === "en") return lang.indexOf("en") === 0;
+  /* 普通話：zh 但唔係香港／粵語 */
+  return lang.indexOf("zh") === 0 && lang !== "zh-hk" &&
+    lang.indexOf("yue") < 0 && !/cantonese|粵|廣東|广东/i.test(name);
+}
+function score(v, pref) {
+  var lang = langOf(v), sc = 0;
+  pref.forEach(function (p, i) {
+    if (lang === p) sc = Math.max(sc, 100 - i * 10);
+    else if (lang.indexOf(p) === 0) sc = Math.max(sc, 60 - i * 10);
+  });
+  if (v.localService) sc += 25; /* 本機聲優先 */
+  if (v.default) sc += 2;
+  return sc;
+}
+function candidates(key) {
+  var l = LANGS.filter(function (x) { return x.key === key; })[0];
+  return voices().filter(function (v) { return matches(v, key); })
+    .sort(function (a, b) { return score(b, l.pref) - score(a, l.pref); });
+}
+function pickVoice(key) {
+  var list = candidates(key);
+  if (!list.length) return null;
+  if (chosen[key]) {
+    var hit = list.filter(function (v) {
+      return v.voiceURI === chosen[key];
+    })[0];
+    if (hit) return hit;
+  }
+  return list[0];
+}
+function availability() {
+  return LANGS.map(function (l) {
+    var v = pickVoice(l.key);
+    return {key: l.key, label: l.label, voice: v,
+            local: !!(v && v.localService)};
+  });
+}
+
+function numZh(s) {
+  var m = String(s || "").match(/^(\d+)([A-Za-z]*)$/);
+  if (!m) return String(s || "");
+  var d = "零一二三四五六七八九", n = +m[1], r = "";
+  if (n >= 1000) { r += d[Math.floor(n / 1000)] + "千"; n %= 1000; }
+  if (n >= 100) { r += d[Math.floor(n / 100)] + "百"; n %= 100; }
+  if (n >= 10) {
+    var t = Math.floor(n / 10);
+    r += (t > 1 ? d[t] : "") + "十"; n %= 10;
+  }
+  if (n) r += d[n];
+  return (r || "零") + m[2].toUpperCase();
+}
+function cleanTc(s) {
+  return String(s || "").replace(/[,，]/g, "，")
+    .replace(/\s+/g, " ").trim();
+}
+function cleanEn(s) {
+  return String(s || "").replace(/\s+/g, " ").trim();
+}
+function termini() {
+  var p = ctx.project, stops = ctx.stops;
+  var top = p.terminusTop || {}, bot = p.terminusBottom || {};
+  var from, to;
+  if (p.layout === "circular") {
+    from = stops[0] ? ctx.disp(stops[0]) : top;
+    to = stops[stops.length - 1] ? ctx.disp(stops[stops.length - 1]) : bot;
+  } else if (ctx.dir === "inbound") { from = bot; to = top; }
+  else { from = top; to = bot; }
+  if (!from.tc && stops[0]) from = ctx.disp(stops[0]);
+  if (!to.tc && stops.length) to = ctx.disp(stops[stops.length - 1]);
+  return {from: from, to: to};
+}
+function welcomeTexts() {
+  var p = ctx.project, t = termini();
+  var comp = COMPANY[p.companyPreset] || COMPANY.blank;
+  var route = String(p.routeNo || ""), rz = numZh(route);
+  return [
+    {key: "yue", text: "各位乘客，歡迎乘搭" + comp[0] + rz +
+      "線。本班車將由" + cleanTc(t.from.tc) + "開往" + cleanTc(t.to.tc) +
+      "。中途將有廣播，提示各位乘客落車。祝各位旅途愉快。"},
+    {key: "en", text: "Dear passengers, on behalf of " + comp[1] +
+      ", I would like to welcome you on board our route number " + route +
+      " to " + cleanEn(t.to.en) +
+      ". Further announcements will be made as we approach various " +
+      "midway bus stops. It is our pleasure to have you on board " +
+      "and we wish you a pleasant journey."},
+    {key: "zh", text: "各位乘客，欢迎乘坐" + comp[2] + rz +
+      "线。本班车将由" + cleanTc(t.from.tc) + "开往" + cleanTc(t.to.tc) +
+      "。中途将有广播，提示各位乘客下车。祝各位旅途愉快。"}
+  ];
+}
+function nextTexts(idx) {
+  var st = ctx.stops[idx];
+  if (!st) return [];
+  var d = ctx.disp(st), out = [];
+  if (d.tc) out.push({key: "yue",
+    text: "下一站係：" + cleanTc(d.tc) + "。請緊握扶手。"});
+  if (d.en) out.push({key: "en",
+    text: "The next stop is: " + cleanEn(d.en) +
+      ". Please hold the handrail tightly."});
+  if (d.tc) out.push({key: "zh",
+    text: "下一站是：" + cleanTc(d.tc) + "。请紧握扶手。"});
+  return out;
+}
+function arrivedTexts() {
+  var p = ctx.project, t = termini();
+  var route = String(p.routeNo || ""), rz = numZh(route);
+  return [
+    {key: "yue", text: "各位乘客，本班車已經到達" + cleanTc(t.to.tc) +
+      "，請各位乘客落車，多謝乘搭" + rz + "線。"},
+    {key: "en", text: "We have now arrived at " + cleanEn(t.to.en) +
+      ". All passengers please alight here. Thank you for travelling " +
+      "on our route number " + route + "."},
+    {key: "zh", text: "各位乘客，本班车已经到达" + cleanTc(t.to.tc) +
+      "，请各位乘客下车，多谢乘坐" + rz + "线。"}
+  ];
+}
+
+/* 播一組三語：先取消舊句，避免跳站後追唔上或重疊 */
+function speak(items) {
+  var s = synth();
+  if (!enabled || !s || !items.length) return;
+  s.cancel();
+  items.forEach(function (it) {
+    var v = pickVoice(it.key);
+    if (!v) return; /* 冇嗰語聲線就跳過，唔冒充 */
+    var u = new SpeechSynthesisUtterance(it.text);
+    u.voice = v;
+    u.lang = v.lang || (it.key === "yue" ? "zh-HK" :
+      it.key === "en" ? "en-GB" : "zh-CN");
+    u.rate = it.key === "en" ? 0.95 : 0.92;
+    u.pitch = 1;
+    s.speak(u);
+  });
+  if (s.paused) s.resume();
+}
+
+var api = {
+  isEnabled: function () { return enabled; },
+  availability: availability,
+  candidates: candidates,
+  setVoice: function (key, uri) {
+    chosen[key] = uri || "";
+    try { localStorage.setItem("rmg-tts-voice-" + key, chosen[key]); }
+    catch (e) {}
+  },
+  setEnabled: function (on) {
+    enabled = !!on;
+    try { localStorage.setItem("rmg-tts", enabled ? "1" : "0"); } catch (e) {}
+    if (!enabled) { var s = synth(); if (s) s.cancel(); }
+    else api.unlock();
+  },
+  /* 用戶點按時解鎖（iOS 要求手勢先出聲） */
+  unlock: function () {
+    var s = synth();
+    if (!s || !enabled || unlocked) return;
+    unlocked = true;
+    try {
+      var u = new SpeechSynthesisUtterance(" ");
+      u.volume = 0;
+      s.speak(u);
+      if (s.paused) s.resume();
+    } catch (e) {}
+  },
+  setContext: function (project, dir, stops, disp, idx) {
+    ctx = {project: project || {}, dir: dir, stops: stops || [],
+           disp: disp || function (e) { return e; }, idx: idx || 0};
+  },
+  armWelcome: function () { welcomePending = true; },
+  departed: function (idx) {
+    if (!ctx) return;
+    var items = welcomePending ? welcomeTexts() : [];
+    welcomePending = false;
+    items = items.concat(nextTexts(idx));
+    lastNextIdx = idx; lastNextAt = Date.now(); ctx.idx = idx;
+    speak(items);
+  },
+  nextStop: function (idx) {
+    if (!ctx) return;
+    /* 同站短時間重複觸發去重（ETA／GPS 雙路徑） */
+    if (idx === lastNextIdx && Date.now() - lastNextAt < 8000) return;
+    lastNextIdx = idx; lastNextAt = Date.now(); ctx.idx = idx;
+    if (welcomePending) { api.departed(idx); return; }
+    speak(nextTexts(idx));
+  },
+  arrived: function () {
+    if (!ctx || arrivedSpoken) return;
+    arrivedSpoken = true;
+    speak(arrivedTexts());
+  },
+  reset: function () {
+    var s = synth();
+    if (s) s.cancel();
+    welcomePending = false;
+    arrivedSpoken = false;
+    lastNextIdx = -1; lastNextAt = 0;
+  },
+  /* 開啟嗰下即刻試播目前下一站，確認有聲 */
+  preview: function () {
+    if (!ctx || !ctx.stops.length) return;
+    var idx = Math.min(Math.max(0, ctx.idx || 0), ctx.stops.length - 1);
+    lastNextIdx = -1;
+    speak(nextTexts(idx));
+  },
+  onVoicesChanged: function (fn) {
+    var s = synth();
+    if (s && "onvoiceschanged" in s) s.onvoiceschanged = fn;
+  }
+};
+window.AnnouncePlay = api;
+window.LocalTts = api;
+})();

@@ -238,13 +238,23 @@
     <div class="ctl-row">
       <button id="ledBtn" type="button">點陣報站機 BM-2000-KMB：關</button>
     </div>
+    <div class="ctl-row">
+      <button id="ttsBtn" type="button">報站聲音（本機聲線）：關</button>
+    </div>
+    <div class="ctl-row" id="ttsVoices" style="display:none;grid-template-columns:1fr;gap:6px">
+      <select id="ttsVoiceYue" aria-label="廣東話聲線"></select>
+      <select id="ttsVoiceEn" aria-label="英文聲線"></select>
+      <select id="ttsVoiceZh" aria-label="普通話聲線"></select>
+      <div id="ttsStatus" style="color:#ccc;font-size:12px;line-height:1.5"></div>
+    </div>
   </div>
   <div class="ctl-status" id="ctlStatus"></div>
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=322"></script>
-<script src="js/led.js?v=322"></script>
+<script src="js/eta.js?v=323"></script>
+<script src="js/led.js?v=323"></script>
+<script src="js/tts.js?v=323"></script>
 <script>
 "use strict";
 var project = null;
@@ -3192,6 +3202,62 @@ if (window.LedAnnouncer) {
     applyLed();
   });
   applyLed();
+}
+if (window.LocalTts) {
+  var ttsSels = {yue: document.getElementById("ttsVoiceYue"),
+                 en: document.getElementById("ttsVoiceEn"),
+                 zh: document.getElementById("ttsVoiceZh")};
+  var ttsLabels = {yue: "廣東話", en: "英文", zh: "普通話"};
+  var fillTtsVoices = function () {
+    var notes = [];
+    Object.keys(ttsSels).forEach(function (key) {
+      var sel = ttsSels[key], list = LocalTts.candidates(key);
+      var cur = sel.value;
+      sel.innerHTML = "";
+      var auto = document.createElement("option");
+      auto.value = "";
+      auto.textContent = ttsLabels[key] + "：自動" +
+        (list.length ? "（" + list[0].name + "）" : "（未有聲線）");
+      sel.appendChild(auto);
+      list.forEach(function (v) {
+        var o = document.createElement("option");
+        o.value = v.voiceURI;
+        o.textContent = ttsLabels[key] + "：" + v.name +
+          (v.localService ? "" : "（非本機）");
+        sel.appendChild(o);
+      });
+      sel.value = cur;
+      if (!list.length)
+        notes.push(ttsLabels[key] + "未有可用聲線" +
+          (key === "yue" ? "，請在系統設定下載廣東話聲線" : ""));
+      else if (!list[0].localService)
+        notes.push(ttsLabels[key] + "未有本機聲線，現用系統聲線");
+    });
+    document.getElementById("ttsStatus").textContent =
+      notes.length ? notes.join("；") + "。" :
+      "三語均有本機聲線，即時生成，無需等待。";
+  };
+  Object.keys(ttsSels).forEach(function (key) {
+    ttsSels[key].addEventListener("change", function () {
+      LocalTts.setVoice(key, ttsSels[key].value);
+      fillTtsVoices();
+    });
+  });
+  var applyTts = function () {
+    var on = LocalTts.isEnabled();
+    var b = document.getElementById("ttsBtn");
+    b.textContent = "報站聲音（本機聲線）：" + (on ? "開" : "關");
+    b.classList.toggle("active", on);
+    document.getElementById("ttsVoices").style.display = on ? "grid" : "none";
+    if (on) fillTtsVoices();
+  };
+  document.getElementById("ttsBtn").addEventListener("click", function () {
+    LocalTts.setEnabled(!LocalTts.isEnabled());
+    applyTts();
+    if (LocalTts.isEnabled()) LocalTts.preview();
+  });
+  LocalTts.onVoicesChanged(fillTtsVoices);
+  applyTts();
 }
 document.getElementById("updateDataBtn").addEventListener("click", applyDataUpdate);
 if (displayChannel) {
