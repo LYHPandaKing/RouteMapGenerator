@@ -138,7 +138,7 @@ function districtPrefix(t){
  });
  return best;
 }
-function tcAnalyze(name){
+function tcAnalyze(name,noDistrict){
  var actions=[];
  var text=String(name||"").replace(/[（(]([^）)]*)[）)]/g,
   function(m,c,off,whole){
@@ -163,7 +163,7 @@ function tcAnalyze(name){
    return act==="drop"?"":act==="keepParen"?m:c;
   });
  var district=null;
- var cm=text.match(/^(.+?)[,，]\s*([^,，]+)$/);
+ var cm=noDistrict?null:text.match(/^(.+?)[,，]\s*([^,，]+)$/);
  if(cm){
   var cd=DISTRICTS.filter(function(d){return d[0]===cm[2].trim();})[0];
   if(cd){ district=cd; text=cm[1].trim(); }
@@ -416,6 +416,96 @@ function tick(){
  }
  drawPair(null,null,0);
 }
+
+/* 隱藏補充資料獨立開關（Lo 2026-12-28）：逗號後街道、轉車站
+   前綴、括號補充、附近地標各自開關，避免殺錯良民。括號處理
+   同報站一致：地標／途經括號刪走，必要指示（科技大學（北））
+   去括號保留，編號／循環線保留括號；英文跟中文同一決定。
+   附近地標係九巴近年加喺站名後嘅商場／街市名（旺角東站 MOKO、
+   九龍灣常悅道 MEGABOX、旺角道 花園街街市），官方報站同
+   路線圖都唔顯示唔播，開關開啟時路線圖、動態屏、報站屏同
+   朗讀同步隱藏。舊 hideSupplement 一個掣遷移為前三項。 */
+function supplementOpts(p){
+ p=p||{};
+ var legacy=!!p.hideSupplement;
+ function pick(k,fb){ return typeof p[k]==="boolean"?p[k]:fb; }
+ return {
+  comma:pick("hideCommaStreet",legacy),
+  bbi:pick("hideBbiPrefix",legacy),
+  paren:pick("hideParenSupplement",legacy),
+  landmark:pick("hideNearbyLandmark",false)};
+}
+var LANDMARK_TC=["MOKO","MEGABOX","MEGA BOX","APM","德福廣場","淘大商場",
+ "新世紀廣場","朗豪坊","海港城","時代廣場","希慎廣場","太古城中心",
+ "杏花新城","藍灣廣場","黃大仙中心","樂富廣場","荷里活廣場","彩虹商場",
+ "牛頭角商場","啟田商場","油塘大本型","將軍澳廣場","新都城中心","東港城",
+ "都會駅","坑口商場","寶琳商場","沙田新城市廣場","馬鞍山廣場","大埔超級城",
+ "上水廣場","粉嶺名都商場","元朗廣場","屯門市廣場","荃灣廣場","葵芳新都會廣場",
+ "青衣城","東涌東薈城","愉景新城","愉景灣廣場"];
+var LANDMARK_EN=["MOKO","MEGABOX","MEGA BOX","APM","TELFORD PLAZA","AMOY PLAZA",
+ "GRAND CENTURY PLACE","LANGHAM PLACE","HARBOUR CITY","TIMES SQUARE",
+ "HYSAN PLACE","CITYPLAZA","PARADISE MALL","ISLAND RESORT MALL",
+ "TEMPLE MALL","LOK FU PLACE","PLAZA HOLLYWOOD","CHOI HUNG COMMERCIAL COMPLEX",
+ "KAI TIN SHOPPING CENTRE","DOMAIN","TSEUNG KWAN O PLAZA","METRO CITY PLAZA",
+ "EAST POINT CITY","THE LOHAS","HANG HAU MALL","PO LAM SHOPPING CENTRE",
+ "NEW TOWN PLAZA","MA ON SHAN PLAZA","TAI PO MEGA MALL","LANDMARK NORTH",
+ "FANLING TOWN CENTRE","YOHO MALL","TUEN MUN TOWN PLAZA","TSUEN WAN PLAZA",
+ "METROPLAZA","MARITIME SQUARE","CITYGATE OUTLETS","DISCOVERY PARK"];
+function stripLandmarkTc(tc){
+ var s=String(tc||"").trim(), out=s;
+ LANDMARK_TC.forEach(function(name){
+  var esc=name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  out=out.replace(new RegExp("^(.*?(?:站|道|街|路|里|巷|總站|交匯處|碼頭|隧道|大橋))\\s*"+esc+"\\s*$","i"),"$1");
+ });
+ /* 旺角道 花園街街市：街名後空格加另一街市名，街市係地標 */
+ out=out.replace(/^(.+?(?:道|街|路))\s+\S{2,6}街市\s*$/,"$1");
+ return out.trim()||s;
+}
+function stripLandmarkEn(en,tcChanged){
+ var s=String(en||"").trim(), out=s;
+ LANDMARK_EN.forEach(function(name){
+  var esc=name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  out=out.replace(new RegExp("^(.+?)\\s+"+esc+"\\s*$","i"),"$1");
+ });
+ if(tcChanged)
+  out=out.replace(/^(.+?\b(?:Road|Street|Avenue|Lane))\s+.+\bMarket\s*$/i,"$1");
+ return out.replace(/\s+/g," ").trim()||s;
+}
+function applySupplement(entry,opts){
+ opts=opts||{};
+ if(!opts.comma&&!opts.bbi&&!opts.paren&&!opts.landmark) return entry;
+ var tc=entry.tc||"", en=entry.en||"";
+ if(opts.comma){
+  tc=tc.split(/[,，]/)[0].trim();
+  en=en.split(",")[0].trim();
+ }
+ if(opts.bbi&&entry.type==="bbi"){
+  var m=tc.match(/^.*?(?:轉車站|轉乘站)\s*-\s*(.+)$/);
+  if(m) tc=m[1].trim();
+  var me=en.match(/^.*?BBI\s*-\s*(.+)$/i);
+  if(me) en=me[1].trim();
+ }
+ if(opts.paren){
+  var dec=tcAnalyze(tc,true);
+  tc=dec.text;
+  /* 英文括號按中文同一決定同步 */
+  var idx=0;
+  en=en.replace(/\(([^)]*)\)/g,function(mm,c){
+   var act=dec.actions[idx++]; c=c.trim();
+   if(act==="drop") return " ";
+   if(act==="keep") return " "+c+" ";
+   if(act==="keepParen") return mm;
+   return mm;
+  }).replace(/\s+/g," ").trim();
+ }
+ if(opts.landmark){
+  var before=tc;
+  tc=stripLandmarkTc(tc);
+  en=stripLandmarkEn(en,tc!==before);
+ }
+ return Object.assign({},entry,{tc:tc,en:en});
+}
+
 window.LedAnnouncer={
  attach:function(cv){ canvas=cv; ctx=cv.getContext("2d"); },
  setEnabled:function(on){ enabled=!!on;
@@ -427,6 +517,7 @@ window.LedAnnouncer={
    if(enabled) tick(); },
  glyphCount:function(){ init(); return CHARS.length+94; },
  _cols:glyphCols, _abbrTc:abbrTc, _abbrEn:abbrEn,
- _tcPages:tcPages, _enPages:enPages, _parenTc:parenTc, _parenEn:parenEn, _steps:makeSteps, _tick:tick
+ _tcPages:tcPages, _enPages:enPages, _parenTc:parenTc, _parenEn:parenEn, _steps:makeSteps, _tick:tick,
+ _supplement:applySupplement, _supplementOpts:supplementOpts
 };
 })();

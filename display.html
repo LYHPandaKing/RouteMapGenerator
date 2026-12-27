@@ -275,9 +275,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=351"></script>
-<script src="js/led.js?v=351"></script>
-<script src="js/tts.js?v=351"></script>
+<script src="js/eta.js?v=352"></script>
+<script src="js/led.js?v=352"></script>
+<script src="js/tts.js?v=352"></script>
 <script>
 "use strict";
 var project = null;
@@ -585,7 +585,7 @@ function groupMinMs(g) {
 var loopChimeAudio = null, loopChimeUnlocked = false;
 function loopChime() {
   if (!loopChimeAudio) {
-    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=351");
+    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=352");
     loopChimeAudio.preload = "auto";
   }
   return loopChimeAudio;
@@ -962,19 +962,13 @@ function projectIdentity(pr) {
           String(pr.company || "KMB").toUpperCase(),
           pr.layout || "", v].join("|");
 }
-/* 站名跟用家路線圖修定：hideSupplement 時去補充資料，
-   同 js/draw.js displayEntry 一致 */
+/* 站名跟用家路線圖修定：補充資料獨立開關（逗號街道／
+   轉車前綴／括號／附近地標），同路線圖、報站同步 */
 function dispStop(e) {
-  if (!project || !project.hideSupplement) return e;
-  var tc = (e.tc || "").split(/[,，]/)[0].trim();
-  var en = (e.en || "").split(",")[0].trim();
-  if (e.type === "bbi") {
-    var m = tc.match(/^.*?(?:轉車站|轉乘站)\s*-\s*(.+)$/);
-    if (m) tc = m[1].trim();
-    var me = en.match(/^.*?BBI\s*-\s*(.+)$/i);
-    if (me) en = me[1].trim();
-  }
-  return {tc: tc, en: en, type: e.type};
+  if (!project || !window.LedAnnouncer) return e;
+  var out = LedAnnouncer._supplement(e,
+    LedAnnouncer._supplementOpts(project));
+  return {tc: out.tc, en: out.en, type: e.type, ann: e.ann};
 }
 /* 循環線目的地：未過循環點顯示循環點（terminusBottom），
    過循環點後改顯示另一端總站（terminusTop，如起點總站），
@@ -990,12 +984,12 @@ function destName(afterLoop) {
   if (project.layout === "circular") {
     var after = afterLoop != null ? afterLoop : circularAfterLoop();
     t = after ? project.terminusTop : project.terminusBottom;
-    if (t && t.tc) return t.tc;
+    if (t && t.tc) return dispStop(t).tc;
     var fb = after ? stops[stops.length - 1] : stops[circularLoopIdx];
     return fb ? dispStop(fb).tc : "";
   }
   t = dir === "outbound" ? project.terminusBottom : project.terminusTop;
-  if (t && t.tc) return t.tc;
+  if (t && t.tc) return dispStop(t).tc;
   return stops.length ? dispStop(stops[stops.length - 1]).tc : "";
 }
 /* 黑牌總站永遠中文（Lo 實機確認），所有頁面連多謝頁唔換英文。

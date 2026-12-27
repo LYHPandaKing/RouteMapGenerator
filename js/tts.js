@@ -352,7 +352,8 @@ function cleanEnReadable(s, tc) {
 }
 function termini() {
   var p = ctx.project, stops = ctx.stops;
-  var top = p.terminusTop || {}, bot = p.terminusBottom || {};
+  var top = ctx.disp(p.terminusTop || {}),
+      bot = ctx.disp(p.terminusBottom || {});
   var from, to;
   if (p.layout === "circular") {
     from = stops[0] ? ctx.disp(stops[0]) : top;

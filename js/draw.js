@@ -215,9 +215,10 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel, position) {
     ctx.fillStyle = "#000";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    /* 總站「（循環線）／(CIRCULAR)」字眼唔跟收起補充資料隱藏 */
-    const tc = terminus.tc || "";
-    const en = (terminus.en || "").toUpperCase();
+    /* 總站跟補充資料開關（地標／括號等）；「（循環線）」保留 */
+    const shownTerm = displayEntry(terminus);
+    const tc = shownTerm.tc || "";
+    const en = (shownTerm.en || "").toUpperCase();
     /* 官方：頂部總站文字靠上貼邊、底部靠下貼邊，唔畀箭頭覆蓋 */
     let textY = position === "bottom" ? y + h - 18 : y + 18;
     if (circularLabel) {
@@ -289,22 +290,16 @@ function drawTerminusBand(ctx, x, y, w, h, terminus, circularLabel, position) {
 /* 條目排版計劃：官方做法係密集時縮小行距、盡量保持文字大小。
    每項按一行／兩行佔不同高度權重，總高度平均分配。 */
 let hideSupplement = false;
+let supplementOpts = null;
 let terminusSplit = false;
 /* 收起站名補充資料：逗號後所在街道、轉車站前綴
    （文字框保留原文；「（循環線）」字眼唔收起） */
 function displayEntry(entry) {
-    if (!hideSupplement) return entry;
-    let tc = entry.tc || "",
-        en = entry.en || "";
-    tc = tc.split(/[,，]/)[0].trim();
-    en = en.split(",")[0].trim();
-    if (entry.type === "bbi") {
-        const m = tc.match(/^.*?(?:轉車站|轉乘站)\s*-\s*(.+)$/);
-        if (m) tc = m[1].trim();
-        const me = en.match(/^.*?BBI\s*-\s*(.+)$/i);
-        if (me) en = me[1].trim();
-    }
-    return { ...entry, tc, en };
+    const opts = supplementOpts ||
+        (window.LedAnnouncer ? LedAnnouncer._supplementOpts(
+            { hideSupplement }) : null);
+    if (!opts || !window.LedAnnouncer) return entry;
+    return LedAnnouncer._supplement(entry, opts);
 }
 
 function planColumn(ctx, entries, maxW, height, isRight, forcedFont) {
@@ -913,11 +908,12 @@ function setLogoImage(img) { logoImage = img; }
    紅圈）之前先快照，完結或失敗時還原，避免匯出後預覽
    沿用最後一條路線的 Logo／補充資料／總站分行設定。 */
 function snapshotDrawState() {
-    return { hideSupplement, terminusSplit, logoImage, etaOverlay };
+    return { hideSupplement, supplementOpts, terminusSplit, logoImage, etaOverlay };
 }
 function restoreDrawState(state) {
     if (!state) return;
     hideSupplement = !!state.hideSupplement;
+    supplementOpts = state.supplementOpts || null;
     terminusSplit = !!state.terminusSplit;
     logoImage = state.logoImage || null;
     etaOverlay = state.etaOverlay || null;
@@ -1635,6 +1631,8 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
 function drawRouteMap(ctx, project) {
     lastDrawWarnings = [];
     hideSupplement = !!project.hideSupplement;
+    supplementOpts = window.LedAnnouncer
+        ? LedAnnouncer._supplementOpts(project) : null;
     terminusSplit = !!project.terminusSplit;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, PAGE.width, PAGE.height);

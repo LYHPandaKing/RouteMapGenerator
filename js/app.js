@@ -448,7 +448,12 @@ function uiToProject() {
     p.fareMode = $("fareMode").value;
     p.showFreq = $("showFreq").checked;
     p.timetableMode = $("timetableMode").value;
-    p.hideSupplement = $("hideSupplement").checked;
+    p.hideCommaStreet = $("hideCommaStreet").checked;
+    p.hideBbiPrefix = $("hideBbiPrefix").checked;
+    p.hideParenSupplement = $("hideParenSupplement").checked;
+    p.hideNearbyLandmark = $("hideNearbyLandmark").checked;
+    p.hideSupplement = p.hideCommaStreet || p.hideBbiPrefix ||
+        p.hideParenSupplement;
     p.hideTermini = $("hideTermini").checked;
     p.terminusSplit = $("terminusSplit").checked;
     p.fareText = $("fareText").value;
@@ -498,7 +503,10 @@ function projectToUI() {
     $("fareMode").value = p.fareMode || "single";
     $("showFreq").checked = p.showFreq !== false;
     $("timetableMode").value = p.timetableMode || "auto";
-    $("hideSupplement").checked = !!p.hideSupplement;
+    $("hideCommaStreet").checked = !!p.hideCommaStreet;
+    $("hideBbiPrefix").checked = !!p.hideBbiPrefix;
+    $("hideParenSupplement").checked = !!p.hideParenSupplement;
+    $("hideNearbyLandmark").checked = !!p.hideNearbyLandmark;
     $("hideTermini").checked = p.hideTermini !== false;
     $("terminusSplit").checked = !!p.terminusSplit;
     $("fareText").value = p.fareText || "";
@@ -874,7 +882,11 @@ function annHasCustom(obj) {
    顯示含 | 同語轉頁、^ 英文分行；朗讀係完整站名。 */
 function annAuto(entry) {
     const L = window.LedAnnouncer, T = window.LocalTts;
-    const tc = entry.tc || "", en = entry.en || "";
+    const rawEntry = entry;
+    const cleaned = L && L._supplement
+        ? L._supplement(rawEntry, L._supplementOpts(APP.project || {}))
+        : rawEntry;
+    const tc = cleaned.tc || "", en = cleaned.en || "";
     const dispTc = L ? L._tcPages(tc).join("|") : tc;
     const dispEn = L ? L._enPages(en, tc).join("|").replace(/\n/g, "^") : en;
     const speakTc = T ? T.cleanTc(tc) : tc;
@@ -1879,7 +1891,7 @@ function bindEvents() {
      "terminusBottomLeftTC", "terminusBottomLeftEN", "specialLabelTop",
      "specialLabelBottom", "leftSign", "welcomeTc", "welcomeEn",
      "hotlineTc", "hotlineEn", "hotlineNumber", "websiteText", "entryList", "timetableText",
-     "fareMode", "showFreq", "timetableMode", "hideSupplement", "hideTermini", "terminusSplit", "fareText", "interchangeText", "fareNoteText", "effectiveDate"]
+     "fareMode", "showFreq", "timetableMode", "hideCommaStreet", "hideBbiPrefix", "hideParenSupplement", "hideNearbyLandmark", "hideTermini", "terminusSplit", "fareText", "interchangeText", "fareNoteText", "effectiveDate"]
         .forEach(id => $(id).addEventListener("input", schedulePreview));
 
     const renderEntryRows = APP.renderEntryRows = () => {
@@ -2779,7 +2791,7 @@ function renderDatabaseList() {
         });
         h.replaceWith(i);
     });
-    ["hideSupplement", "hideTermini", "terminusSplit", "osmBtn", "govDataBtn"].forEach(id => {
+    ["hideCommaStreet", "hideTermini", "terminusSplit", "osmBtn", "govDataBtn"].forEach(id => {
         const btn = document.getElementById(id);
         if (!btn) return;
         const el = btn.closest("label") || btn;

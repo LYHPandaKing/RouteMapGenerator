@@ -134,7 +134,11 @@ function defaultProject() {
         fareMode: "single",
         showFreq: true,
         timetableMode: "auto",
-        hideSupplement: false,
+        hideSupplement: false,      /* 舊版總開關，遷移用 */
+        hideCommaStreet: false,     /* 隱藏逗號後街道 */
+        hideBbiPrefix: false,       /* 隱藏轉車站前綴 */
+        hideParenSupplement: false, /* 括號補充（同報站處理） */
+        hideNearbyLandmark: false,  /* 隱藏附近地標 MOKO 等 */
         hideTermini: true,
         terminusSplit: false,      /* single 單向分段 | dual 雙向分段 */
         fareText: "",
