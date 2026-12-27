@@ -230,7 +230,7 @@
   <div class="panel" id="panel"><div class="empty">載入中</div></div>
 </div>
 
-<video id="pipVideo" playsinline webkit-playsinline muted autoplay></video>
+<video id="pipVideo" playsinline webkit-playsinline muted autoplay autopictureinpicture></video>
 <div class="blackout" id="blackout"></div>
 <div class="controls hidden" id="controls">
   <button id="ctlToggle" type="button" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L14.9 3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.4 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
@@ -249,7 +249,7 @@
     </div>
     <div class="ctl-row" style="grid-template-columns:1fr 1fr">
       <button id="ttsBtn" type="button">報站聲音：關</button>
-      <button id="pipBtn" type="button">子母畫面</button>
+      <button id="pipBtn" type="button">子母畫面：開</button>
     </div>
     <details class="ctl-more"><summary>班次</summary>
       <div class="ctl-row ctl-row-bus">
@@ -275,9 +275,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=340"></script>
-<script src="js/led.js?v=340"></script>
-<script src="js/tts.js?v=340"></script>
+<script src="js/eta.js?v=341"></script>
+<script src="js/led.js?v=341"></script>
+<script src="js/tts.js?v=341"></script>
 <script>
 "use strict";
 var project = null;
@@ -3731,36 +3731,81 @@ function startPipStream() {
   if (!pipTimer) pipTimer = setInterval(drawPip, 100);
   return v;
 }
-function togglePip() {
+/* 子母畫面預設開啟：推到後台自動彈出，返前景自動收回。
+   Chrome 用 autoPictureInPicture；Safari/iOS 喺
+   visibilitychange/pagehide 同步嘗試 webkit PiP。
+   掣係開關預設（記住選擇），唔係每次手動開。 */
+var pipAuto = true, pipAutoEntered = false;
+try { pipAuto = localStorage.getItem("rmg-pip-auto") !== "0"; } catch (e) {}
+function pipInPip(v) {
+  return v.webkitPresentationMode === "picture-in-picture" ||
+    document.pictureInPictureElement === v;
+}
+function pipBtnLabel() {
+  document.getElementById("pipBtn").textContent =
+    "子母畫面：" + (pipAuto ? "開" : "關");
+}
+function enterPip(auto) {
   var v = document.getElementById("pipVideo");
+  if (pipInPip(v)) return true;
+  if (!startPipStream()) return false;
+  v.muted = true;
+  try { v.autoPictureInPicture = true; } catch (e) {}
+  var p = v.play(); if (p && p.catch) p.catch(function(){});
   try {
-    if (v.webkitPresentationMode === "picture-in-picture") {
-      v.webkitSetPresentationMode("inline"); return;
-    }
-    if (document.pictureInPictureElement) {
-      document.exitPictureInPicture(); return;
-    }
-    if (!startPipStream()) throw new Error("no-captureStream");
-    v.muted = true;
-    var p = v.play(); if (p && p.catch) p.catch(function(){});
-    /* iOS: 必須喺 click 同步呼叫，唔可以 await 之後先叫 */
     if (v.webkitSupportsPresentationMode &&
         v.webkitSupportsPresentationMode("picture-in-picture") &&
         v.webkitSetPresentationMode) {
       v.webkitSetPresentationMode("picture-in-picture");
     } else if (v.requestPictureInPicture) {
       var q = v.requestPictureInPicture();
-      if (q && q.catch) q.catch(function(e){
-        statusEl.textContent = "子母畫面開啟失敗：" + e.name;
-      });
-    } else throw new Error("no-pip-api");
-    statusEl.textContent = "子母畫面已開啟，可推瀏覽器到後台";
-  } catch (e) {
-    statusEl.textContent =
-      "此瀏覽器不支援子母畫面（" + e.message + "），請保持此頁在前景";
+      if (q && q.catch) q.catch(function(){});
+    } else return false;
+  } catch (e) { return false; }
+  if (auto) pipAutoEntered = true;
+  return true;
+}
+function exitPip() {
+  var v = document.getElementById("pipVideo");
+  pipAutoEntered = false;
+  try {
+    if (v.webkitPresentationMode === "picture-in-picture")
+      v.webkitSetPresentationMode("inline");
+    else if (document.pictureInPictureElement)
+      document.exitPictureInPicture();
+  } catch (e) {}
+}
+function togglePip() {
+  pipAuto = !pipAuto;
+  try { localStorage.setItem("rmg-pip-auto", pipAuto ? "1" : "0"); }
+  catch (e) {}
+  pipBtnLabel();
+  if (pipAuto) {
+    /* 開嗰下即入 PiP 一次，證明可用兼建立系統授權；
+       之後推後台自動彈出、返前景自動收回 */
+    if (enterPip(false))
+      statusEl.textContent = "子母畫面已開啟，推瀏覽器到後台會自動彈出";
+    else
+      statusEl.textContent = "此瀏覽器不支援子母畫面，請保持此頁在前景";
+  } else {
+    exitPip();
+    statusEl.textContent = "子母畫面已關閉";
   }
 }
 document.getElementById("pipBtn").addEventListener("click", togglePip);
+pipBtnLabel();
+try {
+  document.getElementById("pipVideo").autoPictureInPicture = pipAuto;
+} catch (e) {}
+function pipOnHidden() {
+  if (!pipAuto) return;
+  enterPip(true);
+}
+document.addEventListener("visibilitychange", function () {
+  if (document.hidden) pipOnHidden();
+  else if (pipAutoEntered) exitPip();
+});
+window.addEventListener("pagehide", pipOnHidden);
 document.addEventListener("visibilitychange", function () {
   var v = document.getElementById("pipVideo");
   if (v && v.srcObject && v.paused) {
@@ -3804,6 +3849,12 @@ if ("mediaSession" in navigator) {
   try {
     navigator.mediaSession.metadata = new MediaMetadata(
       {title: "乘車顯示", artist: "報站機"});
+    /* Chrome 自動 PiP：系統要求入 PiP 時直接入 */
+    if (navigator.mediaSession.setActionHandler)
+      navigator.mediaSession.setActionHandler(
+        "enterpictureinpicture", function () {
+          if (pipAuto) enterPip(true);
+        });
   } catch (e) {}
 }
 
