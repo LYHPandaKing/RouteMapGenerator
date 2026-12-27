@@ -180,6 +180,18 @@ function arrivedTexts() {
    playback 類別）令部分 iOS 版本朗讀跟媒體通道，並偵測
    朗讀有冇真係開始，冇開始就明示，唔再扮有聲。 */
 var mediaEl = null, lastSilentFail = false, statusFn = null;
+var currentUtterance = null; /* 保留引用防 GC 食句（聲音失去） */
+var resumeTimer = null;
+function guardResume() {
+  if (resumeTimer) return;
+  resumeTimer = setInterval(function () {
+    var s = synth();
+    if (!s || (!s.speaking && !s.pending)) {
+      clearInterval(resumeTimer); resumeTimer = null; return;
+    }
+    if (s.paused) s.resume(); /* iOS 背景／PiP 會暫停朗讀 */
+  }, 1000);
+}
 function claimPlayback() {
   try {
     if (navigator.audioSession) navigator.audioSession.type = "playback";
@@ -204,10 +216,8 @@ function claimPlayback() {
       mediaEl.setAttribute("playsinline", "");
     } catch (e) { mediaEl = null; }
   }
-  if (mediaEl && mediaEl.paused) {
-    var p = mediaEl.play();
-    if (p && p.catch) p.catch(function () {});
-  }
+  /* 唔再播靜音循環：實測會同系統朗讀搶音訊通道令聲音失去；
+     只保留 audioSession 類別設定 */
 }
 function releasePlayback() {
   if (mediaEl && !mediaEl.paused) mediaEl.pause();
@@ -254,15 +264,19 @@ function speak(items, onDone, tries) {
     };
     /* 靜音模式封朗讀時 onstart 永不觸發：2.5 秒未開始就
        明示並放行狀態機，唔好無聲卡住歡迎程序 */
-    setTimeout(function () {
-      if (!started && !settled && gen === speakGen) {
+    (function checkStarted(n) {
+      setTimeout(function () {
+        if (started || settled || gen !== speakGen) return;
+        var ss = synth();
+        if (ss && (ss.speaking || ss.pending) && n < 12) {
+          checkStarted(n + 1); return;
+        }
         lastSilentFail = true;
         if (statusFn) statusFn("朗讀未有開始：裝置靜音模式會封系統" +
-          "朗讀，網頁無法繞過。請關閉靜音模式，或改用本機模型" +
-          "生成音訊經媒體通道播放（需下載模型）。");
+          "朗讀，網頁無法繞過。請關閉靜音模式。");
         if (u.onend) u.onend();
-      }
-    }, 2500);
+      }, 2500);
+    })(0);
     u.onend = u.onerror = function () {
       if (settled) return;
       settled = true;
@@ -270,8 +284,9 @@ function speak(items, onDone, tries) {
     };
     if (wasSpeaking) setTimeout(function () {
       if (gen === speakGen) s.speak(u);
-    }, 80);
+    }, 250);
     else s.speak(u);
+    currentUtterance = u;
   });
   if (s.paused) s.resume();
   if (!pending && onDone) setTimeout(done, 0);
@@ -319,24 +334,32 @@ function speakItem(it, hooks, tries) {
     }
     if (gen === speakGen && hooks.onStart) hooks.onStart();
   };
-  setTimeout(function () {
-    if (!started && !settled && gen === speakGen) {
+  (function checkStarted(n) {
+    setTimeout(function () {
+      if (started || settled || gen !== speakGen) return;
+      var ss = synth();
+      /* 仲排緊隊／播緊就等，唔好逾時誤殺令下一語 cancel 呢句 */
+      if (ss && (ss.speaking || ss.pending) && n < 12) {
+        checkStarted(n + 1); return;
+      }
       lastSilentFail = true;
       if (statusFn) statusFn("朗讀未有開始：裝置靜音模式會封系統" +
         "朗讀，網頁無法繞過。請關閉靜音模式。");
       if (u.onend) u.onend();
-    }
-  }, 2500);
+    }, 2500);
+  })(0);
   u.onend = u.onerror = function () {
     if (settled) return;
     settled = true;
     if (gen === speakGen && hooks.onEnd) hooks.onEnd(!started);
   };
+  currentUtterance = u;
   if (wasSpeaking) setTimeout(function () {
     if (gen === speakGen) s.speak(u);
-  }, 80);
+  }, 250);
   else s.speak(u);
   if (s.paused) s.resume();
+  guardResume();
 }
 
 var api = {
@@ -358,12 +381,8 @@ var api = {
     if (!s || !enabled || unlocked) return;
     unlocked = true;
     claimPlayback();
-    try {
-      var u = new SpeechSynthesisUtterance(" ");
-      u.volume = 0;
-      s.speak(u);
-      if (s.paused) s.resume();
-    } catch (e) {}
+    /* 唔播無聲句解鎖：iOS 會卡住佇列令之後真正報站無聲 */
+    if (s.paused) s.resume();
   },
   setContext: function (project, dir, stops, disp, idx) {
     ctx = {project: project || {}, dir: dir, stops: stops || [],
@@ -381,7 +400,7 @@ var api = {
   cancelCurrent: function () {
     speakGen++;
     var s = synth();
-    if (s) s.cancel();
+    if (s && (s.speaking || s.pending)) s.cancel();
   },
   /* 只播歡迎詞三語，讀完先 onDone；下一站由顯示狀態機
      喺歡迎完成嗰刻先觸發，唔再歡迎＋下一站一次過排隊 */

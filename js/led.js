@@ -269,6 +269,6 @@ window.LedAnnouncer={
    if(enabled) tick(); },
  glyphCount:function(){ init(); return CHARS.length+94; },
  _cols:glyphCols, _abbrTc:abbrTc, _abbrEn:abbrEn,
- _tcPages:tcPages, _enPages:enPages, _steps:makeSteps
+ _tcPages:tcPages, _enPages:enPages, _steps:makeSteps, _tick:tick
 };
 })();

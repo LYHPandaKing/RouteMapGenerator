@@ -275,9 +275,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=335"></script>
-<script src="js/led.js?v=335"></script>
-<script src="js/tts.js?v=335"></script>
+<script src="js/eta.js?v=336"></script>
+<script src="js/led.js?v=336"></script>
+<script src="js/tts.js?v=336"></script>
 <script>
 "use strict";
 var project = null;
@@ -3695,20 +3695,39 @@ window.addEventListener("storage", function (e) {
    返前景再即時校準，係網頁上限內最佳做法。 */
 var pipCanvas = document.createElement("canvas");
 pipCanvas.width = 816; pipCanvas.height = 160;
-var pipTimer = null, wakeLock = null;
+var pipTimer = null, wakeLock = null, pipTrack = null, pipWorker = null;
 function drawPip() {
+  /* 背景主線程 interval 被節流定格：由 worker 心跳驅動，
+     先推 LED 動畫一幀，再畫入 PiP canvas 並 requestFrame
+     強制串流出新幀，唔靠 captureStream 自動取樣 */
+  if (window.LedAnnouncer && LedAnnouncer._tick) LedAnnouncer._tick();
   var c = pipCanvas.getContext("2d");
   c.fillStyle = "#111"; c.fillRect(0, 0, 816, 160);
   var led = document.getElementById("ledCanvas");
   if (led) c.drawImage(led, 0, 16, 816, 128);
+  if (pipTrack && pipTrack.requestFrame) {
+    try { pipTrack.requestFrame(); } catch (e) {}
+  }
+}
+function startPipWorker() {
+  if (pipWorker) return;
+  try {
+    pipWorker = new Worker(URL.createObjectURL(new Blob(
+      ["setInterval(function(){postMessage(1)},100)"],
+      {type: "text/javascript"})));
+    pipWorker.onmessage = function () { drawPip(); };
+  } catch (e) { pipWorker = null; }
 }
 function startPipStream() {
   var v = document.getElementById("pipVideo");
   if (!pipCanvas.captureStream) return null;
   if (!v.srcObject) {
     drawPip();
-    v.srcObject = pipCanvas.captureStream(10);
+    v.srcObject = pipCanvas.captureStream(0); /* 手動 requestFrame */
+    var tracks = v.srcObject.getVideoTracks();
+    pipTrack = tracks && tracks[0] ? tracks[0] : null;
   }
+  startPipWorker();
   if (!pipTimer) pipTimer = setInterval(drawPip, 100);
   return v;
 }
@@ -3742,6 +3761,15 @@ function togglePip() {
   }
 }
 document.getElementById("pipBtn").addEventListener("click", togglePip);
+document.addEventListener("visibilitychange", function () {
+  var v = document.getElementById("pipVideo");
+  if (v && v.srcObject && v.paused) {
+    var p = v.play(); if (p && p.catch) p.catch(function(){});
+  }
+  drawPip();
+  if (window.speechSynthesis && speechSynthesis.paused)
+    speechSynthesis.resume();
+});
 /* 預熱：click 前已播緊，readyState 先夠入 PiP */
 try { var pv = startPipStream();
   if (pv) { pv.muted = true; var pp = pv.play();
