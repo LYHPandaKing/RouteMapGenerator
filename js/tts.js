@@ -25,13 +25,19 @@ var enabled = false, unlocked = false, welcomePending = false;
 var speakGen = 0; /* 舊句取消後嘅回調唔可以完成新一組播報 */
 var arrivedSpoken = false, lastNextIdx = -1, lastNextAt = 0;
 var ctx = null; /* {project, dir, stops, disp, idx} */
-var chosen = {}; /* key -> voiceURI（用戶選擇，存本機） */
-try {
-  enabled = localStorage.getItem("rmg-tts") === "1";
-  LANGS.forEach(function (l) {
-    chosen[l.key] = localStorage.getItem("rmg-tts-voice-" + l.key) || "";
-  });
-} catch (e) {}
+try { enabled = localStorage.getItem("rmg-tts") === "1"; } catch (e) {}
+/* 預設聲線：跟 Flippy 本機聲取向，女聲優先，唔俾用家揀。
+   iOS/macOS: Sin-ji／Samantha／Ting-Ting；
+   Windows: Tracy／Zira·Aria／Huihui·Yaoyao；
+   Android: Google 女聲（名稱多數只寫語言，靠 female 標記） */
+var NAME_PREF = {
+  yue: ["sin-ji", "sinji", "tracy", "cantonese female", "female"],
+  en: ["samantha", "zira", "aria", "jenny", "karen", "moira",
+       "tessa", "fiona", "serena", "female"],
+  zh: ["ting-ting", "tingting", "mei-jia", "meijia", "huihui",
+       "yaoyao", "xiaoxiao", "female"]
+};
+var MALE = /\b(alex|daniel|fred|aaron|arthur|gordon|lee|reed|rishi|tom|eddy|grandpa|rocko|david|george|james|li-mu|limu|kangkang|male)\b/i;
 
 function synth() {
   return ("speechSynthesis" in window) ? window.speechSynthesis : null;
@@ -51,8 +57,13 @@ function matches(v, key) {
   return lang.indexOf("zh") === 0 && lang !== "zh-hk" &&
     lang.indexOf("yue") < 0 && !/cantonese|粵|廣東|广东/i.test(name);
 }
-function score(v, pref) {
-  var lang = langOf(v), sc = 0;
+function score(v, pref, key) {
+  var lang = langOf(v), sc = 0, name = String(v.name || "").toLowerCase();
+  (NAME_PREF[key] || []).forEach(function (n, i) {
+    if (name.indexOf(n) >= 0) sc = Math.max(sc, 300 - i * 15);
+  });
+  if (/enhanced|premium|neural|natural/.test(name)) sc += 20;
+  if (MALE.test(name)) sc -= 150;
   pref.forEach(function (p, i) {
     if (lang === p) sc = Math.max(sc, 100 - i * 10);
     else if (lang.indexOf(p) === 0) sc = Math.max(sc, 60 - i * 10);
@@ -64,18 +75,11 @@ function score(v, pref) {
 function candidates(key) {
   var l = LANGS.filter(function (x) { return x.key === key; })[0];
   return voices().filter(function (v) { return matches(v, key); })
-    .sort(function (a, b) { return score(b, l.pref) - score(a, l.pref); });
+    .sort(function (a, b) { return score(b, l.pref, key) - score(a, l.pref, key); });
 }
 function pickVoice(key) {
   var list = candidates(key);
-  if (!list.length) return null;
-  if (chosen[key]) {
-    var hit = list.filter(function (v) {
-      return v.voiceURI === chosen[key];
-    })[0];
-    if (hit) return hit;
-  }
-  return list[0];
+  return list.length ? list[0] : null;
 }
 function availability() {
   return LANGS.map(function (l) {
@@ -278,11 +282,6 @@ var api = {
   isEnabled: function () { return enabled; },
   availability: availability,
   candidates: candidates,
-  setVoice: function (key, uri) {
-    chosen[key] = uri || "";
-    try { localStorage.setItem("rmg-tts-voice-" + key, chosen[key]); }
-    catch (e) {}
-  },
   setEnabled: function (on) {
     enabled = !!on;
     try { localStorage.setItem("rmg-tts", enabled ? "1" : "0"); } catch (e) {}
