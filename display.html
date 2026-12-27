@@ -275,9 +275,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=342"></script>
-<script src="js/led.js?v=342"></script>
-<script src="js/tts.js?v=342"></script>
+<script src="js/eta.js?v=343"></script>
+<script src="js/led.js?v=343"></script>
+<script src="js/tts.js?v=343"></script>
 <script>
 "use strict";
 var project = null;
@@ -539,7 +539,7 @@ function groupMinMs(g) {
 var loopChimeAudio = null, loopChimeUnlocked = false;
 function loopChime() {
   if (!loopChimeAudio) {
-    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=342");
+    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=343");
     loopChimeAudio.preload = "auto";
   }
   return loopChimeAudio;
@@ -3771,19 +3771,24 @@ function startPipStream() {
   if (!pipTimer) pipTimer = setInterval(drawPip, 100);
   return v;
 }
-/* 子母畫面預設開啟：推到後台自動彈出，返前景自動收回。
-   Chrome 用 autoPictureInPicture；Safari/iOS 喺
-   visibilitychange/pagehide 同步嘗試 webkit PiP。
-   掣係開關預設（記住選擇），唔係每次手動開。 */
-var pipAuto = true, pipAutoEntered = false;
+/* 子母畫面預設開啟，但 iOS Safari 限制：入 PiP 必須由
+   用家點按觸發，推到後台（visibilitychange/pagehide）
+   冇手勢，系統唔會畀自動彈出，之前講法唔成立。
+   最佳做法：預設開＋首次點按畫面即入 PiP，之後推
+   後台浮窗保持；或按設定掣即入。Chrome 桌面另有
+   autoPictureInPicture 可自動。 */
+var pipAuto = true, pipAutoEntered = false, pipDismissed = false;
 try { pipAuto = localStorage.getItem("rmg-pip-auto") !== "0"; } catch (e) {}
 function pipInPip(v) {
   return v.webkitPresentationMode === "picture-in-picture" ||
     document.pictureInPictureElement === v;
 }
 function pipBtnLabel() {
-  document.getElementById("pipBtn").textContent =
-    "子母畫面：" + (pipAuto ? "開" : "關");
+  var v = document.getElementById("pipVideo");
+  document.getElementById("pipBtn").textContent = !pipAuto
+    ? "子母畫面：關"
+    : (pipInPip(v) ? "子母畫面：開（浮窗中）"
+                   : "子母畫面：按此開啟浮窗");
 }
 function enterPip(auto) {
   var v = document.getElementById("pipVideo");
@@ -3803,6 +3808,8 @@ function enterPip(auto) {
     } else return false;
   } catch (e) { return false; }
   if (auto) pipAutoEntered = true;
+  pipDismissed = false;
+  setTimeout(pipBtnLabel, 300);
   return true;
 }
 function exitPip() {
@@ -3816,15 +3823,29 @@ function exitPip() {
   } catch (e) {}
 }
 function togglePip() {
+  var v0 = document.getElementById("pipVideo");
+  if (pipAuto && !pipInPip(v0)) {
+    /* 預設開但未入浮窗：按掣係開啟浮窗，唔係關閉 */
+    pipDismissed = false;
+    if (enterPip(false))
+      statusEl.textContent =
+        "子母畫面浮窗已開啟，推瀏覽器到後台會保持顯示";
+    else
+      statusEl.textContent = "此瀏覽器不支援子母畫面，請保持此頁在前景";
+    pipBtnLabel();
+    return;
+  }
   pipAuto = !pipAuto;
   try { localStorage.setItem("rmg-pip-auto", pipAuto ? "1" : "0"); }
   catch (e) {}
+  pipDismissed = false;
   pipBtnLabel();
   if (pipAuto) {
-    /* 開嗰下即入 PiP 一次，證明可用兼建立系統授權；
-       之後推後台自動彈出、返前景自動收回 */
+    /* 按掣嗰下即入 PiP（iOS 必須點按觸發）；
+       入咗浮窗之後推後台會保持，唔入就唔會自動彈 */
     if (enterPip(false))
-      statusEl.textContent = "子母畫面已開啟，推瀏覽器到後台會自動彈出";
+      statusEl.textContent =
+        "子母畫面浮窗已開啟，推瀏覽器到後台會保持顯示";
     else
       statusEl.textContent = "此瀏覽器不支援子母畫面，請保持此頁在前景";
   } else {
@@ -3838,7 +3859,9 @@ try {
   document.getElementById("pipVideo").autoPictureInPicture = pipAuto;
 } catch (e) {}
 function pipOnHidden() {
-  if (!pipAuto) return;
+  /* iOS 冇手勢多數被系統拒絕，只係盡力嘗試；
+     真正入浮窗靠首次點按／按掣，見上 */
+  if (!pipAuto || pipDismissed) return;
   enterPip(true);
 }
 document.addEventListener("visibilitychange", function () {
@@ -3859,12 +3882,39 @@ document.addEventListener("visibilitychange", function () {
 try { var pv = startPipStream();
   if (pv) { pv.muted = true; var pp = pv.play();
     if (pp && pp.catch) pp.catch(function(){}); } } catch (e) {}
-document.addEventListener("pointerdown", function oncePip() {
-  document.removeEventListener("pointerdown", oncePip, true);
+/* 首次點按畫面（非設定掣）即入 PiP：iOS 只接受
+   點按觸發，唔可以等推後台先自動彈。用家手動
+   關閉浮窗後唔再自動入，要按掣先再開。 */
+document.addEventListener("pointerdown", function firstPip(e) {
   try { var pv2 = startPipStream();
     if (pv2) { var pp2 = pv2.play();
-      if (pp2 && pp2.catch) pp2.catch(function(){}); } } catch (e) {}
+      if (pp2 && pp2.catch) pp2.catch(function(){}); } } catch (e2) {}
+  if (!pipAuto || pipDismissed) return;
+  var v = document.getElementById("pipVideo");
+  if (pipInPip(v)) return;
+  if (e.target && e.target.closest &&
+      e.target.closest("button,select,input,a,#controls,#panel"))
+    return;
+  document.removeEventListener("pointerdown", firstPip, true);
+  if (enterPip(false))
+    statusEl.textContent =
+      "子母畫面浮窗已開啟，推瀏覽器到後台會保持顯示";
 }, true);
+(function () {
+  var v = document.getElementById("pipVideo");
+  v.addEventListener("webkitpresentationmodechanged", function () {
+    if (v.webkitPresentationMode === "inline" && pipAutoEntered === false
+        && pipAuto) {
+      /* 用家手動關浮窗：唔好再搶入 */
+      pipDismissed = true;
+    }
+    pipBtnLabel();
+  });
+  v.addEventListener("enterpictureinpicture", pipBtnLabel);
+  v.addEventListener("leavepictureinpicture", function () {
+    pipDismissed = true; pipBtnLabel();
+  });
+})();
 async function requestWake() {
   try {
     if (navigator.wakeLock && !wakeLock) {
