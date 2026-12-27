@@ -275,9 +275,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=347"></script>
-<script src="js/led.js?v=347"></script>
-<script src="js/tts.js?v=347"></script>
+<script src="js/eta.js?v=348"></script>
+<script src="js/led.js?v=348"></script>
+<script src="js/tts.js?v=348"></script>
 <script>
 "use strict";
 var project = null;
@@ -585,7 +585,7 @@ function groupMinMs(g) {
 var loopChimeAudio = null, loopChimeUnlocked = false;
 function loopChime() {
   if (!loopChimeAudio) {
-    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=347");
+    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=348");
     loopChimeAudio.preload = "auto";
   }
   return loopChimeAudio;
@@ -669,7 +669,12 @@ function announceSync(kind, stopIdx, onDone) {
     annSync.active = false; annSync.done = true;
     if (onDone) onDone();
   }
+  var sectional = kind === "next" && !!(stops[stopIdx] &&
+    stops[stopIdx].fareSection);
   if (!tts) {
+    if (sectional && led) groupsAll = [{lang: "tc",
+      pages: [["下一站設有", "分段收費"]], short: 1300,
+      hold: 2600}].concat(groupsAll);
     annSync.groups = groupsAll;
     annSync.ledKey = "sync:" + gen + ":timed";
     syncLed();
@@ -712,9 +717,47 @@ function announceSync(kind, stopIdx, onDone) {
       });
     });
   }
-  if (kind === "next" && circularLoopIdx >= 0 &&
-      stopIdx === circularLoopIdx) {
-    playLoopChime(gen, function () { step(0); });
+  /* 分段收費站／循環點：報站前先 ding-dong（同一提示聲，
+     兩者同站只播一次）；分段站再加廣東話提醒
+     「下一站設有分段收費」，讀完先入三語站名，
+     報站屏同步顯示提醒文字，聲音一出字升入。 */
+  function sectionalReminder(done) {
+    annSync.groups = [];
+    annSync.ledKey = "sync:" + gen + ":blankSec";
+    syncLed();
+    later(550, function () {
+      var shown = false, riseAt = 0;
+      var pages = [["下一站設有", "分段收費"]];
+      function showGroup() {
+        if (shown || gen !== annSync.gen) return;
+        shown = true; riseAt = Date.now();
+        if (led) {
+          annSync.groups = [{lang: "tc", pages: pages, short: 1300,
+            final: true, noBlank: true}];
+          annSync.ledKey = "sync:" + gen + ":sectional";
+          syncLed();
+        }
+      }
+      later(700, showGroup);
+      AnnouncePlay.speakItem(
+        {key: "yue", text: "下一站設有分段收費。"}, {
+        onStart: showGroup,
+        onEnd: function () {
+          showGroup();
+          var wait = Math.max(0, riseAt +
+            groupMinMs({pages: pages, short: 1300}) - Date.now());
+          later(wait, done);
+        }
+      });
+    });
+  }
+  var isLoop = kind === "next" && circularLoopIdx >= 0 &&
+    stopIdx === circularLoopIdx;
+  if (sectional || isLoop) {
+    playLoopChime(gen, function () {
+      if (sectional) sectionalReminder(function () { step(0); });
+      else step(0);
+    });
   } else step(0);
   return true;
 }
@@ -827,6 +870,49 @@ async function decodeShare(text) {
 function stopEntries(entries) {
   return (entries || []).filter(function (e) {
     return ["stop","bbi","hospital","hotel","mtr","kcr"].indexOf(e.type) >= 0;
+  });
+}
+/* 分段收費站標記：站序入面 section 界線條目之後第一站，
+   即新一段收費起點，報站前要 ding-dong 提醒司機。
+   界線跟網站收費資料（運輸署／hkbus 載入時插入）；
+   冇界線就由收費表文字「由X往…／X <-> …」推 X 為分段站。 */
+function markedStopEntries(entries) {
+  var out = [], pending = false;
+  (entries || []).forEach(function (e) {
+    if (e.type === "section") { pending = true; return; }
+    if (["stop","bbi","hospital","hotel","mtr","kcr"].indexOf(e.type) < 0)
+      return;
+    if (pending && out.length) {
+      var c = {};
+      for (var k in e) c[k] = e[k];
+      c.fareSection = true;
+      out.push(c);
+    } else out.push(e);
+    pending = false;
+  });
+  return out;
+}
+function markFareTextSections(list) {
+  if (!project || !project.fareText) return list;
+  if (list.some(function (e) { return e.fareSection; })) return list;
+  var names = [];
+  String(project.fareText).split("\n").forEach(function (line) {
+    var tc = line.split("|")[0].trim(), m;
+    if ((m = tc.match(/^由(.+?)往/))) names.push(m[1].trim());
+    else if ((m = tc.match(/^(.+?)\s*<->/))) names.push(m[1].trim());
+  });
+  if (!names.length) return list;
+  return list.map(function (e, i) {
+    if (!i || !e.tc) return e;
+    var hit = names.some(function (n) {
+      return n && (e.tc === n || e.tc.indexOf(n) >= 0 ||
+        n.indexOf(e.tc) >= 0);
+    });
+    if (!hit) return e;
+    var c = {};
+    for (var k in e) c[k] = e[k];
+    c.fareSection = true;
+    return c;
   });
 }
 /* 座標驗證：NaN／超出範圍／0,0 當缺座標；
@@ -992,8 +1078,8 @@ function loadStops() {
        總站只喺末端出現：歡迎格之後直接第一個中途站，
        開頭總站（開出站）搬去尾做終點站；
        站序本身首尾同站（尾站重複總站）就只剔走開頭嗰個。 */
-    var out = stopEntries(project.outbound);
-    var inn = stopEntries(project.inbound);
+    var out = markedStopEntries(project.outbound);
+    var inn = markedStopEntries(project.inbound);
     if (inn.length && out.length && inn[0].tc === out[out.length - 1].tc)
       inn = inn.slice(1);
     var all = out.concat(inn);
@@ -1014,7 +1100,7 @@ function loadStops() {
       }
     }
   } else {
-    stops = stopEntries(project[dir]).slice();
+    stops = markedStopEntries(project[dir]).slice();
     circularLoopIdx = -1;
     if (stops.length) {
       var origin = dir === "outbound" ? project.terminusTop
@@ -1026,6 +1112,7 @@ function loadStops() {
         renameTerminusStop(stops[stops.length - 1], dest);
     }
   }
+  stops = markFareTextSections(stops);
   idx = Math.min(idx, Math.max(0, stops.length - 1));
   if (idx < 0 && !(project.welcomeTc || project.welcomeEn)) idx = 0;
   updateHeader();
