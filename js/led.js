@@ -11,7 +11,7 @@ function init(){ if(bytes) return; var bin=atob(B64); bytes=new Uint8Array(bin.l
  var abin=atob(ASCII_B64); asciiBytes=new Uint8Array(abin.length);
  for(var a=0;a<abin.length;a++) asciiBytes[a]=abin.charCodeAt(a);
  for(var j=0;j<CHARS.length;j++) map[CHARS[j]]=j; }
-/* BM-2000-KMB：橢圓屏約 6 個中文字闊；中文一頁 6 字，英文 5x7 兩行（單行置中）。
+/* BM-2000-KMB：灰色直框屏約 6 個中文字闊；中文一頁 6 字，英文 5x7 兩行（單行置中）。
    轉頁如影片：新頁由下而上緩慢升入，舊頁同時向上移出，約 1 秒（逐行 60ms）。
    停留：中文頁約 2.6 秒、英文頁約 1.6 秒（影片量度估算，安全訊息較長）。 */
 var COLS=102, ROWS=16, canvas=null, ctx=null, timer=null;
@@ -138,12 +138,8 @@ function drawPair(oldCols,newCols,shift){ /* shift 0..16：新頁由下升入 */
   return (i>=0&&i<cols.length)?cols[i]:0;
  }
  for(var x=0;x<COLS;x++){
-  /* 橢圓屏邊緣裁切 */
-  var ex=(x-COLS/2)/(COLS/2);
   var oc=oldCols?colAt(oldCols,x):0, nc=newCols?colAt(newCols,x):0;
   for(var y=0;y<ROWS;y++){
-   var ey=(y-ROWS/2)/(ROWS/2);
-   if(ex*ex+ey*ey>1.02) continue;
    var on=0, oy=y+shift, ny=y-(ROWS-shift);
    if(shift<ROWS&&oy<ROWS) on|=(oc>>oy)&1;
    if(shift>0&&ny>=0) on|=(nc>>ny)&1;
