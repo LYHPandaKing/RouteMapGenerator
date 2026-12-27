@@ -124,18 +124,37 @@ function tcPages(name){
  var t=abbrTc(name), chars=Array.from(t);
  if(chars.length<=6) return t?[t]:[];
  var n=Math.ceil(chars.length/6), pages=[], start=0;
- var suffix=["交匯處","轉車站","體育館","圖書館","消防局","學院",
-  "大學","醫院","診所","中心","廣場","公園","商場","市場","總站",
-  "碼頭","機場","隧道","邨","苑","閣","樓","站","街","道","路",
-  "里","巷","橋","堂","校","園","灣","角","坪","圍","村","台","臺"];
+ /* 詞組邊界優先過平均分頁：唔斬開詞組（黃大仙下邨|XX樓，
+    唔係黃大仙下|邨XX樓）。known 係唔可斬開嘅詞，斬口
+    落喺詞中間重罰；斬口啱喺詞尾／設施詞尾加分。 */
+ var known=["下邨","上邨","東邨","西邨","南邨","北邨","新邨","舊邨","屋邨",
+  "交匯處","轉乘站","轉車站","巴士總站","總站","車站","地鐵站","港鐵站",
+  "體育館","圖書館","消防局","警署","街市","碼頭","機場","隧道","大橋",
+  "學院","大學","中學","小學","幼稚園","學校","醫院","診所","中心",
+  "廣場","公園","商場","市場","花園","別墅","大廈","屋苑","新村",
+  "教堂","寺廟","紀念館","博物館","展覽館","游泳池","泳池","球場",
+  "停車場","貨櫃碼頭","工業邨","科學園","數碼港","主題公園",
+  "邨","苑","閣","軒","庭","居","樓","座","期","站","街","道","路",
+  "里","巷","橋","堂","校","園","灣","角","坪","圍","村","台","臺","邸"];
  for(var p=0;p<n-1;p++){
   var remain=chars.length-start, target=start+Math.round(remain/(n-p));
   var lo=Math.max(start+2,remain-6*(n-p-1)+start), hi=Math.min(start+6,chars.length-2);
   var best=Math.min(Math.max(target,lo),hi), bestScore=-1e9;
   for(var cut=lo;cut<=hi;cut++){
-   var score=-Math.abs(cut-target)*10;
+   var score=-Math.abs(cut-target)*4;
    var before=chars.slice(start,cut).join("");
-   suffix.forEach(function(s){ if(before.endsWith(s)) score+=8; });
+   known.forEach(function(w){
+    if(before.endsWith(w)) score+=10+w.length*7;
+    /* 斬口穿過呢個詞（詞跨越 cut）即係斬開詞組 */
+    var idx=t.indexOf(w);
+    while(idx>=0){
+     if(idx<cut&&cut<idx+w.length) score-=45;
+     idx=t.indexOf(w,idx+1);
+    }
+   });
+   /* 方位字＋邨／苑、數字字母＋樓座期不可分 */
+   if(/[上下東西南北新舊]$/.test(before)&&/^[邨苑村]/.test(chars[cut]||""))
+    score-=60;
    if(cut-start===1||chars.length-cut===1) score-=50;
    if(score>bestScore){ bestScore=score; best=cut; }
   }
