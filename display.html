@@ -265,9 +265,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=327"></script>
-<script src="js/led.js?v=327"></script>
-<script src="js/tts.js?v=327"></script>
+<script src="js/eta.js?v=328"></script>
+<script src="js/led.js?v=328"></script>
+<script src="js/tts.js?v=328"></script>
 <script>
 "use strict";
 var project = null;
@@ -1150,11 +1150,14 @@ function syncLed() {
   if (!window.LedAnnouncer || !project) return;
   var groups, key;
   if (followEnded) {
-    /* 到達目的地（hkbus）：巴士總站 -> THANK YOU -> 多謝乘搭停留 */
+    /* BM-2000 結束詞（Lo 規格，| 同語轉頁、^ 英文分行）：
+       巴士總站|多謝乘搭 -> THANK YOU^FOR TRAVELLING ->
+       巴士總站|多謝乘搭（停喺最後一頁） */
     groups = [
-      {lang:"tc", pages:["巴士總站"], hold:3500},
+      {lang:"tc", pages:["巴士總站","多謝乘搭"], short:1300, hold:2600},
       {lang:"en", pages:["THANK YOU\nFOR TRAVELLING"], hold:3500},
-      {lang:"tc", pages:["多謝乘搭"], final:true}];
+      {lang:"tc", pages:["巴士總站","多謝乘搭"], short:1300,
+        final:true}];
     key = "ended";
   } else if (effIdx() < 0) {
     /* 未進入歡迎詞：全空白，冇任何顯示 */
