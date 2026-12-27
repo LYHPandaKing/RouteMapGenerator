@@ -180,6 +180,15 @@
   #ctlToggle { width:40px; min-height:40px; }
   .controls button.active { background:#f3d94e; color:#222;
     border-color:#f3d94e; }
+  .ctl-more { border:1px solid #444; border-radius:16px; padding:2px 10px 8px; }
+  .ctl-more summary { min-height:40px; display:flex; align-items:center;
+    cursor:pointer; color:#ddd; font-size:15px; list-style:none; }
+  .ctl-more summary::-webkit-details-marker { display:none; }
+  .ctl-more summary::after { content:"›"; margin-left:auto; font-size:22px; }
+  .ctl-more[open] summary::after { transform:rotate(90deg); }
+  .ctl-more .ctl-row { margin-top:8px; }
+  #pipVideo { position:fixed; width:2px; height:2px; opacity:0;
+    pointer-events:none; left:0; bottom:0; }
   .ctl-status { position:fixed; left:12px; right:52px; bottom:4px; z-index:12;
     text-align:center; color:rgba(0,0,0,.55); font-size:11px;
     line-height:1.25; white-space:normal; overflow-wrap:anywhere;
@@ -221,6 +230,7 @@
   <div class="panel" id="panel"><div class="empty">載入中</div></div>
 </div>
 
+<video id="pipVideo" playsinline muted></video>
 <div class="blackout" id="blackout"></div>
 <div class="controls hidden" id="controls">
   <button id="ctlToggle" type="button" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L14.9 3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.4 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
@@ -237,37 +247,44 @@
       <button id="followBtn" type="button">跟隨實時到站</button>
       <button id="gpsBtn" type="button">GPS 跟隨：關</button>
     </div>
-    <div class="ctl-row ctl-row-bus">
-      <button id="prevBusBtn" type="button">前車</button>
-      <button id="nextBusBtn" type="button">後車</button>
-      <button id="updateDataBtn" type="button">更新資料</button>
-    </div>
-    <div class="ctl-row" style="grid-template-columns:1fr 1fr 1fr">
-      <button id="presetBoth" type="button">報站＋路線圖</button>
-      <button id="presetLedOnly" type="button">只顯示報站屏</button>
-      <button id="presetRouteOnly" type="button">只顯示動態屏</button>
-    </div>
     <div class="ctl-row" style="grid-template-columns:1fr 1fr">
-      <select id="topModule" aria-label="上方模組"></select>
-      <select id="bottomModule" aria-label="下方模組"></select>
+      <button id="ttsBtn" type="button">報站聲音：關</button>
+      <button id="pipBtn" type="button">子母畫面</button>
     </div>
-    <div class="ctl-row">
-      <button id="ttsBtn" type="button">報站聲音（本機聲線）：關</button>
-    </div>
-    <div class="ctl-row" id="ttsVoices" style="display:none;grid-template-columns:1fr;gap:6px">
-      <select id="ttsVoiceYue" aria-label="廣東話聲線"></select>
-      <select id="ttsVoiceEn" aria-label="英文聲線"></select>
-      <select id="ttsVoiceZh" aria-label="普通話聲線"></select>
-      <div id="ttsStatus" style="color:#ccc;font-size:12px;line-height:1.5"></div>
-    </div>
+    <details class="ctl-more"><summary>班次</summary>
+      <div class="ctl-row ctl-row-bus">
+        <button id="prevBusBtn" type="button">前車</button>
+        <button id="nextBusBtn" type="button">後車</button>
+        <button id="updateDataBtn" type="button">更新資料</button>
+      </div>
+    </details>
+    <details class="ctl-more"><summary>顯示組合</summary>
+      <div class="ctl-row" style="grid-template-columns:1fr 1fr 1fr">
+        <button id="presetBoth" type="button">報站＋路線圖</button>
+        <button id="presetLedOnly" type="button">只報站屏</button>
+        <button id="presetRouteOnly" type="button">只動態屏</button>
+      </div>
+      <div class="ctl-row" style="grid-template-columns:1fr 1fr">
+        <select id="topModule" aria-label="上方模組"></select>
+        <select id="bottomModule" aria-label="下方模組"></select>
+      </div>
+    </details>
+    <details class="ctl-more"><summary>聲線</summary>
+      <div class="ctl-row" id="ttsVoices" style="display:none;grid-template-columns:1fr;gap:6px">
+        <select id="ttsVoiceYue" aria-label="廣東話聲線"></select>
+        <select id="ttsVoiceEn" aria-label="英文聲線"></select>
+        <select id="ttsVoiceZh" aria-label="普通話聲線"></select>
+        <div id="ttsStatus" style="color:#ccc;font-size:12px;line-height:1.5"></div>
+      </div>
+    </details>
   </div>
   <div class="ctl-status" id="ctlStatus"></div>
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=329"></script>
-<script src="js/led.js?v=329"></script>
-<script src="js/tts.js?v=329"></script>
+<script src="js/eta.js?v=330"></script>
+<script src="js/led.js?v=330"></script>
+<script src="js/tts.js?v=330"></script>
 <script>
 "use strict";
 var project = null;
@@ -905,7 +922,7 @@ function applyDataUpdate() {
   if (pendingSync && pendingSync.savedAt <= cand.savedAt)
     pendingSync = null;
   appliedSavedAt = cand.savedAt;
-  document.title = (project.routeNo || "") + " 動態顯示屏";
+  document.title = (project.routeNo || "") + " 乘車顯示";
   if (identityChanged) {
     /* 路線／公司／模式／班次識別已變：舊跟隨班次唔存在，
        全面重置，請重新選擇最近車站再跟隨 */
@@ -1369,6 +1386,9 @@ function step(d) {
   setWelcomeStage(false);
   setIdx(idx + d);
   if (idx < 0) setWelcomeStage(true);
+  else if (window.AnnouncePlay && AnnouncePlay.isEnabled &&
+      AnnouncePlay.isEnabled())
+    AnnouncePlay.nextStop(nextStopIndex(idx)); /* 手動中途站都要報站 */
 }
 /* 自動輪換畫面，每頁約 5.5 秒（官方 5-6 秒，Lo 實機片）；
    到總站多謝頁停留唔再輪換，直至停止跟隨／切換班次 */
@@ -3313,7 +3333,12 @@ document.getElementById("nearStation").addEventListener("change",
    返前景即時 calibrate 一次（背景經過時間以 Date.now 計入
    canReach 驗證），唔等下一個 15 秒 interval 先跳站 */
 document.addEventListener("visibilitychange", function () {
-  if (document.hidden) { stopGpsWatch(); return; }
+  if (document.hidden) {
+    /* PiP／跟隨中唔停 GPS watch；瀏覽器背景仍可能暫停，
+       返前景即時校準補回。無跟隨先慳電停 watch。 */
+    if (!follow) stopGpsWatch();
+    return;
+  }
   /* 返前景：舊 GPS 回調作廢、看門狗重新計時、即時校準 */
   stopGpsWatch();
   gpsLastProcessAt = 0; gpsLastFixKey = "";
@@ -3336,7 +3361,9 @@ window.addEventListener("pageshow", function (e) {
   }
   render();
 });
-window.addEventListener("pagehide", stopGpsWatch);
+window.addEventListener("pagehide", function () {
+  if (!document.pictureInPictureElement) stopGpsWatch();
+});
 
 /* ===== 模組化顯示註冊表 =====
    每個模組：slot（top/bottom）、label、apply(on)。
@@ -3467,7 +3494,7 @@ if (window.LocalTts) {
   var applyTts = function () {
     var on = LocalTts.isEnabled();
     var b = document.getElementById("ttsBtn");
-    b.textContent = "報站聲音（本機聲線）：" + (on ? "開" : "關");
+    b.textContent = "報站聲音：" + (on ? "開" : "關");
     b.classList.toggle("active", on);
     document.getElementById("ttsVoices").style.display = on ? "grid" : "none";
     if (on) fillTtsVoices();
@@ -3502,6 +3529,77 @@ window.addEventListener("storage", function (e) {
   }
 });
 
+
+/* ===== 子母畫面（PiP）＋背景續行最佳方案 =====
+   手機冇 Document PiP（任意 HTML 浮窗），只有影片 PiP：
+   將報站機 canvas 畫入影片 canvas 經 captureStream 播，
+   用家可推瀏覽器到後台睇報站屏。跟隨／GPS／TTS 繼續與否
+   最終由系統決定，網頁唔可以保證背景 GPS；PiP 播放中
+   系統通常唔會即時凍結頁面，配合 worker 心跳校準 ETA，
+   返前景再即時校準，係網頁上限內最佳做法。 */
+var pipCanvas = document.createElement("canvas");
+pipCanvas.width = 816; pipCanvas.height = 160;
+var pipTimer = null, wakeLock = null;
+function drawPip() {
+  var c = pipCanvas.getContext("2d");
+  c.fillStyle = "#111"; c.fillRect(0, 0, 816, 160);
+  var led = document.getElementById("ledCanvas");
+  if (led) c.drawImage(led, 0, 16, 816, 128);
+}
+function startPipStream() {
+  var v = document.getElementById("pipVideo");
+  if (!pipCanvas.captureStream) return null;
+  if (!v.srcObject) {
+    drawPip();
+    v.srcObject = pipCanvas.captureStream(10);
+  }
+  if (!pipTimer) pipTimer = setInterval(drawPip, 100);
+  return v;
+}
+async function togglePip() {
+  var v = document.getElementById("pipVideo");
+  try {
+    if (document.pictureInPictureElement) {
+      await document.exitPictureInPicture(); return;
+    }
+    if (!startPipStream() || !v.requestPictureInPicture)
+      throw new Error("unsupported");
+    await v.play();
+    await v.requestPictureInPicture();
+    statusEl.textContent = "子母畫面已開啟，可推瀏覽器到後台";
+  } catch (e) {
+    statusEl.textContent =
+      "此瀏覽器不支援子母畫面，請保持此頁在前景";
+  }
+}
+document.getElementById("pipBtn").addEventListener("click", togglePip);
+async function requestWake() {
+  try {
+    if (navigator.wakeLock && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", function () {
+        wakeLock = null;
+      });
+    }
+  } catch (e) {}
+}
+document.addEventListener("pointerdown", requestWake, true);
+/* Worker 心跳：背景主線程 timer 被節流時仍定期觸發校準 */
+try {
+  var hb = new Worker(URL.createObjectURL(new Blob(
+    ["setInterval(function(){postMessage(1)},15000)"],
+    {type: "text/javascript"})));
+  hb.onmessage = function () {
+    if (follow && document.hidden) pollCalibrate();
+  };
+} catch (e) {}
+if ("mediaSession" in navigator) {
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata(
+      {title: "乘車顯示", artist: "報站機"});
+  } catch (e) {}
+}
+
 (async function init() {
   try {
     var m = location.hash.match(/#p=([gr]\.[A-Za-z0-9_-]+)/);
@@ -3512,13 +3610,13 @@ window.addEventListener("storage", function (e) {
     if (am) appliedSavedAt = Number(am[1]);
     project = await decodeShare(m[1]);
     try { if (displayChannel) displayChannel.postMessage({type: "display-opened", at: Date.now()}); } catch (e) {}
-    document.title = (project.routeNo || "") + " 動態顯示屏";
+    document.title = (project.routeNo || "") + " 乘車顯示";
     loadStops();
     render();
     /* 開屏唔全程預生成拖垮手機：開始跟隨／手勢先
        預生成歡迎＋近站有限項 */
   } catch (e) {
-    panel.innerHTML = '<div class="empty">未有路線資料。請先在路線圖生成器搜尋路線，再按「動態顯示屏」開啟此頁。</div>';
+    panel.innerHTML = '<div class="empty">未有路線資料。請先在路線圖生成器搜尋路線，再按「乘車顯示」開啟此頁。</div>';
   }
 })();
 </script>

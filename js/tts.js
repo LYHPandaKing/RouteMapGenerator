@@ -167,7 +167,23 @@ function arrivedTexts() {
 /* 播一組三語：先取消舊句，避免跳站後追唔上或重疊。
    onDone 喺成組讀完（或全部冇聲線／出錯）先呼叫，
    歡迎播報靠佢知幾時先轉下一站。 */
-function speak(items, onDone) {
+function claimPlayback() {
+  /* iOS: playback 類別不受靜音模式影響（同影片一樣）。
+     代價係非混音，音樂可能被暫停而非降低；網頁冇同時
+     「不受靜音＋ducking」嘅類別，transient 可 duck 但
+     會被靜音模式封聲，故按 Lo 要求優先不受靜音。 */
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = "playback";
+  } catch (e) {}
+}
+function speak(items, onDone, tries) {
+  claimPlayback();
+  /* iOS 聲線清單非同步載入：未載入就等 voiceschanged／重試，
+     唔好當冇聲線直接完成（歡迎／中途無聲根源之一） */
+  if (!voices().length && (tries || 0) < 20) {
+    setTimeout(function () { speak(items, onDone, (tries || 0) + 1); }, 250);
+    return;
+  }
   var gen = ++speakGen;
   var s = synth();
   var done = function () {
@@ -177,7 +193,10 @@ function speak(items, onDone) {
     if (onDone) setTimeout(done, 0);
     return;
   }
-  s.cancel();
+  /* iOS cancel 後同 tick speak 會食咗新句：只喺真係播緊先取消，
+     並延遲少少先排新句 */
+  var wasSpeaking = s.speaking || s.pending;
+  if (wasSpeaking) s.cancel();
   var pending = 0;
   items.forEach(function (it) {
     var v = pickVoice(it.key);
@@ -195,7 +214,10 @@ function speak(items, onDone) {
       settled = true;
       if (--pending <= 0) done();
     };
-    s.speak(u);
+    if (wasSpeaking) setTimeout(function () {
+      if (gen === speakGen) s.speak(u);
+    }, 80);
+    else s.speak(u);
   });
   if (s.paused) s.resume();
   if (!pending && onDone) setTimeout(done, 0);
@@ -221,6 +243,7 @@ var api = {
     var s = synth();
     if (!s || !enabled || unlocked) return;
     unlocked = true;
+    claimPlayback();
     try {
       var u = new SpeechSynthesisUtterance(" ");
       u.volume = 0;
@@ -276,6 +299,8 @@ var api = {
   preview: function () {
     if (!ctx || !ctx.stops.length) return;
     var idx = Math.min(Math.max(0, ctx.idx || 0), ctx.stops.length - 1);
+    if (idx === 0 && ctx.project.layout !== "circular" &&
+        ctx.stops.length > 1) idx = 1;
     lastNextIdx = -1;
     speak(nextTexts(idx));
   },
