@@ -42,7 +42,7 @@
   .led-strip { display:none; margin-top:12px; background:#0a0500;
     border:3px solid #2b2b2b; border-radius:10px; padding:8px 10px; flex:none; }
   .led-strip.on { display:block; }
-  .led-strip canvas { width:100%; aspect-ratio:135/16; display:block; }
+  .led-strip canvas { width:100%; aspect-ratio:102/16; display:block; }
   .panel { flex:1; background:linear-gradient(180deg,#fdfdf8,#f4f6ee);
     border-radius:26px; margin-top:12px; padding:20px 22px; color:#222;
     overflow:hidden; position:relative; }
@@ -207,7 +207,7 @@
 <body>
 <div class="screen" id="screen">
   <div class="header" id="header"><span id="routeNo"></span><span class="dest" id="dest"></span></div>
-  <div class="led-strip" id="ledStrip"><canvas id="ledCanvas" width="1080" height="128" aria-label="點陣報站機"></canvas></div>
+  <div class="led-strip" id="ledStrip"><canvas id="ledCanvas" width="816" height="128" aria-label="點陣報站機"></canvas></div>
   <div class="panel" id="panel"><div class="empty">載入中</div></div>
 </div>
 
@@ -233,15 +233,15 @@
       <button id="updateDataBtn" type="button">更新資料</button>
     </div>
     <div class="ctl-row">
-      <button id="ledBtn" type="button">點陣報站機：關</button>
+      <button id="ledBtn" type="button">點陣報站機 BM-2000-KMB：關</button>
     </div>
   </div>
   <div class="ctl-status" id="ctlStatus"></div>
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=320"></script>
-<script src="js/led.js?v=320"></script>
+<script src="js/eta.js?v=321"></script>
+<script src="js/led.js?v=321"></script>
 <script>
 "use strict";
 var project = null;
@@ -1121,14 +1121,23 @@ function renderThanks() {
 function syncLed() {
   if (!window.LedAnnouncer || !project) return;
   var msgs, key;
-  if (followEnded) { msgs = ["巴士總站", "多謝乘搭"]; key = "ended"; }
-  else if (effIdx() < 0) {
+  if (followEnded) {
+    msgs = [{t:"巴士總站"}, {t:"BUS TERMINUS",lang:"en"},
+            {t:"多謝乘搭"}, {t:"THANK YOU FOR TRAVELLING",lang:"en"}];
+    key = "ended";
+  } else if (effIdx() < 0) {
     var w = (project.welcomeTc || "歡迎乘坐").replace(/\s+/g, "");
-    msgs = [w]; key = "welcome:" + w;
+    var we = project.welcomeEn || "WELCOME ABOARD";
+    msgs = [{t:w,hold:4000}, {t:we,lang:"en"}]; key = "welcome:" + w + we;
   } else {
     var st = stops[effIdx()];
     var name = st ? String(st.tc || "").split(",")[0].trim() : "";
-    msgs = ["下一站", name, "請緊握扶手"]; key = "next:" + effIdx() + ":" + name;
+    var nameEn = st ? String(st.en || "").split(",")[0].trim() : "";
+    msgs = [{t:"下一站"}, {t:name}];
+    if (nameEn) msgs.push({t:nameEn,lang:"en"});
+    msgs.push({t:"請緊握扶手",hold:3600});
+    msgs.push({t:"PLEASE HOLD THE HANDRAIL TIGHTLY",lang:"en"});
+    key = "next:" + effIdx() + ":" + name + nameEn;
   }
   LedAnnouncer.setSequence(key, msgs);
 }
@@ -3169,7 +3178,7 @@ if (window.LedAnnouncer) {
   var applyLed = function () {
     document.getElementById("ledStrip").classList.toggle("on", ledOn);
     var b = document.getElementById("ledBtn");
-    b.textContent = "點陣報站機：" + (ledOn ? "開" : "關");
+    b.textContent = "點陣報站機 BM-2000-KMB：" + (ledOn ? "開" : "關");
     b.classList.toggle("active", ledOn);
     LedAnnouncer.setEnabled(ledOn); syncLed();
   };

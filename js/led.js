@@ -11,12 +11,14 @@ function init(){ if(bytes) return; var bin=atob(B64); bytes=new Uint8Array(bin.l
  var abin=atob(ASCII_B64); asciiBytes=new Uint8Array(abin.length);
  for(var a=0;a<abin.length;a++) asciiBytes[a]=abin.charCodeAt(a);
  for(var j=0;j<CHARS.length;j++) map[CHARS[j]]=j; }
-var COLS=135, ROWS=16, canvas=null, ctx=null, timer=null;
-var seq=[], seqIdx=0, offset=0, holdUntil=0, enabled=false, curKey="";
+/* BM-2000-KMB：橢圓屏約 6 個中文字闊；中文一頁 6 字，英文兩行細字。
+   轉頁如影片：新頁由下而上緩慢升入，舊頁同時向上移出，約 1 秒（逐行 60ms）。
+   停留：中文頁約 2.6 秒、英文頁約 1.6 秒（影片量度估算，安全訊息較長）。 */
+var COLS=102, ROWS=16, canvas=null, ctx=null, timer=null;
+
 function glyphCols(text){
  init(); var cols=[];
  for(var i=0;i<text.length;i++){ var ch=text[i], code=text.charCodeAt(i);
-  /* 全形括號／英數／常用符號按報站機半形顯示，如 (Y11月台) */
   if(code>=0xFF01&&code<=0xFF5E){ code-=0xFEE0; ch=String.fromCharCode(code); }
   if(ch===" "||ch==="　"){ for(var s=0;s<8;s++) cols.push(0); continue; }
   if(code>=33&&code<=126){ var ai=(code-33)*16;
@@ -25,7 +27,7 @@ function glyphCols(text){
     cols.push(acol); }
    continue; }
   var gi=map[ch];
-  if(gi===undefined){ /* 未收字：空心方框，唔冒充 */ 
+  if(gi===undefined){
     for(var x=0;x<16;x++) cols.push(x===0||x===15?0xFFFF:0x8001);
   } else {
     for(var x2=0;x2<16;x2++){ var col=0;
@@ -38,40 +40,102 @@ function glyphCols(text){
  if(cols.length) cols.pop();
  return cols;
 }
-function draw(cols,start){
+var pages=[], pageIdx=0, enabled=false, curKey="", phaseStart=0, RISE=960;
+function compress8(cols){ /* 16 行壓成 8 行（英文細字） */
+ var out=[];
+ for(var i=0;i<cols.length;i++){ var c=0;
+  for(var y=0;y<8;y++) if((cols[i]>>(y*2))&3) c|=(1<<y);
+  out.push(c); }
+ return out;
+}
+function pageCols(page){
+ if(page.lang!=="en") return glyphCols(page.t);
+ var lines=page.t.split("\n"), out=[];
+ for(var x=0;x<COLS;x++) out.push(0);
+ lines.slice(0,2).forEach(function(line,li){
+  var cols=compress8(glyphCols(line));
+  var start=Math.floor((COLS-cols.length)/2);
+  for(var i=0;i<cols.length;i++){
+   var x=start+i; if(x<0||x>=COLS) continue;
+   out[x]|=(cols[i]<<(li*8));
+  }
+ });
+ return out;
+}
+function makePages(messages){
+ var out=[];
+ messages.forEach(function(m){
+  var msg=(typeof m==="string")?{t:m}:m, t=String(msg.t||"").trim();
+  if(!t) return;
+  if(msg.lang==="en"){
+   var words=t.toUpperCase().split(/\s+/), lines=[], cur="";
+   words.forEach(function(w){
+    if(cur&& (cur+" "+w).length>11){ lines.push(cur); cur=w; }
+    else cur=cur?cur+" "+w:w;
+    while(cur.length>11){ lines.push(cur.slice(0,11)); cur=cur.slice(11); }
+   });
+   if(cur) lines.push(cur);
+   for(var i=0;i<lines.length;i+=2)
+    out.push({t:lines.slice(i,i+2).join("\n"),lang:"en",hold:msg.hold||1600});
+  } else {
+   var chars=Array.from(t.replace(/\s+/g,""));
+   for(var j=0;j<chars.length;j+=6)
+    out.push({t:chars.slice(j,j+6).join(""),lang:"tc",hold:msg.hold||2600});
+  }
+ });
+ return out;
+}
+function drawPair(oldCols,newCols,shift){ /* shift 0..16：新頁由下升入 */
  if(!ctx) return;
- var w=canvas.width,h=canvas.height, dx=w/COLS, dy=h/ROWS, r=Math.min(dx,dy)*0.36;
+ var w=canvas.width,h=canvas.height,dx=w/COLS,dy=h/ROWS,r=Math.min(dx,dy)*0.36;
  ctx.fillStyle="#0a0500"; ctx.fillRect(0,0,w,h);
- for(var x=0;x<COLS;x++){ var col=(start+x>=0&&start+x<cols.length)?cols[start+x]:0;
-  for(var y=0;y<ROWS;y++){ var on=(col>>y)&1;
+ function colAt(cols,x){
+  var start=Math.floor((COLS-cols.length)/2), i=x-start;
+  return (i>=0&&i<cols.length)?cols[i]:0;
+ }
+ for(var x=0;x<COLS;x++){
+  /* 橢圓屏邊緣裁切 */
+  var ex=(x-COLS/2)/(COLS/2);
+  var oc=oldCols?colAt(oldCols,x):0, nc=newCols?colAt(newCols,x):0;
+  for(var y=0;y<ROWS;y++){
+   var ey=(y-ROWS/2)/(ROWS/2);
+   if(ex*ex+ey*ey>1.02) continue;
+   var on=0, oy=y+shift, ny=y-(ROWS-shift);
+   if(shift<ROWS&&oy<ROWS) on|=(oc>>oy)&1;
+   if(shift>0&&ny>=0) on|=(nc>>ny)&1;
+   if(shift===0) on=(oc>>y)&1;
    ctx.beginPath(); ctx.arc((x+.5)*dx,(y+.5)*dy,r,0,6.2832);
    if(on){ ctx.shadowColor="#ff9d00"; ctx.shadowBlur=r*2.2; ctx.fillStyle="#ffb52e"; }
    else { ctx.shadowBlur=0; ctx.fillStyle="rgba(255,150,0,.07)"; }
-   ctx.fill(); } }
+   ctx.fill();
+  }
+ }
  ctx.shadowBlur=0;
 }
 function tick(){
- if(!enabled||!seq.length) return;
- var cols=glyphCols(seq[seqIdx]);
- var now=Date.now();
- if(cols.length<=COLS){
-   draw(cols,Math.floor((cols.length-COLS)/2));
-   if(now>=holdUntil){ seqIdx=(seqIdx+1)%seq.length; offset=0; holdUntil=now+2600; }
+ if(!enabled||!pages.length) return;
+ var now=Date.now(), cur=pages[pageIdx], nxt=pages[(pageIdx+1)%pages.length];
+ var elapsed=now-phaseStart;
+ if(pages.length===1){ drawPair(pageCols(cur),null,0); return; }
+ if(elapsed<cur.hold){ drawPair(pageCols(cur),null,0); }
+ else if(elapsed<cur.hold+RISE){
+  var shift=Math.min(ROWS,Math.floor((elapsed-cur.hold)/60)+1);
+  drawPair(pageCols(cur),pageCols(nxt),shift);
  } else {
-   draw(cols,offset-COLS+8);
-   offset++;
-   if(offset>cols.length+COLS-16){ seqIdx=(seqIdx+1)%seq.length; offset=0; holdUntil=now+400; }
+  pageIdx=(pageIdx+1)%pages.length; phaseStart=now;
+  drawPair(pageCols(pages[pageIdx]),null,0);
  }
 }
 window.LedAnnouncer={
  attach:function(cv){ canvas=cv; ctx=cv.getContext("2d"); },
  setEnabled:function(on){ enabled=!!on;
-   if(enabled&&!timer){ holdUntil=Date.now()+2600; timer=setInterval(tick,70); tick(); }
+   if(enabled&&!timer){ phaseStart=Date.now(); timer=setInterval(tick,50); tick(); }
    if(!enabled&&timer){ clearInterval(timer); timer=null; } },
  setSequence:function(key,messages){
-   if(key===curKey) return; curKey=key; seq=messages.slice(); seqIdx=0; offset=0;
-   holdUntil=Date.now()+2600; if(enabled) tick(); },
+   if(key===curKey) return; curKey=key;
+   pages=makePages(messages); pageIdx=0; phaseStart=Date.now();
+   if(enabled) tick(); },
  glyphCount:function(){ init(); return CHARS.length+94; },
- _cols:glyphCols
+ _cols:glyphCols, _pages:makePages
 };
 })();
