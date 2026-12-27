@@ -141,7 +141,9 @@ function defaultProject() {
         interchangeText: "",
         fareNoteText: "",
         effectiveDate: "",
-        announceText: ""
+        announceText: "",
+        /* 用家自訂報站文字：歡迎詞／結束詞（逐站自訂存喺每站條目 ann） */
+        announceCustom: { welcome: {}, arrived: {} }
     };
 }
 
@@ -320,6 +322,8 @@ function parseEntries(text, existing) {
             if (old.manual) entry.manual = true;
             if (["O", "I", "OI"].includes(old.etaDir))
                 entry.etaDir = old.etaDir;
+            /* 逐站自訂報站朗讀／顯示文字：文字編輯保留 */
+            if (old.ann) entry.ann = JSON.parse(JSON.stringify(old.ann));
         }
         result.push(entry);
     });

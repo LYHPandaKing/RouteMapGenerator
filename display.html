@@ -275,9 +275,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=346"></script>
-<script src="js/led.js?v=346"></script>
-<script src="js/tts.js?v=346"></script>
+<script src="js/eta.js?v=347"></script>
+<script src="js/led.js?v=347"></script>
+<script src="js/tts.js?v=347"></script>
 <script>
 "use strict";
 var project = null;
@@ -499,35 +499,81 @@ function ttsOn() {
   return !!(window.AnnouncePlay && AnnouncePlay.isEnabled &&
     AnnouncePlay.isEnabled() && AnnouncePlay.plan);
 }
+/* 用家自訂報站機顯示文字：逐站存條目 ann.disp，歡迎詞／
+   結束詞存 project.announceCustom。| 同語轉頁、^ 英文分行
+   （Lo 符號規格）；自訂文字照字面顯示，唔再自動簡稱／
+   縮寫，超出每頁容量（中文六字、英文每行 17 字元）先
+   按字數分頁。留空用自動生成。 */
+function annDispPages(text, lang) {
+  if (typeof text !== "string" || !text.trim()) return null;
+  var pages = [];
+  text.split("|").forEach(function (page) {
+    page = page.trim();
+    if (!page) return;
+    if (lang === "en") {
+      var lines = [];
+      page.split("^").forEach(function (line) {
+        line = line.trim().toUpperCase();
+        while (line.length > 17) {
+          lines.push(line.slice(0, 17)); line = line.slice(17);
+        }
+        if (line) lines.push(line);
+      });
+      for (var i = 0; i < lines.length; i += 2)
+        pages.push(lines.slice(i, i + 2).join("\n"));
+    } else {
+      var chars = Array.from(page.replace(/\s+/g, ""));
+      for (var j = 0; j < chars.length; j += 6)
+        pages.push(chars.slice(j, j + 6).join(""));
+    }
+  });
+  return pages.length ? pages : null;
+}
+function annDispOf(obj, key) {
+  var t = obj && obj.disp && obj.disp[key];
+  return annDispPages(t, key === "en" ? "en" : "tc");
+}
 function ledGroupsFor(kind, stopIdx) {
   if (!project) return [];
+  var custom = project.announceCustom || {};
   if (kind === "welcome") {
     var route = String(project.routeNo || "").toUpperCase();
     var fw = route.replace(/[A-Z0-9]/g, function (c) {
       return String.fromCharCode(c.charCodeAt(0) + 0xFEE0); });
-    return [{lang: "tc", pages: [fw], hold: 8000},
-            {lang: "en", pages: [route], hold: 8000},
-            {lang: "tc", pages: [fw], hold: 8000, final: true}];
+    return [
+      {lang: "tc", pages: annDispOf(custom.welcome, "yue") || [fw],
+        short: 1300, hold: 8000},
+      {lang: "en", pages: annDispOf(custom.welcome, "en") || [route],
+        short: 1100, hold: 8000},
+      {lang: "tc", pages: annDispOf(custom.welcome, "zh") ||
+        annDispOf(custom.welcome, "yue") || [fw],
+        short: 1300, hold: 8000, final: true}];
   }
   if (kind === "arrived") {
-    return [{lang: "tc", pages: ["巴士總站", "多謝乘搭"],
-              short: 1300, hold: 2600},
-            {lang: "en", pages: ["THANK YOU\nFOR TRAVELLING"],
-              hold: 3500},
-            {lang: "tc", pages: ["巴士總站", "多謝乘搭"],
-              short: 1300, final: true}];
+    return [
+      {lang: "tc", pages: annDispOf(custom.arrived, "yue") ||
+          ["巴士總站", "多謝乘搭"], short: 1300, hold: 2600},
+      {lang: "en", pages: annDispOf(custom.arrived, "en") ||
+          ["THANK YOU\nFOR TRAVELLING"], short: 1100, hold: 3500},
+      {lang: "tc", pages: annDispOf(custom.arrived, "zh") ||
+          annDispOf(custom.arrived, "yue") ||
+          ["巴士總站", "多謝乘搭"], short: 1300, final: true}];
   }
-  var st = stops[stopIdx] ? dispStop(stops[stopIdx]) : null;
+  var raw = stops[stopIdx] || null;
+  var st = raw ? dispStop(raw) : null;
   var name = st ? String(st.tc || "").split(",")[0].trim() : "";
   var nameEn = st ? String(st.en || "").split(",")[0].trim() : "";
-  var tc = LedAnnouncer._tcPages(name);
-  var en = nameEn ? LedAnnouncer._enPages(nameEn, name) : [];
+  var ann = raw && raw.ann;
+  var tcYue = annDispOf(ann, "yue") || LedAnnouncer._tcPages(name);
+  var tcZh = annDispOf(ann, "zh") || tcYue;
+  var en = annDispOf(ann, "en") ||
+    (nameEn ? LedAnnouncer._enPages(nameEn, name) : []);
   var groups = [];
-  if (tc.length) groups.push({lang: "tc", pages: tc, short: 1300,
+  if (tcYue.length) groups.push({lang: "tc", pages: tcYue, short: 1300,
     hold: Math.min(4500, 2200 + name.length * 300)});
   if (en.length) groups.push({lang: "en", pages: en, short: 1100,
     hold: Math.min(5000, 1800 + nameEn.split(/\s+/).length * 450)});
-  if (tc.length) groups.push({lang: "tc", pages: tc, short: 1300,
+  if (tcZh.length) groups.push({lang: "tc", pages: tcZh, short: 1300,
     final: true});
   return groups;
 }
@@ -539,7 +585,7 @@ function groupMinMs(g) {
 var loopChimeAudio = null, loopChimeUnlocked = false;
 function loopChime() {
   if (!loopChimeAudio) {
-    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=346");
+    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=347");
     loopChimeAudio.preload = "auto";
   }
   return loopChimeAudio;
@@ -1463,46 +1509,24 @@ function syncLed() {
   }
   var groups, key;
   if (followEnded) {
-    /* BM-2000 結束詞（Lo 規格，| 同語轉頁、^ 英文分行）：
-       巴士總站|多謝乘搭 -> THANK YOU^FOR TRAVELLING ->
-       巴士總站|多謝乘搭（停喺最後一頁） */
-    groups = [
-      {lang:"tc", pages:["巴士總站","多謝乘搭"], short:1300, hold:2600},
-      {lang:"en", pages:["THANK YOU\nFOR TRAVELLING"], hold:3500},
-      {lang:"tc", pages:["巴士總站","多謝乘搭"], short:1300,
-        final:true}];
-    key = "ended";
+    groups = ledGroupsFor("arrived");
+    key = "ended:" + JSON.stringify(groups);
   } else if (welcomeAnnouncing || welcomeHold) {
-    /* 歡迎詞只顯示路線號：中／普全形，英文普通大小。
-       逐語由狀態機切換，每語先清空再升入，最後停喺全形
-       路線號停留至跟隨邏輯真正觸發下一站，唔顯示目的地。 */
-    var route = String(project.routeNo || "").toUpperCase();
-    var fw = route.replace(/[A-Z0-9]/g, function (c) {
-      return String.fromCharCode(c.charCodeAt(0) + 0xFEE0); });
-    groups = [{lang: welcomeLang,
-      pages: [welcomeLang === "en" ? route : fw], final: true}];
-    key = "welcome:" + welcomeGen + ":" + welcomeLang + ":" + route;
+    /* 歡迎詞只顯示路線號（或用家自訂顯示文字） */
+    var all = ledGroupsFor("welcome");
+    var gi = welcomeLang === "en" ? 1 : welcomeLang === "zh" ? 2 : 0;
+    groups = [all[gi]];
+    groups[0] = {lang: groups[0].lang, pages: groups[0].pages,
+      short: groups[0].short, final: true};
+    key = "welcome:" + welcomeGen + ":" + welcomeLang + ":" +
+      JSON.stringify(groups);
   } else if (effIdx() < 0) {
     /* 未進入歡迎詞：全空白，冇任何顯示 */
     groups = []; key = "blank";
   } else {
-    /* 下一站索引映射：idx 0 顯示第一中途站，唔顯示開出總站 */
     var stopIdx = nextStopIndex(effIdx());
-    var st = stops[stopIdx] ? dispStop(stops[stopIdx]) : null;
-    var name = st ? String(st.tc || "").split(",")[0].trim() : "";
-    var nameEn = st ? String(st.en || "").split(",")[0].trim() : "";
-    var tc = LedAnnouncer._tcPages(name);
-    var en = nameEn ? LedAnnouncer._enPages(nameEn, name) : [];
-    groups = [];
-    /* 直接顯示站名，唔出「下一站」；廣東話中文 -> 清空英文 ->
-       清空中文（普通話）停喺最後一頁，直至下一站 */
-    if (tc.length) groups.push({lang:"tc", pages:tc, short:1300,
-      hold:Math.min(4500, 2200 + name.length * 300)});
-    if (en.length) groups.push({lang:"en", pages:en, short:1100,
-      hold:Math.min(5000, 1800 + nameEn.split(/\s+/).length * 450)});
-    if (tc.length) groups.push({lang:"tc", pages:tc, short:1300,
-      final:true});
-    key = "next:" + stopIdx + ":" + name + nameEn;
+    groups = ledGroupsFor("next", stopIdx);
+    key = "next:" + stopIdx + ":" + JSON.stringify(groups);
   }
   LedAnnouncer.setSequence(key, groups);
 }

@@ -56,6 +56,24 @@ function sanitizeProjectData(input, options) {
             ? String(value) : "";
     const entryTypes = ["stop", "road", "tunnel", "highway", "bbi",
         "hospital", "hotel", "mtr", "kcr", "section"];
+    /* 用家自訂報站文字 {speak:{yue,en,zh},disp:{yue,en,zh}}：
+       只保留已知語言非空字串，空值即用自動生成 */
+    const cleanAnn = (value, maxLength) => {
+        if (!value || typeof value !== "object" || Array.isArray(value))
+            return undefined;
+        const out = {};
+        ["speak", "disp"].forEach(kind => {
+            const src = value[kind];
+            if (!src || typeof src !== "object" || Array.isArray(src)) return;
+            const part = {};
+            ["yue", "en", "zh"].forEach(lang => {
+                const text = cleanString(src[lang], "", maxLength).trim();
+                if (text) part[lang] = text;
+            });
+            if (Object.keys(part).length) out[kind] = part;
+        });
+        return Object.keys(out).length ? out : undefined;
+    };
     const cleanEntries = value => {
         if (!Array.isArray(value)) return [];
         const entries = [];
@@ -75,6 +93,8 @@ function sanitizeProjectData(input, options) {
                 stopId: cleanId(entry.stopId)
             };
             if (entry.manual === true) clean.manual = true;
+            const ann = cleanAnn(entry.ann, 300);
+            if (ann) clean.ann = ann;
             if (["O", "I", "OI"].includes(entry.etaDir))
                 clean.etaDir = entry.etaDir;
             if (entry.special === true) {
@@ -169,7 +189,13 @@ function sanitizeProjectData(input, options) {
         fareNoteText: cleanString(input.fareNoteText, base.fareNoteText,
             20000, true),
         effectiveDate: cleanString(input.effectiveDate, base.effectiveDate, 100),
-        announceText: cleanString(input.announceText, base.announceText, 200000, true)
+        announceText: cleanString(input.announceText, base.announceText, 200000, true),
+        announceCustom: {
+            welcome: cleanAnn(input.announceCustom &&
+                input.announceCustom.welcome, 1000) || {},
+            arrived: cleanAnn(input.announceCustom &&
+                input.announceCustom.arrived, 1000) || {}
+        }
     };
 }
 

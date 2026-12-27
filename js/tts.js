@@ -357,21 +357,36 @@ function termini() {
   if (!to.tc && stops.length) to = ctx.disp(stops[stops.length - 1]);
   return {from: from, to: to};
 }
+/* 用家自訂報站朗讀文字：逐站存喺條目 ann.speak（只填站名
+   讀法，句式照舊），歡迎詞／結束詞存 project.announceCustom
+   （填全文）。自訂文字照字面朗讀，唔再自動改寫／縮寫展開；
+   留空用自動生成。 */
+function annSpeak(obj, key) {
+  var t = obj && obj.speak && obj.speak[key];
+  return typeof t === "string" && t.trim() ? t.trim() : "";
+}
+function customSpeak(kind, key) {
+  var c = ctx.project.announceCustom || {};
+  return annSpeak(c[kind], key);
+}
 function welcomeTexts() {
   var p = ctx.project, t = termini();
   var comp = COMPANY[p.companyPreset] || COMPANY.blank;
   var route = String(p.routeNo || ""), rz = numZh(route);
   return [
-    {key: "yue", text: "各位乘客，歡迎乘搭" + comp[0] + rz +
+    {key: "yue", text: customSpeak("welcome", "yue") ||
+      "各位乘客，歡迎乘搭" + comp[0] + rz +
       "線。本班車將由" + cleanTc(t.from.tc) + "開往" + cleanTc(t.to.tc) +
       "。中途將有廣播，提示各位乘客落車。祝各位旅途愉快。"},
-    {key: "en", text: "Dear passengers, on behalf of " + comp[1] +
+    {key: "en", text: customSpeak("welcome", "en") ||
+      "Dear passengers, on behalf of " + comp[1] +
       ", I would like to welcome you on board our route number " + route +
       " to " + cleanEn(t.to.en, t.to.tc) +
       ". Further announcements will be made as we approach various " +
       "midway bus stops. It is our pleasure to have you on board " +
       "and we wish you a pleasant journey."},
-    {key: "zh", text: "各位乘客，欢迎乘坐" + comp[2] + rz +
+    {key: "zh", text: customSpeak("welcome", "zh") ||
+      "各位乘客，欢迎乘坐" + comp[2] + rz +
       "线。本班车将由" + cleanTc(t.from.tc) + "开往" + cleanTc(t.to.tc) +
       "。中途将有广播，提示各位乘客下车。祝各位旅途愉快。"}
   ];
@@ -380,24 +395,29 @@ function nextTexts(idx) {
   var st = ctx.stops[idx];
   if (!st) return [];
   var d = ctx.disp(st), out = [];
-  if (d.tc) out.push({key: "yue",
-    text: "下一站係：" + cleanTc(d.tc) + "。"});
-  if (d.en) out.push({key: "en",
-    text: "The next stop is: " + cleanEn(d.en, d.tc) + "."});
-  if (d.tc) out.push({key: "zh",
-    text: "下一站是：" + cleanTc(d.tc) + "。"});
+  var sy = annSpeak(st.ann, "yue"), se = annSpeak(st.ann, "en"),
+      sz = annSpeak(st.ann, "zh");
+  if (sy || d.tc) out.push({key: "yue",
+    text: "下一站係：" + (sy || cleanTc(d.tc)) + "。"});
+  if (se || d.en) out.push({key: "en",
+    text: "The next stop is: " + (se || cleanEn(d.en, d.tc)) + "."});
+  if (sz || d.tc) out.push({key: "zh",
+    text: "下一站是：" + (sz || cleanTc(d.tc)) + "。"});
   return out;
 }
 function arrivedTexts() {
   var p = ctx.project, t = termini();
   var route = String(p.routeNo || ""), rz = numZh(route);
   return [
-    {key: "yue", text: "各位乘客，本班車已經到達" + cleanTc(t.to.tc) +
+    {key: "yue", text: customSpeak("arrived", "yue") ||
+      "各位乘客，本班車已經到達" + cleanTc(t.to.tc) +
       "，請各位乘客落車，多謝乘搭" + rz + "線。"},
-    {key: "en", text: "We have now arrived at " + cleanEn(t.to.en, t.to.tc) +
+    {key: "en", text: customSpeak("arrived", "en") ||
+      "We have now arrived at " + cleanEn(t.to.en, t.to.tc) +
       ". All passengers please alight here. Thank you for travelling " +
       "on our route number " + route + "."},
-    {key: "zh", text: "各位乘客，本班车已经到达" + cleanTc(t.to.tc) +
+    {key: "zh", text: customSpeak("arrived", "zh") ||
+      "各位乘客，本班车已经到达" + cleanTc(t.to.tc) +
       "，请各位乘客下车，多谢乘坐" + rz + "线。"}
   ];
 }

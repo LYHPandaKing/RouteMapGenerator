@@ -265,6 +265,9 @@ function generatePreview() {
     if (!APP.loading) uiToProject();
     drawRouteMap(APP.ctx, APP.project);
     renderMissingList();
+    if (!document.activeElement ||
+        !document.activeElement.classList.contains("ann-field"))
+        renderAnnEditor();
     scheduleDraftSave();
     scheduleDisplaySync();
 }
@@ -505,6 +508,7 @@ function projectToUI() {
     buildSectionColorUI();
     syncSpecialColorUI();
     refreshEntryRows();
+    renderAnnEditor();
 }
 
 /* ---------- 分段顏色（官方常用色＋自訂 CMYK） ---------- */
@@ -830,6 +834,142 @@ function updateStatus(message, type) {
 
 /* ---------- 事件 ---------- */
 
+
+/* ---------- 10. 報站文字自訂 ----------
+   逐站朗讀／顯示文字存喺每站條目 ann，歡迎詞／結束詞存
+   project.announceCustom；隨草稿、資料庫、分享連結保存，
+   經 display sync 傳去乘車顯示。留空即用自動生成。 */
+const ANN_STOP_TYPES = ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"];
+function annHasCustom(obj) {
+    return !!(obj && ((obj.speak && Object.keys(obj.speak).length) ||
+        (obj.disp && Object.keys(obj.disp).length)));
+}
+function annTargetObj() {
+    const sel = $("annTarget");
+    if (!sel) return null;
+    const v = sel.value;
+    if (v === "welcome" || v === "arrived") {
+        if (!APP.project.announceCustom)
+            APP.project.announceCustom = { welcome: {}, arrived: {} };
+        if (!APP.project.announceCustom[v])
+            APP.project.announceCustom[v] = {};
+        return { obj: APP.project.announceCustom[v], entry: null, kind: v };
+    }
+    const dir = $("annDir").value;
+    const entry = (APP.project[dir] || [])[Number(v)];
+    if (!entry) return null;
+    if (!entry.ann) entry.ann = {};
+    return { obj: entry.ann, entry, kind: "stop" };
+}
+function renderAnnEditor() {
+    const sel = $("annTarget");
+    if (!sel || !APP.project) return;
+    const dir = $("annDir").value;
+    const prev = sel.value;
+    const custom = APP.project.announceCustom || {};
+    const opts = [
+        { value: "welcome", label: "歡迎詞" +
+            (annHasCustom(custom.welcome) ? "（已修改）" : "") },
+        { value: "arrived", label: "結束詞" +
+            (annHasCustom(custom.arrived) ? "（已修改）" : "") }
+    ];
+    (APP.project[dir] || []).forEach((e, i) => {
+        if (!ANN_STOP_TYPES.includes(e.type)) return;
+        opts.push({ value: String(i),
+            label: `${opts.length - 1}. ${e.tc || e.en || "（無站名）"}` +
+                (annHasCustom(e.ann) ? "（已修改）" : "") });
+    });
+    sel.replaceChildren(...opts.map(o => {
+        const el = document.createElement("option");
+        el.value = o.value; el.textContent = o.label;
+        return el;
+    }));
+    if (opts.some(o => o.value === prev)) sel.value = prev;
+    fillAnnFields();
+}
+function fillAnnFields() {
+    const t = annTargetObj();
+    document.querySelectorAll(".ann-field").forEach(input => {
+        const part = t && t.obj[input.dataset.kind];
+        input.value = (part && part[input.dataset.lang]) || "";
+        if (t && t.kind === "stop") {
+            input.placeholder = input.dataset.lang === "en"
+                ? (t.entry.en || "English") + "（留空自動）"
+                : (t.entry.tc || "") + "（留空自動）";
+        } else if (t) {
+            input.placeholder = input.dataset.kind === "speak"
+                ? "留空用自動全文" : "留空用自動顯示";
+        }
+    });
+}
+function annSave() {
+    scheduleDraftSave();
+    scheduleDisplaySync();
+    const st = $("annStatus");
+    if (st) st.textContent = "已保存。乘車顯示分頁按「更新資料」後套用。";
+}
+function initAnnEditor() {
+    if (!$("annTarget")) return;
+    $("annDir").addEventListener("change", renderAnnEditor);
+    $("annTarget").addEventListener("change", fillAnnFields);
+    document.querySelectorAll(".ann-field").forEach(input => {
+        input.addEventListener("input", () => {
+            const t = annTargetObj();
+            if (!t) return;
+            const kind = input.dataset.kind, lang = input.dataset.lang;
+            const text = input.value.trim();
+            if (text) {
+                if (!t.obj[kind]) t.obj[kind] = {};
+                t.obj[kind][lang] = text;
+            } else if (t.obj[kind]) {
+                delete t.obj[kind][lang];
+                if (!Object.keys(t.obj[kind]).length) delete t.obj[kind];
+            }
+            annSave();
+        });
+        /* 改完離開欄位先更新下拉「已修改」標記，唔打斷輸入 */
+        input.addEventListener("change", renderAnnEditor);
+    });
+    $("annClearBtn").addEventListener("click", () => {
+        const t = annTargetObj();
+        if (!t) return;
+        delete t.obj.speak; delete t.obj.disp;
+        renderAnnEditor();
+        annSave();
+    });
+    renderAnnEditor();
+}
+
+/* 重新搜尋同一路線：保留用家自訂報站文字，按 stopId／站名配回 */
+function annSnapshot(project, routeNo, company) {
+    if (!project || project.routeNo !== routeNo ||
+        project.company !== company) return null;
+    const stops = [];
+    ["outbound", "inbound"].forEach(dir =>
+        (project[dir] || []).forEach(e => {
+            if (e.ann) stops.push({ dir, stopId: e.stopId || "",
+                tc: e.tc || "", ann: JSON.parse(JSON.stringify(e.ann)) });
+        }));
+    return { custom: JSON.parse(JSON.stringify(
+        project.announceCustom || {})), stops };
+}
+function annRestore(project, snap) {
+    if (!project || !snap) return;
+    project.announceCustom = snap.custom;
+    const used = new Set();
+    snap.stops.forEach(old => {
+        const list = project[old.dir] || [];
+        let idx = list.findIndex((e, i) => !used.has(old.dir + i) &&
+            old.stopId && e.stopId === old.stopId);
+        if (idx < 0) idx = list.findIndex((e, i) =>
+            !used.has(old.dir + i) && e.tc === old.tc);
+        if (idx >= 0) {
+            used.add(old.dir + idx);
+            list[idx].ann = old.ann;
+        }
+    });
+}
+
 function bindEvents() {
     const themeBtn = $("themeToggle");
     const syncThemeBtn = () => {
@@ -851,6 +991,7 @@ function bindEvents() {
         try { localStorage.setItem("rmg-theme", next); } catch (e) {}
         syncThemeBtn();
     });
+    initAnnEditor();
     $("searchBtn").addEventListener("click", searchRoute);
     /* ---------- 香港巴士大典路線匯入 ---------- */
     /* 逐部分套用：走線、時間表、收費分開處理，改動一項不覆寫
@@ -2038,6 +2179,7 @@ async function searchRoute() {
                 .concat([{ value: -1, label: "不使用（單向）" }]));
         $("outboundSelect").value = outbound.length ? "0" : "-1";
 
+        const annSnap = annSnapshot(APP.project, routeNo, company);
         APP.project = defaultProject();
         APP.project.routeNo = routeNo;
         APP.project.company = company;
@@ -2064,6 +2206,7 @@ async function searchRoute() {
         } finally {
             if (!stale()) APP.loading = false;
         }
+        annRestore(APP.project, annSnap);
         projectToUI();
         loadPresetLogo();
         generatePreview();

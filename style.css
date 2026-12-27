@@ -215,3 +215,5 @@ header { position: relative; }
 @media (min-width:981px) {
     #cloneModels .model-actions { grid-template-columns:repeat(3,1fr); }
 }
+
+.ann-field { margin-bottom: 8px; }
