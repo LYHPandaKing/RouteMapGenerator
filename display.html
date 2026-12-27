@@ -47,6 +47,12 @@
   .led-strip.on { display:block; }
   .led-strip canvas { width:100%; height:auto; aspect-ratio:102/16; display:block; }
   body.led-on .screen { height:auto; flex:1; min-height:0; }
+  /* 模組化顯示：上方／下方模組自由組合（日後站牌、頭牌、
+     新巴路線圖／報站屏等以同一註冊表加入） */
+  body.mod-bottom-none { justify-content:center; }
+  body.mod-bottom-none .screen { display:none; }
+  body.mod-bottom-none .led-strip { width:min(100vw,900px); margin:0; }
+  body.mod-top-none .led-strip { display:none; }
   .panel { flex:1; background:linear-gradient(180deg,#fdfdf8,#f4f6ee);
     border-radius:26px; margin-top:12px; padding:20px 22px; color:#222;
     overflow:hidden; position:relative; }
@@ -236,8 +242,14 @@
       <button id="nextBusBtn" type="button">後車</button>
       <button id="updateDataBtn" type="button">更新資料</button>
     </div>
-    <div class="ctl-row">
-      <button id="ledBtn" type="button">點陣報站機 BM-2000-KMB：關</button>
+    <div class="ctl-row" style="grid-template-columns:1fr 1fr 1fr">
+      <button id="presetBoth" type="button">報站＋路線圖</button>
+      <button id="presetLedOnly" type="button">只顯示報站屏</button>
+      <button id="presetRouteOnly" type="button">只顯示動態屏</button>
+    </div>
+    <div class="ctl-row" style="grid-template-columns:1fr 1fr">
+      <select id="topModule" aria-label="上方模組"></select>
+      <select id="bottomModule" aria-label="下方模組"></select>
     </div>
     <div class="ctl-row">
       <button id="ttsBtn" type="button">報站聲音（本機聲線）：關</button>
@@ -253,9 +265,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=326"></script>
-<script src="js/led.js?v=326"></script>
-<script src="js/tts.js?v=326"></script>
+<script src="js/eta.js?v=327"></script>
+<script src="js/led.js?v=327"></script>
+<script src="js/tts.js?v=327"></script>
 <script>
 "use strict";
 var project = null;
@@ -3207,25 +3219,89 @@ window.addEventListener("pageshow", function (e) {
 });
 window.addEventListener("pagehide", stopGpsWatch);
 
-if (window.LedAnnouncer) {
-  LedAnnouncer.attach(document.getElementById("ledCanvas"));
-  var ledOn = false;
-  try { ledOn = localStorage.getItem("rmg-led") === "1"; } catch (e) {}
-  var applyLed = function () {
-    document.getElementById("ledStrip").classList.toggle("on", ledOn);
-    document.body.classList.toggle("led-on", ledOn);
-    var b = document.getElementById("ledBtn");
-    b.textContent = "點陣報站機 BM-2000-KMB：" + (ledOn ? "開" : "關");
-    b.classList.toggle("active", ledOn);
-    LedAnnouncer.setEnabled(ledOn); syncLed();
-  };
-  document.getElementById("ledBtn").addEventListener("click", function () {
-    ledOn = !ledOn;
-    try { localStorage.setItem("rmg-led", ledOn ? "1" : "0"); } catch (e) {}
-    applyLed();
+/* ===== 模組化顯示註冊表 =====
+   每個模組：slot（top/bottom）、label、apply(on)。
+   日後新增款式（其他報站機、新巴路線圖、站牌、頭牌等）
+   只需在此註冊並提供對應元素，組合選擇器自動出現該選項。 */
+var DisplayModules = {
+  top: {
+    none: {label: "上方：不顯示", apply: function () {}},
+    bm2000: {label: "上方：報站機 BM-2000-KMB", apply: function (on) {
+      document.getElementById("ledStrip").classList.toggle("on", on);
+      if (window.LedAnnouncer) LedAnnouncer.setEnabled(on);
+    }}
+  },
+  bottom: {
+    route: {label: "下方：動態路線圖", apply: function () {}},
+    none: {label: "下方：不顯示", apply: function () {}}
+  }
+};
+var moduleState = {top: "none", bottom: "route"};
+try {
+  var savedMods = JSON.parse(localStorage.getItem("rmg-modules-v1") || "null");
+  if (savedMods && DisplayModules.top[savedMods.top] &&
+      DisplayModules.bottom[savedMods.bottom]) moduleState = savedMods;
+  else if (localStorage.getItem("rmg-led") === "1")
+    moduleState = {top: "bm2000", bottom: "route"}; /* 舊開關遷移 */
+} catch (e) {}
+if (moduleState.top === "none" && moduleState.bottom === "none")
+  moduleState.bottom = "route";
+function applyModules() {
+  Object.keys(DisplayModules.top).forEach(function (k) {
+    DisplayModules.top[k].apply(moduleState.top === k);
   });
-  applyLed();
+  document.body.classList.toggle("led-on", moduleState.top === "bm2000");
+  document.body.classList.toggle("mod-top-none", moduleState.top === "none");
+  document.body.classList.toggle("mod-bottom-none",
+    moduleState.bottom === "none");
+  document.getElementById("topModule").value = moduleState.top;
+  document.getElementById("bottomModule").value = moduleState.bottom;
+  var presets = {presetBoth: ["bm2000", "route"],
+    presetLedOnly: ["bm2000", "none"],
+    presetRouteOnly: ["none", "route"]};
+  Object.keys(presets).forEach(function (id) {
+    document.getElementById(id).classList.toggle("active",
+      presets[id][0] === moduleState.top &&
+      presets[id][1] === moduleState.bottom);
+  });
+  try {
+    localStorage.setItem("rmg-modules-v1", JSON.stringify(moduleState));
+    localStorage.setItem("rmg-led",
+      moduleState.top === "bm2000" ? "1" : "0");
+  } catch (e) {}
+  syncLed();
 }
+function setModules(top, bottom) {
+  if (top === "none" && bottom === "none") bottom = "route";
+  moduleState = {top: top, bottom: bottom};
+  applyModules();
+}
+["top", "bottom"].forEach(function (slot) {
+  var sel = document.getElementById(slot + "Module");
+  Object.keys(DisplayModules[slot]).forEach(function (k) {
+    var o = document.createElement("option");
+    o.value = k; o.textContent = DisplayModules[slot][k].label;
+    sel.appendChild(o);
+  });
+  sel.addEventListener("change", function () {
+    var next = {top: moduleState.top, bottom: moduleState.bottom};
+    next[slot] = sel.value;
+    /* 上下不可同時不顯示：自動回復另一模組 */
+    if (next.top === "none" && next.bottom === "none")
+      next[slot === "top" ? "bottom" : "top"] =
+        slot === "top" ? "route" : "bm2000";
+    setModules(next.top, next.bottom);
+  });
+});
+document.getElementById("presetBoth").addEventListener("click",
+  function () { setModules("bm2000", "route"); });
+document.getElementById("presetLedOnly").addEventListener("click",
+  function () { setModules("bm2000", "none"); });
+document.getElementById("presetRouteOnly").addEventListener("click",
+  function () { setModules("none", "route"); });
+if (window.LedAnnouncer)
+  LedAnnouncer.attach(document.getElementById("ledCanvas"));
+applyModules();
 if (window.LocalTts) {
   var ttsSels = {yue: document.getElementById("ttsVoiceYue"),
                  en: document.getElementById("ttsVoiceEn"),
