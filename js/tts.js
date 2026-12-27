@@ -146,12 +146,11 @@ function nextTexts(idx) {
   if (!st) return [];
   var d = ctx.disp(st), out = [];
   if (d.tc) out.push({key: "yue",
-    text: "下一站係：" + cleanTc(d.tc) + "。請緊握扶手。"});
+    text: "下一站係：" + cleanTc(d.tc) + "。"});
   if (d.en) out.push({key: "en",
-    text: "The next stop is: " + cleanEn(d.en) +
-      ". Please hold the handrail tightly."});
+    text: "The next stop is: " + cleanEn(d.en) + "."});
   if (d.tc) out.push({key: "zh",
-    text: "下一站是：" + cleanTc(d.tc) + "。请紧握扶手。"});
+    text: "下一站是：" + cleanTc(d.tc) + "。"});
   return out;
 }
 function arrivedTexts() {
