@@ -344,6 +344,12 @@ function cleanEn(s, tc) {
   return speakEnName(expandEnAbbr(parenEn(String(s || ""), false, tc)
     .replace(/\s+/g, " ").trim()));
 }
+/* 編輯欄預填用可讀全名，唔好將 TTS 拼讀改寫（nah chee 等）
+   寫入欄位；真正播報時先做拼讀改寫。 */
+function cleanEnReadable(s, tc) {
+  return expandEnAbbr(parenEn(String(s || ""), false, tc)
+    .replace(/\s+/g, " ").trim());
+}
 function termini() {
   var p = ctx.project, stops = ctx.stops;
   var top = p.terminusTop || {}, bot = p.terminusBottom || {};
@@ -369,23 +375,24 @@ function customSpeak(kind, key) {
   var c = ctx.project.announceCustom || {};
   return annSpeak(c[kind], key);
 }
-function welcomeTexts() {
+function welcomeTexts(autoOnly) {
   var p = ctx.project, t = termini();
   var comp = COMPANY[p.companyPreset] || COMPANY.blank;
   var route = String(p.routeNo || ""), rz = numZh(route);
   return [
-    {key: "yue", text: customSpeak("welcome", "yue") ||
+    {key: "yue", text: (autoOnly ? "" : customSpeak("welcome", "yue")) ||
       "各位乘客，歡迎乘搭" + comp[0] + rz +
       "線。本班車將由" + cleanTc(t.from.tc) + "開往" + cleanTc(t.to.tc) +
       "。中途將有廣播，提示各位乘客落車。祝各位旅途愉快。"},
-    {key: "en", text: customSpeak("welcome", "en") ||
+    {key: "en", text: (autoOnly ? "" : customSpeak("welcome", "en")) ||
       "Dear passengers, on behalf of " + comp[1] +
       ", I would like to welcome you on board our route number " + route +
-      " to " + cleanEn(t.to.en, t.to.tc) +
+      " to " + (autoOnly ? cleanEnReadable(t.to.en, t.to.tc)
+        : cleanEn(t.to.en, t.to.tc)) +
       ". Further announcements will be made as we approach various " +
       "midway bus stops. It is our pleasure to have you on board " +
       "and we wish you a pleasant journey."},
-    {key: "zh", text: customSpeak("welcome", "zh") ||
+    {key: "zh", text: (autoOnly ? "" : customSpeak("welcome", "zh")) ||
       "各位乘客，欢迎乘坐" + comp[2] + rz +
       "线。本班车将由" + cleanTc(t.from.tc) + "开往" + cleanTc(t.to.tc) +
       "。中途将有广播，提示各位乘客下车。祝各位旅途愉快。"}
@@ -405,18 +412,19 @@ function nextTexts(idx) {
     text: "下一站是：" + (sz || cleanTc(d.tc)) + "。"});
   return out;
 }
-function arrivedTexts() {
+function arrivedTexts(autoOnly) {
   var p = ctx.project, t = termini();
   var route = String(p.routeNo || ""), rz = numZh(route);
   return [
-    {key: "yue", text: customSpeak("arrived", "yue") ||
+    {key: "yue", text: (autoOnly ? "" : customSpeak("arrived", "yue")) ||
       "各位乘客，本班車已經到達" + cleanTc(t.to.tc) +
       "，請各位乘客落車，多謝乘搭" + rz + "線。"},
-    {key: "en", text: customSpeak("arrived", "en") ||
-      "We have now arrived at " + cleanEn(t.to.en, t.to.tc) +
+    {key: "en", text: (autoOnly ? "" : customSpeak("arrived", "en")) ||
+      "We have now arrived at " + (autoOnly
+        ? cleanEnReadable(t.to.en, t.to.tc) : cleanEn(t.to.en, t.to.tc)) +
       ". All passengers please alight here. Thank you for travelling " +
       "on our route number " + route + "."},
-    {key: "zh", text: customSpeak("arrived", "zh") ||
+    {key: "zh", text: (autoOnly ? "" : customSpeak("arrived", "zh")) ||
       "各位乘客，本班车已经到达" + cleanTc(t.to.tc) +
       "，请各位乘客下车，多谢乘坐" + rz + "线。"}
   ];
@@ -650,6 +658,19 @@ var api = {
     if (kind === "welcome") { welcomePending = false; return welcomeTexts(); }
     if (kind === "arrived") return arrivedTexts();
     return nextTexts(idx);
+  },
+  /* 主頁報站文字編輯預填：唔理自訂、唔改播報 context，
+     回傳自動生成三語朗讀稿（英文可讀全名）。 */
+  autoPlan: function (kind, project) {
+    var old = ctx, p = project || {};
+    ctx = {project: p, dir: "outbound",
+      stops: (p.outbound || []).filter(function (e) {
+        return e && (e.tc || e.en);
+      }),
+      disp: function (e) { return e; }, idx: 0};
+    try {
+      return kind === "arrived" ? arrivedTexts(true) : welcomeTexts(true);
+    } finally { ctx = old; }
   },
   speakItem: speakItem,
   cancelCurrent: function () {

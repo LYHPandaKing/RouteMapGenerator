@@ -234,7 +234,8 @@ header { position: relative; }
     border-radius:10px; padding:2px 8px; }
 .ann-edit { padding:12px; border-bottom:1px solid var(--border); background:var(--surface-2,transparent); }
 .ann-edit label { display:block; font-size:13px; margin:8px 0 4px; }
-.ann-edit input[type=text] { width:100%; box-sizing:border-box; }
+.ann-edit input[type=text], .ann-edit textarea { width:100%; box-sizing:border-box; }
+.ann-edit textarea { resize:vertical; font:inherit; }
 .ann-edit .ann-btns { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
 .ann-preview { background:#000; border:6px solid #888; border-radius:6px;
     color:#ffb52e; text-align:center; font-size:26px; font-weight:700;

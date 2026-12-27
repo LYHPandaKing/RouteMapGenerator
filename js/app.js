@@ -838,7 +838,8 @@ function updateStatus(message, type) {
 /* ---------- 10. 報站文字自訂 ----------
    逐站朗讀／顯示文字存喺每站條目 ann，歡迎詞／結束詞存
    project.announceCustom；隨草稿、資料庫、分享連結保存，
-   經 display sync 傳去乘車顯示。留空即用自動生成。 */
+   經 display sync 傳去乘車顯示。欄位預填自動生成稿，
+   改到同自動一樣即當冇自訂。 */
 const ANN_STOP_TYPES = ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"];
 function annHasCustom(obj) {
     return !!(obj && ((obj.speak && Object.keys(obj.speak).length) ||
@@ -854,10 +855,32 @@ function annAuto(entry) {
     const speakTc = T ? T.cleanTc(tc) : tc;
     /* 朗讀欄顯示可讀全名（唔係 TTS 拼讀改寫，改寫喺播報時先做） */
     const speakEn = T ? T.expandEnAbbr(T.parenEn(en, false, tc)) : en;
-    return { dispTc, dispEn, speakTc, speakEn,
+    return { dispTc, dispEn, dispZh: dispTc, speakTc, speakEn,
+        speakZh: speakTc,
         abbr: dispTc.replace(/[|^]/g, "") !== tc.replace(/\s/g, "") ||
               dispEn.replace(/[|^]/g, " ").replace(/\s+/g, " ").trim()
                   .toUpperCase() !== en.replace(/\s+/g, " ").trim().toUpperCase() };
+}
+/* 歡迎詞／結束詞自動稿：顯示同乘車顯示 ledGroupsFor 一致，
+   朗讀同 tts.js welcomeTexts／arrivedTexts 一致，編輯欄
+   預填，唔留空（Lo 2026-12-28）。 */
+function annAutoSpecial(kind) {
+    const p = APP.project || {};
+    const route = String(p.routeNo || "").toUpperCase();
+    const fw = route.replace(/[A-Z0-9]/g, c =>
+        String.fromCharCode(c.charCodeAt(0) + 0xFEE0));
+    const plan = window.LocalTts && LocalTts.autoPlan
+        ? LocalTts.autoPlan(kind, p) : [];
+    const speak = {};
+    plan.forEach(it => { speak[it.key] = it.text; });
+    if (kind === "arrived") return {
+        dispTc: "巴士總站|多謝乘搭", dispZh: "巴士總站|多謝乘搭",
+        dispEn: "THANK YOU^FOR TRAVELLING",
+        speakTc: speak.yue || "", speakEn: speak.en || "",
+        speakZh: speak.zh || "", abbr: false };
+    return { dispTc: fw, dispZh: fw, dispEn: route,
+        speakTc: speak.yue || "", speakEn: speak.en || "",
+        speakZh: speak.zh || "", abbr: false };
 }
 let annTab = "outbound", annFilter = "all", annOpen = null, annSplitZh = false;
 function annIsCircular() {
@@ -938,18 +961,18 @@ function renderAnnEditor() {
     listEl.innerHTML = items.length ? "" :
         '<div class="ann-row">沒有符合的站點。</div>';
     items.forEach((it, n) => {
-        const auto = it.entry ? annAuto(it.entry) : null;
+        const auto = it.entry ? annAuto(it.entry)
+            : annAutoSpecial(it.kind);
         const mod = annHasCustom(it.entry ? it.entry.ann : it.obj);
         const row = document.createElement("div");
         row.className = "ann-row";
         row.innerHTML =
             (mod ? '<span class="ann-badge">已修改</span>' : "") +
             `<div class="ann-name">${annTab === "welcome" ? "" : (n + 1) + ". "}${annEsc(it.name)}</div>` +
-            (auto ? `<div class="ann-auto"><span class="d">顯示 ${annEsc(auto.dispTc)}` +
+            `<div class="ann-auto"><span class="d">顯示 ${annEsc(auto.dispTc)}` +
                 (auto.dispEn ? " · " + annEsc(auto.dispEn) : "") + "</span><br>" +
-                `<span class="s">朗讀 ${annEsc(auto.speakTc)}` +
-                (auto.speakEn ? " · EN " + annEsc(auto.speakEn) : "") + "</span></div>"
-             : '<div class="ann-auto">點按編輯三語朗讀／顯示全文</div>');
+                `<span class="s">朗讀 ${annEsc(auto.speakTc.length > 42
+                    ? auto.speakTc.slice(0, 42) + "…" : auto.speakTc)}</span></div>`;
         row.addEventListener("click", () => {
             annOpen = annOpen === it.key ? null : it.key;
             renderAnnEditor();
@@ -977,17 +1000,21 @@ function annEditEl(it, auto) {
     ];
     if (annSplitZh) {
         fields.splice(1, 0, ["disp", "zh", "顯示 · 普通話",
-            (obj.disp && obj.disp.zh) || (auto && auto.dispTc)]);
+            (obj.disp && obj.disp.zh) || (auto && (auto.dispZh || auto.dispTc))]);
         fields.push(["speak", "zh", "朗讀 · 普通話",
-            (obj.speak && obj.speak.zh) || (auto && auto.speakTc)]);
+            (obj.speak && obj.speak.zh) || (auto && (auto.speakZh || auto.speakTc))]);
     }
     wrap.innerHTML =
         `<div class="hint">自動分析（可直接改）</div>` +
         fields.map(([kind, lang, label, autoVal]) =>
             `<label>${label}</label>` +
-            `<input type="text" class="ann-field" data-kind="${kind}"` +
-            ` data-lang="${lang}" data-auto="${annEsc(autoVal || "")}"` +
-            ` value="${annEsc(get(kind, lang, autoVal))}">`).join("") +
+            (it.kind !== "stop" && kind === "speak"
+                ? `<textarea class="ann-field" rows="4" data-kind="${kind}"` +
+                  ` data-lang="${lang}" data-auto="${annEsc(autoVal || "")}">` +
+                  `${annEsc(get(kind, lang, autoVal))}</textarea>`
+                : `<input type="text" class="ann-field" data-kind="${kind}"` +
+                  ` data-lang="${lang}" data-auto="${annEsc(autoVal || "")}"` +
+                  ` value="${annEsc(get(kind, lang, autoVal))}">`)).join("") +
         `<label><input type="checkbox" id="annSplitZh" ${annSplitZh ? "checked" : ""}> 分開普通話</label>` +
         `<div class="ann-btns">
             <button type="button" data-ins="|">| 同語轉頁</button>
@@ -1047,8 +1074,10 @@ function annEditEl(it, auto) {
         if (!("speechSynthesis" in window)) return;
         const yue = wrap.querySelector('[data-kind="speak"][data-lang="yue"]');
         const en = wrap.querySelector('[data-kind="speak"][data-lang="en"]');
+        const zh = wrap.querySelector('[data-kind="speak"][data-lang="zh"]');
         speechSynthesis.cancel();
-        [[yue && yue.value, "zh-HK"], [en && en.value, "en-HK"]]
+        [[yue && yue.value, "zh-HK"], [en && en.value, "en-HK"],
+         [zh && zh.value, "zh-CN"]]
             .forEach(([text, lang]) => {
                 if (!text || !text.trim()) return;
                 const u = new SpeechSynthesisUtterance(
