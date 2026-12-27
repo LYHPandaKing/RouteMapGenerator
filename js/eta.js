@@ -197,7 +197,7 @@ const EtaApi = (() => {
                 if (!url) { result.unknown[dir][i] = true; return; }
                 jobs.push(fetchJson(url, null, 10000)
                     .then(json => {
-                        const list = parse(json, dir);
+                        const list = parse(json, dir, entry);
                         if (!Array.isArray(list))
                             throw new Error("ETA 格式異常");
                         result[dir][i] = cleanEtas(list);
@@ -703,12 +703,17 @@ const EtaApi = (() => {
                 entry => entry.stopId &&
                     `https://rt.data.gov.hk/v2/transport/citybus/eta/CTB/` +
                     `${entry.stopId}/${encodeURIComponent(project.routeNo)}`,
-                (json, dir) => {
+                (json, dir, entry) => {
                     if (!Array.isArray(json && json.data))
                         throw new Error("ETA 格式異常");
+                    /* 城巴循環線合併站序：按每站原本方向查，
+                       共同段 OI 兩邊合併（cleanEtas 去重），
+                       唔按左右欄方向，唔造假車亦唔漏車 */
+                    const letters = entry && entry.etaDir
+                        ? entry.etaDir.split("")
+                        : [dir === "outbound" ? "O" : "I"];
                     return json.data
-                        .filter(d => d.dir ===
-                            (dir === "outbound" ? "O" : "I"))
+                        .filter(d => letters.includes(d.dir))
                         .map(d => mins(d.eta));
                 }), dirs);
         }

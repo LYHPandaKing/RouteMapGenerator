@@ -2096,7 +2096,8 @@ function syncInboundSelection() {
     let idx = inbound.findIndex(v => pairKey(v) === pairKey(out));
     if (idx < 0 && !out.pairId && inbound.length) idx = 0;
     $("returnSelect").value = String(idx);
-    const isCircular = idx < 0 && (out.dest_tc || "").includes("循環線");
+    const isCircular = !!out.circular ||
+        (idx < 0 && (out.dest_tc || "").includes("循環線"));
     APP.project.layout = isCircular ? "circular" : idx >= 0 ? "dual" : "single";
     $("layoutMode").value = APP.project.layout;
     if (APP.project.layout !== "dual") APP.project.inbound = [];
@@ -2114,20 +2115,35 @@ async function loadOutbound(generation) {
     if (!variant) return;
     const company = APP.project.company || "KMB";
     const routeNo = APP.project.routeNo;
-    const stops = await BusApi.getRouteStops(
+    let stops = await BusApi.getRouteStops(
         company, routeNo, "O", variant.service_type);
     if (generation != null && generation !== APP.loadGeneration) return;
-    APP.project.terminusTop = { tc: variant.orig_tc, en: variant.orig_en };
+    /* 城巴循環線：去程／回程兩段合併成完整全程站序 */
+    if (company === "CTB" && variant.circular) {
+        const inboundStops = await BusApi.getRouteStops(
+            company, routeNo, "I", variant.service_type)
+            .catch(() => []);
+        if (generation != null && generation !== APP.loadGeneration)
+            return;
+        stops = mergeCircularStops(stops, inboundStops);
+    }
+    APP.project.terminusTop = { tc: variant.orig_tc,
+        en: variant.orig_en || (stops[0] && stops[0].en) || "" };
     if (APP.project.layout === "circular") {
         APP.circularStops = stops;
-        const loopName = (variant.dest_tc || "").replace("（循環線）", "").trim();
+        const loopName = (variant.loop_tc || variant.dest_tc || "")
+            .replace("（循環線）", "").trim();
         APP.project.terminusBottom = {
             tc: loopName,
-            en: (variant.dest_en || "").replace(/\(CIRCULAR\)/i, "").trim()
+            en: (variant.loop_en || variant.dest_en || "")
+                .replace(/\(CIRCULAR\)/i, "").trim()
         };
         const split = splitCircular(stops, loopName);
         APP.project.outbound = split.outbound;
         APP.project.inbound = split.inbound;
+        if (!APP.project.terminusBottom.en &&
+            stops[split.loopIndex])
+            APP.project.terminusBottom.en = stops[split.loopIndex].en || "";
         populateLoopPoints(split.loopIndex);
     } else {
         /* 非循環線：清除之前循環點選項 */

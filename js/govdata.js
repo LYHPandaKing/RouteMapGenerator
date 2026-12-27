@@ -172,12 +172,53 @@ const GovData = (() => {
         }));
     }
 
+    /* 城巴循環線判定：城巴 API 無標示，運輸署 GTFS
+       route_long_name 含「（循環線）」先係權威標示。
+       agency 包括聯營 KMB+CTB／LWB+CTB（110、R8、S1）；
+       純 KMB 同號路線唔可以套用到城巴。回傳變體清單，
+       供搜尋端按起訖名配對邊個變體係循環線。 */
+    async function circularInfo(routeNo) {
+        const routes = parseCsv(await fetchText(GTFS + "routes.txt"));
+        const agencies = ["CTB", "KMB+CTB", "LWB+CTB"];
+        return routes.filter(r =>
+            r.route_short_name.toUpperCase() ===
+                String(routeNo || "").toUpperCase() &&
+            agencies.includes(r.agency_id) &&
+            /[（(]循環線[）)]/.test(r.route_long_name || ""))
+            .map(r => {
+                const clean = (r.route_long_name || "")
+                    .replace(/[（(]循環線[）)]/g, "").trim();
+                const parts = clean.split(/\s+-\s+/);
+                return {
+                    routeId: r.route_id, agency: r.agency_id,
+                    longName: r.route_long_name,
+                    orig_tc: (parts[0] || "").trim(),
+                    /* 只剔走經／不經／以…為終點等備註括號，
+                       保留（永和街）（又一城）等循環點地名 */
+                    dest_tc: (parts[parts.length - 1] || "").trim()
+                        .replace(/[（(](?:經|不經|以)[^）)]*[）)]\s*$/, "")
+                        .trim()
+                };
+            });
+    }
+
     /* 部分公司（城巴）去回程係兩個 route_id，要一併處理 */
     async function findRoutes(routeNo, project) {
         const routes = parseCsv(await fetchText(GTFS + "routes.txt"));
-        const candidates = routes.filter(r =>
+        let candidates = routes.filter(r =>
             r.route_short_name.toUpperCase() === routeNo &&
             agencyIdsFor(project).includes(r.agency_id));
+        /* 變體配對：循環線只用標示循環線嘅變體時間表／車費，
+           雙向只用非循環變體（例如 720 永和街循環班次同
+           港澳碼頭雙向班次唔可以撈埋）；無對應變體先退回全部。 */
+        const circ = candidates.filter(r =>
+            /[（(]循環線[）)]/.test(r.route_long_name || ""));
+        const nonCirc = candidates.filter(r =>
+            !/[（(]循環線[）)]/.test(r.route_long_name || ""));
+        if (project && project.layout === "circular" && circ.length)
+            candidates = circ;
+        else if (project && project.layout === "dual" && nonCirc.length)
+            candidates = nonCirc;
         const norm = s => (s || "").replace(/[（）()\s]/g, "");
         const top = norm(project.terminusTop.tc);
         const bottom = norm(project.terminusBottom.tc);
@@ -482,5 +523,5 @@ const GovData = (() => {
     async function clearCache() {
         try { await caches.delete(CACHE_NAME); } catch (e) { /* 忽略 */ }
     }
-    return { loadRouteData, mergeBands, classifyService, parseCsv, clearCache };
+    return { loadRouteData, circularInfo, mergeBands, classifyService, parseCsv, clearCache };
 })();

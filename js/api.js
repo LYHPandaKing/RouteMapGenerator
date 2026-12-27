@@ -364,22 +364,66 @@ const BusApi = (() => {
         if (company === "GMB") return gmbVariants(routeNo);
         if (company === "CTB") {
             const list = await ctbRoutes();
-            const matches = list.filter(
+            let matches = list.filter(
                 r => String(r.route).toUpperCase() === routeNo);
+            /* 循環線判定以運輸署 GTFS 標示為準（52 條），
+               4X 運輸署文字漏標，人手白名單補一條。
+               變體配對：按起訖名同城巴起訖比對揀循環變體
+               （720 永和街、85 寶馬山等），循環點用該變體
+               目的地。運輸署查詢失敗唔阻擋搜尋，退回雙向。 */
+            let circVariants = [];
+            try {
+                if (typeof GovData !== "undefined" &&
+                    GovData.circularInfo)
+                    circVariants = await GovData.circularInfo(routeNo);
+            } catch (e) { circVariants = []; }
+            const norm = s => String(s || "").toUpperCase()
+                .replace(/[\s（）()・·\-－—／/]/g, "");
+            const tokenScore = (tdName, ctbName) => {
+                const c = norm(ctbName);
+                return String(tdName || "").split(/[／/]/)
+                    .map(norm).filter(t => t.length >= 2)
+                    .reduce((best, t) => Math.max(best,
+                        c.includes(t) || t.includes(c) ? t.length : 0), 0);
+            };
+            let circ = null;
+            if (circVariants.length) {
+                const base = matches[0] || {};
+                circ = circVariants.map(v => ({
+                    ...v,
+                    score: tokenScore(v.orig_tc, base.orig_tc) +
+                        tokenScore(v.dest_tc, base.dest_tc) +
+                        tokenScore(v.dest_tc, base.orig_tc)
+                })).sort((a, b) => b.score - a.score)[0];
+            } else if (routeNo === "4X" && matches.length) {
+                circ = { orig_tc: matches[0].orig_tc,
+                         dest_tc: matches[0].dest_tc };
+            }
+            /* 314 類特別線唔喺城巴路線表，但 route-stop 有站序：
+               用運輸署起訖合成記錄，唔好成條漏咗 */
+            if (!matches.length && circ) {
+                matches = [{ orig_tc: circ.orig_tc, orig_en: "",
+                             dest_tc: circ.dest_tc, dest_en: "" }];
+            }
             const variants = [];
             for (const r of matches) {
                 /* 城巴路線表只有起訖站，未有方向欄位：必須查
                    route-stop 核實每個方向真的有站序，才生成該方向。
-                   單向／循環線不得生成不存在的回程。
-                   起訖相同或目的地標明循環線者只生成去程（全程）。 */
-                const isCircular = /循環/.test(r.dest_tc || "") ||
+                   循環線只生成一個去程 variant（全程合併），
+                   回程站序喺載入時合併，唔生成獨立回程。 */
+                const isCircular = !!circ ||
+                    /循環/.test(r.dest_tc || "") ||
                     (r.orig_tc && r.orig_tc === r.dest_tc);
                 const outboundStops = await ctbRouteStops(routeNo, "O");
                 if (outboundStops.length) {
                     variants.push({
                         bound: "O", service_type: "1", pairId: "CTB",
                         orig_tc: r.orig_tc, orig_en: r.orig_en,
-                        dest_tc: r.dest_tc, dest_en: r.dest_en
+                        dest_tc: r.dest_tc, dest_en: r.dest_en,
+                        circular: isCircular,
+                        loop_tc: circ ? circ.dest_tc : r.dest_tc,
+                        loop_en: r.dest_en,
+                        regionLabel: isCircular ? "循環線" : ""
                     });
                 }
                 if (!isCircular) {

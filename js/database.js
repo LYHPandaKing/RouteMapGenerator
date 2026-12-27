@@ -75,6 +75,8 @@ function sanitizeProjectData(input, options) {
                 stopId: cleanId(entry.stopId)
             };
             if (entry.manual === true) clean.manual = true;
+            if (["O", "I", "OI"].includes(entry.etaDir))
+                clean.etaDir = entry.etaDir;
             if (entry.special === true) {
                 clean.special = true;
                 if (typeof entry.specialNote === "string") {

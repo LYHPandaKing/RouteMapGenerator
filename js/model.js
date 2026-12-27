@@ -318,6 +318,8 @@ function parseEntries(text, existing) {
             if (old.stopId != null && old.stopId !== "")
                 entry.stopId = String(old.stopId);
             if (old.manual) entry.manual = true;
+            if (["O", "I", "OI"].includes(old.etaDir))
+                entry.etaDir = old.etaDir;
         }
         result.push(entry);
     });
@@ -364,8 +366,51 @@ function stopToEntry(stop) {
         en: stop.en || "",
         lat: coord.lat,
         long: coord.long,
-        stopId: stop.id != null ? String(stop.id) : ""
+        stopId: stop.id != null ? String(stop.id) : "",
+        /* 城巴循環線合併後每站原本方向（O／I／OI），ETA 用 */
+        etaDir: ["O", "I", "OI"].includes(stop.etaDir) ? stop.etaDir : ""
     };
+}
+
+/* 城巴循環線合併：open data 將全程拆去程／回程兩段。
+   三種拆法：尾段同頭段同序重疊（22S）、去回程首尾相接
+   （702 類 exact-reverse）、共同段對齊但拆分點唔重疊
+   （85／797，尾段係非循環變體分支，要剔走）。
+   搵最長共同連續段（回程段要近頭段）對齊合併；
+   每站標 etaDir：去程段 O、共同段 OI（兩邊 ETA 合併
+   去重）、回程段 I，供 ETA 按原本方向查詢。 */
+function mergeCircularStops(outStops, inStops) {
+    const out = (outStops || []).slice();
+    const inn = (inStops || []).slice();
+    const tag = (s, d) => ({ ...s, etaDir: d });
+    if (!inn.length) return out.map(s => tag(s, "O"));
+    if (!out.length) return inn.map(s => tag(s, "I"));
+    let best = null;
+    for (let a = 0; a < out.length; a++) {
+        for (let b = 0; b <= Math.min(3, inn.length - 1); b++) {
+            if (!out[a].id || out[a].id !== inn[b].id) continue;
+            let l = 0;
+            while (a + l < out.length && b + l < inn.length &&
+                   out[a + l].id && out[a + l].id === inn[b + l].id) l++;
+            if (l < 2) continue;
+            const score = l * 10 - b * 2 - (out.length - (a + l));
+            if (!best || score > best.score) best = { a, b, l, score };
+        }
+    }
+    let full;
+    if (best) {
+        full = out.slice(0, best.a).map(s => tag(s, "O"))
+            .concat(out.slice(best.a, best.a + best.l)
+                .map(s => tag(s, "OI")))
+            .concat(inn.slice(best.b + best.l).map(s => tag(s, "I")));
+    } else {
+        const dup = inn[0].id && inn[0].id === out[out.length - 1].id;
+        full = out.map((s, i) => tag(s,
+                i === out.length - 1 && dup ? "OI" : "O"))
+            .concat(inn.slice(dup ? 1 : 0).map(s => tag(s, "I")));
+    }
+    return full.filter((s, i) =>
+        i === 0 || !s.id || s.id !== full[i - 1].id);
 }
 
 /* 循環線：按循環點站名切開站序做去程／回程兩欄 */
@@ -373,9 +418,31 @@ function splitCircular(stops, loopStopName) {
     const entries = stops.map(stopToEntry);
     let idx = -1;
     if (loopStopName) {
-        idx = entries.findIndex((e, i) =>
-            i > 0 && i < entries.length - 1 &&
-            (e.tc.includes(loopStopName) || loopStopName.includes(e.tc)));
+        const norm = s => String(s || "").replace(/[\s（）()・·\-－—]/g, "");
+        /* 循環點以目的地最後一段為準（啟德醫院／郵輪碼頭
+           揀郵輪碼頭），括號地名亦作 token（又一城）；
+           先配站名主體（逗號前），避免街道後綴誤配
+           （賽西湖大廈，寶馬山道唔係寶馬山循環點） */
+        const loopTokens = loopStopName.split(/[／/]/).reverse()
+            .flatMap(part => [part, ...[...part.matchAll(/[（(]([^）)]+)[）)]/g)]
+                .map(m => m[1])])
+            .map(norm).filter(t => t.length >= 2);
+        const base = e => norm(String(e.tc || "").split(/[,，]/)[0]);
+        const tiers = [
+            (e, t) => base(e) === t,
+            (e, t) => base(e).includes(t) || t.includes(base(e)),
+            (e, t) => norm(e.tc).includes(t) ||
+                (Math.min(norm(e.tc).length, t.length) >= 3 &&
+                 norm(e.tc).endsWith(t))
+        ];
+        for (const t of loopTokens) {
+            for (const tier of tiers) {
+                idx = entries.findIndex((e, i) =>
+                    i > 0 && i < entries.length - 1 && base(e) && tier(e, t));
+                if (idx >= 0) break;
+            }
+            if (idx >= 0) break;
+        }
     }
     if (idx < 0) idx = Math.floor(entries.length / 2);
     const outbound = entries.slice(0, idx + 1);
