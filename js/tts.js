@@ -167,14 +167,47 @@ function arrivedTexts() {
 /* 播一組三語：先取消舊句，避免跳站後追唔上或重疊。
    onDone 喺成組讀完（或全部冇聲線／出錯）先呼叫，
    歡迎播報靠佢知幾時先轉下一站。 */
+/* 靜音模式真相（Lo 實測＋WebKit bug 333519）：
+   speechSynthesis 係系統朗讀服務，唔經網頁音訊通道，
+   navigator.audioSession.type="playback" 只管 Web Audio，
+   管唔到朗讀；靜音模式下朗讀會被封，冇網頁 API 可繞過。
+   <audio> 媒體元素先不受靜音影響，所以真正方案係本機模型
+   生成音訊再經 <audio> 播放（需下載模型，待 Lo 決定）。
+   現時做足可做嘅：啟動媒體通道（靜音循環 <audio>＋
+   playback 類別）令部分 iOS 版本朗讀跟媒體通道，並偵測
+   朗讀有冇真係開始，冇開始就明示，唔再扮有聲。 */
+var mediaEl = null, lastSilentFail = false, statusFn = null;
 function claimPlayback() {
-  /* iOS: playback 類別不受靜音模式影響（同影片一樣）。
-     代價係非混音，音樂可能被暫停而非降低；網頁冇同時
-     「不受靜音＋ducking」嘅類別，transient 可 duck 但
-     會被靜音模式封聲，故按 Lo 要求優先不受靜音。 */
   try {
     if (navigator.audioSession) navigator.audioSession.type = "playback";
   } catch (e) {}
+  if (!mediaEl) {
+    try {
+      /* 1 秒靜音 WAV blob，循環播放佔媒體通道 */
+      var sr = 8000, buf = new ArrayBuffer(44 + sr * 2),
+          v = new DataView(buf);
+      var wstr = function (o, t) {
+        for (var i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i));
+      };
+      wstr(0, "RIFF"); v.setUint32(4, 36 + sr * 2, true);
+      wstr(8, "WAVEfmt "); v.setUint32(16, 16, true);
+      v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true);
+      v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+      wstr(36, "data"); v.setUint32(40, sr * 2, true);
+      mediaEl = new Audio(URL.createObjectURL(
+        new Blob([buf], {type: "audio/wav"})));
+      mediaEl.loop = true; mediaEl.volume = 0.01;
+      mediaEl.setAttribute("playsinline", "");
+    } catch (e) { mediaEl = null; }
+  }
+  if (mediaEl && mediaEl.paused) {
+    var p = mediaEl.play();
+    if (p && p.catch) p.catch(function () {});
+  }
+}
+function releasePlayback() {
+  if (mediaEl && !mediaEl.paused) mediaEl.pause();
 }
 function speak(items, onDone, tries) {
   claimPlayback();
@@ -208,7 +241,25 @@ function speak(items, onDone, tries) {
     u.rate = it.key === "en" ? 0.95 : 0.92;
     u.pitch = 1;
     pending++;
-    var settled = false;
+    var settled = false, started = false;
+    u.onstart = function () {
+      started = true;
+      if (lastSilentFail) {
+        lastSilentFail = false;
+        if (statusFn) statusFn("");
+      }
+    };
+    /* 靜音模式封朗讀時 onstart 永不觸發：2.5 秒未開始就
+       明示並放行狀態機，唔好無聲卡住歡迎程序 */
+    setTimeout(function () {
+      if (!started && !settled && gen === speakGen) {
+        lastSilentFail = true;
+        if (statusFn) statusFn("朗讀未有開始：裝置靜音模式會封系統" +
+          "朗讀，網頁無法繞過。請關閉靜音模式，或改用本機模型" +
+          "生成音訊經媒體通道播放（需下載模型）。");
+        if (u.onend) u.onend();
+      }
+    }, 2500);
     u.onend = u.onerror = function () {
       if (settled) return;
       settled = true;
@@ -235,7 +286,10 @@ var api = {
   setEnabled: function (on) {
     enabled = !!on;
     try { localStorage.setItem("rmg-tts", enabled ? "1" : "0"); } catch (e) {}
-    if (!enabled) { speakGen++; var s = synth(); if (s) s.cancel(); }
+    if (!enabled) {
+      speakGen++; var s = synth(); if (s) s.cancel();
+      releasePlayback();
+    }
     else api.unlock();
   },
   /* 用戶點按時解鎖（iOS 要求手勢先出聲） */
@@ -304,6 +358,8 @@ var api = {
     lastNextIdx = -1;
     speak(nextTexts(idx));
   },
+  onStatus: function (fn) { statusFn = fn; },
+  silentFailed: function () { return lastSilentFail; },
   onVoicesChanged: function (fn) {
     var s = synth();
     if (s && "onvoiceschanged" in s) s.onvoiceschanged = fn;

@@ -282,9 +282,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=330"></script>
-<script src="js/led.js?v=330"></script>
-<script src="js/tts.js?v=330"></script>
+<script src="js/eta.js?v=331"></script>
+<script src="js/led.js?v=331"></script>
+<script src="js/tts.js?v=331"></script>
 <script>
 "use strict";
 var project = null;
@@ -3508,6 +3508,10 @@ if (window.LocalTts) {
     if (LocalTts.isEnabled() && !welcomeAnnouncing) LocalTts.preview();
   });
   LocalTts.onVoicesChanged(fillTtsVoices);
+  if (LocalTts.onStatus) LocalTts.onStatus(function (msg) {
+    if (msg) document.getElementById("ttsStatus").textContent = msg;
+    else fillTtsVoices();
+  });
   applyTts();
 }
 document.getElementById("updateDataBtn").addEventListener("click", applyDataUpdate);
