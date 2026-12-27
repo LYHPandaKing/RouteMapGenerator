@@ -275,9 +275,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=341"></script>
-<script src="js/led.js?v=341"></script>
-<script src="js/tts.js?v=341"></script>
+<script src="js/eta.js?v=342"></script>
+<script src="js/led.js?v=342"></script>
+<script src="js/tts.js?v=342"></script>
 <script>
 "use strict";
 var project = null;
@@ -536,8 +536,44 @@ function groupMinMs(g) {
   var n = g.pages.length;
   return 960 + (n - 1) * (960 + (g.short || 1300)) + 1400;
 }
+var loopChimeAudio = null, loopChimeUnlocked = false;
+function loopChime() {
+  if (!loopChimeAudio) {
+    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=342");
+    loopChimeAudio.preload = "auto";
+  }
+  return loopChimeAudio;
+}
+function unlockLoopChime() {
+  if (loopChimeUnlocked || !ttsOn()) return;
+  var a = loopChime();
+  a.muted = true;
+  var pr = a.play();
+  if (pr && pr.then) pr.then(function () {
+    a.pause(); a.currentTime = 0; a.muted = false;
+    loopChimeUnlocked = true;
+  }).catch(function () { a.muted = false; });
+}
+/* 循環點站：報站前先播 ding-dong 提示聲，播完才入三語。
+   用媒體元素播放（同影片一樣不受 iOS 靜音模式影響）；
+   播放失敗／逾時就放行，唔卡住報站。 */
+function playLoopChime(gen, done) {
+  var a = loopChime(), finished = false;
+  function fin() {
+    if (finished) return; finished = true;
+    a.onended = null;
+    if (gen === annSync.gen) done();
+  }
+  a.onended = fin;
+  try { a.currentTime = 0; } catch (e) {}
+  a.muted = false;
+  var pr = a.play();
+  if (pr && pr.catch) pr.catch(fin);
+  annSync.timers.push(setTimeout(fin, 2300));
+}
 function cancelAnnounceSync() {
   annSync.gen++;
+  if (loopChimeAudio) { loopChimeAudio.pause(); loopChimeAudio.onended = null; }
   annSync.timers.forEach(clearTimeout);
   annSync.timers = [];
   annSync.active = false; annSync.done = false; annSync.kind = "";
@@ -630,7 +666,10 @@ function announceSync(kind, stopIdx, onDone) {
       });
     });
   }
-  step(0);
+  if (kind === "next" && circularLoopIdx >= 0 &&
+      stopIdx === circularLoopIdx) {
+    playLoopChime(gen, function () { step(0); });
+  } else step(0);
   return true;
 }
 function announceNext(stopIdx, force) {
@@ -3492,6 +3531,7 @@ document.getElementById("gpsBtn").addEventListener("click", function () {
    唔跳段，提示點按後原段續播 */
 document.addEventListener("pointerdown", function () {
   if (window.AnnouncePlay) AnnouncePlay.unlock();
+  unlockLoopChime();
 }, true);
 document.addEventListener("keydown", function () {
   if (window.AnnouncePlay) AnnouncePlay.unlock();
