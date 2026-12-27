@@ -16,7 +16,8 @@ const COL = {
     olive: "#a5b682",
     signBlack: "#000000",
     signRed: "#e60012",
-    signGreen: "#009a44"
+    signGreen: "#009a44",
+    signPremium: "#9a6248"
 };
 
 /* 繪圖警告機制：內容因空間不足未能完整顯示時不可靜默遺失。
@@ -978,7 +979,8 @@ function drawRightHeader(ctx, project, x, y, w) {
     ctx.fillStyle = colorName === "custom"
         ? (project.signCustomColor || "#000000")
         : colorName === "red" ? COL.signRed
-        : colorName === "green" ? COL.signGreen : COL.signBlack;
+        : colorName === "green" ? COL.signGreen
+        : colorName === "premium" ? COL.signPremium : COL.signBlack;
     ctx.fillRect(signX, y, signW, h);
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";

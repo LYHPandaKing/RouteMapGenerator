@@ -129,7 +129,7 @@ function sanitizeProjectData(input, options) {
         layout: cleanEnum(input.layout,
             ["dual", "single", "circular", "special"], base.layout),
         signColor: cleanEnum(input.signColor,
-            ["auto", "black", "red", "green", "custom"], base.signColor),
+            ["auto", "black", "red", "green", "premium", "custom"], base.signColor),
         signCustomColor: sanitizeHexColor(input.signCustomColor,
             base.signCustomColor),
         sectionColors: cleanSectionColors(input.sectionColors),
