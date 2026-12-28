@@ -67,7 +67,8 @@ Y:"10001 10001 01010 00100 00100 00100 00100",Z:"11111 00001 00010 00100 01000 1
 "-":"00000 00000 00000 01110 00000 00000 00000","/":"00001 00001 00010 00100 01000 10000 10000",
 ".":"00000 00000 00000 00000 00000 01100 01100",",":"00000 00000 00000 00000 01100 00100 01000",
 "'":"00100 00100 01000 00000 00000 00000 00000","&":"01100 10010 10100 01000 10101 10010 01101",
-":":"00000 01100 01100 00000 01100 01100 00000"};
+":":"00000 01100 01100 00000 01100 01100 00000",
+"+":"00000 00100 00100 01110 00100 00100 00000"};
 function enLineCols(line){
  var cols=[];
  for(var i=0;i<line.length;i++){
@@ -139,8 +140,13 @@ function districtPrefix(t){
  return best;
 }
 function tcAnalyze(name,noDistrict){
- var actions=[];
- var text=String(name||"").replace(/[（(]([^）)]*)[）)]/g,
+ var actions=[], prevEssential=false;
+ /* 異體字正字化（廣埸→廣場、德褔→德福、大菴→大庵）：
+    點陣字庫冇異體字會出方框，朗讀亦未必識讀；
+    方括號註記（[上午特別路線]）係資料註記，唔係站名。 */
+ var text=String(name||"").replace(/埸/g,"場").replace(/褔/g,"福")
+  .replace(/菴/g,"庵").replace(/\[[^\]]*\]|【[^】]*】/g,"")
+  .replace(/[（(]([^）)]*)[）)]/g,
   function(m,c,off,whole){
    c=c.trim();
    var act;
@@ -150,19 +156,36 @@ function tcAnalyze(name,noDistrict){
    /* 括號內只係地區名（形點（元朗））屬地區補充，收起 */
    else if(DISTRICTS.some(function(d){return d[0]===c;})) act="drop";
    else if(/^(經|近|往|向)/.test(c)) act="drop";
-   else if(/循環線/.test(c)||/[A-Za-z0-9]/.test(c)) act="keepParen";
+   /* （循環線）係路線性質唔係站名：報站顯示／朗讀唔出
+      （路線圖白框照舊顯示，唔受影響） */
+   else if(/循環線/.test(c)) act="drop";
+   /* 拉丁字地標括號（觀塘（apm）、屯門站（V City））係附近
+      商場，刪走；編號括號（A1／C1／Y11月台）係月台／站位
+      指示，保留括號 */
+   else if(/^[A-Za-z][A-Za-z ]*$/.test(c)&&
+     (/(站|總站|交匯處|轉車站|碼頭|廣場|中心)$/.test(
+       whole.slice(0,off).replace(/[（(][^）)]*[）)]/g,"").trim())||
+      DISTRICTS.some(function(d){return d[0]===
+       whole.slice(0,off).replace(/[（(][^）)]*[）)]/g,"").trim();})))
+    act="drop";
+   else if(/[A-Za-z0-9]/.test(c)) act="keepParen";
    else{
     var before=whole.slice(0,off).replace(/[（(][^）)]*[）)]/g,"");
     var after=whole.slice(off+m.length).replace(/[（(][^）)]*[）)]/g,"");
     var essential=/^[東南西北上下內外](面|邊|翼|座|期|閘|門|入口|出口)?$/.test(c)||
      /(分校|分院|校舍|總部|北閘|南閘|東閘|西閘|入口|出口)$/.test(c)||
      /^第[一二三四五六七八九十0-9]+(期|座|層)$/.test(c);
-    if(essential) act="keep";
+    /* 雙括號：坑口（北）（將軍澳醫院）、安泰（南）（恆泰樓）
+       第一個係必要方向、第二個係地標設施，刪第二個 */
+    if(prevEssential&&!essential) act="drop";
+    else if(essential) act="keep";
     else if(Array.from(before+c+after).length<=6) act="keep";
     else if(before.length>=3&&/(站|總站|交匯處|轉車站|碼頭|機場|隧道|大橋|中心|廣場|公園|醫院|大學|學院|中學|小學)$/.test(before))
      act="drop";
     else act="keep";
    }
+   prevEssential=(act==="keep"&&
+    /^[東南西北上下內外](面|邊|翼|座|期|閘|門|入口|出口)?$/.test(c));
    actions.push(act);
    return act==="drop"?"":act==="keepParen"?m:c;
   });
@@ -186,12 +209,18 @@ function tcAnalyze(name,noDistrict){
 function parenTc(name){ return tcAnalyze(name).text; }
 function parenEn(name,mark,tcName){
  var dec=tcName?tcAnalyze(tcName):null, idx=0;
- var out=String(name||"").replace(/\(([^)]*)\)/g,
+ /* 方括號註記（[AM]）刪走；點號縮寫正規化
+    （H.K.U.S.T.→HKUST、H.K.→HK），顯示同朗讀先識處理 */
+ var out=String(name||"").replace(/\[[^\]]*\]/g," ")
+  .replace(/\b(?:[A-Za-z]\.){2,}/g,function(m){
+    return m.replace(/\./g,""); })
+  .replace(/\(([^)]*)\)/g,
   function(m,c,off,whole){
    c=c.trim(); var act=dec?dec.actions[idx]:null; idx++;
    /* 英文括號只係地區名（YOHO MALL (YUEN LONG)）屬地區補充，
       中文無對應括號都要同步收起，唔好中英唔統一 */
    if(/^alighting(\s+stop)?$/i.test(c)) return " ";
+   if(/^(circular|cir\.?)$/i.test(c)) return " ";
    if(DISTRICTS.some(function(d){
         return d[1].toLowerCase()===c.toLowerCase();})) return " ";
    if(act==="drop") return " ";
@@ -228,9 +257,13 @@ function parenEn(name,mark,tcName){
  out=out.replace(/[\s,\-–—]*\(?alighting(\s+stop)?\)?\s*$/i,function(m,g,off,whole){
   var before=whole.slice(0,off).trim();
   return (before&&!/\bboarding\s+and$/i.test(before))?"":m; });
+ /* 資料有唔成對右括號（...MARKET)）唔好顯示／讀出 */
+ out=out.replace(/\(([^)]*)$/,"$1").replace(/^([^(]*)\)/,"$1");
  return out.replace(/ +/g," ").trim();
 }
-function tcLen(s){ return Array.from(s).length; }
+/* 顯示闊度：中文全形 1、半形英數 0.5（每頁上限 6） */
+function tcLen(s){ return Array.from(s).reduce(function(a,c){
+ return a+(/[\x00-\xff]/.test(c)?0.5:1); },0); }
 function abbrTc(name){
  var t=parenTc(String(name||"").replace(/\s+/g,"").trim());
  if(tcLen(t)<=6) return t;
@@ -252,8 +285,54 @@ function abbrTc(name){
  if(tcLen(t)>6&&/小學$/.test(t)) t=t.replace(/小學$/,"小");
  return t;
 }
+/* 中文分頁入口：逗號／斜線／連字號係補充資料分隔
+   （拔萃男書院,太子道西、富善/富亨/富蝶、
+   石門轉車站-新界鄉議局大樓），標點本身唔顯示，
+   分隔處係天然分頁點；細段合併得落一頁就合併。
+   含半形英數（MEGABOX／MOKO／apm／PopWalk）按顯示
+   闊度分頁，拉丁詞唔斬開（唔再 ME|GABOX）。 */
 function tcPages(name){
- var t=abbrTc(name), chars=Array.from(t);
+ var t=abbrTc(name); if(!t) return [];
+ var segs=t.split(/[,，/／\-–—·‧、]+/).map(function(x){return x.trim();})
+  .filter(Boolean);
+ if(segs.length>1){
+  var total=segs.reduce(function(a,x){return a+tcLen(x);},0);
+  if(total<=6) return [segs.join("")];
+  var out=[];
+  segs.forEach(function(x){ out=out.concat(tcPages(x)); });
+  return out;
+ }
+ if(!/[\x00-\xff]/.test(t)) return tcPagesCjk(t);
+ if(tcLen(t)<=6) return [t];
+ var units=t.match(/[A-Za-z0-9+]+|[^A-Za-z0-9+]/g)||[];
+ var n=units.length, dp=[], back=[];
+ for(var a=0;a<=n;a++){ dp.push(Infinity); back.push(-1); }
+ dp[0]=0;
+ for(var b=0;b<n;b++){
+  if(dp[b]===Infinity) continue;
+  var w=0;
+  for(var c=b;c<n;c++){
+   w+=tcLen(units[c]); if(w>6) break;
+   var cost=dp[b]+100+Math.pow(6-w,2)*4;
+   if(c+1<n){
+    var cur=units[c], nxt=units[c+1];
+    /* 唔斬中文詞組：創紀之城、常悅道、鄉議局、綜合大樓 */
+    if(/^[\u4e00-\u9fff]$/.test(cur)&&/^[\u4e00-\u9fff]$/.test(nxt))
+     cost+=18;
+    if(/^[道街路里巷邨苑樓座期站園場館校院心局城村灣角坪圍台臺]$/.test(nxt))
+     cost+=40;
+    if(tcLen(nxt)<=1&&w+tcLen(nxt)>6) cost+=30;
+   }
+   if(cost<dp[c+1]){ dp[c+1]=cost; back[c+1]=b; }
+  }
+ }
+ var pages=[], at=n;
+ while(at>0){ var from=back[at]; if(from<0) from=0;
+  pages.unshift(units.slice(from,at).join("")); at=from; }
+ return pages;
+}
+function tcPagesCjk(t){
+ var chars=Array.from(t);
  if(chars.length<=6) return t?[t]:[];
  var n=Math.ceil(chars.length/6), pages=[], start=0;
  /* 詞組邊界優先過平均分頁：唔斬開詞組（黃大仙下邨|XX樓，
@@ -266,6 +345,7 @@ function tcPages(name){
   "廣場","公園","商場","市場","花園","別墅","大廈","屋苑","新村",
   "教堂","寺廟","紀念館","博物館","展覽館","游泳池","泳池","球場",
   "停車場","貨櫃碼頭","工業邨","科學園","數碼港","主題公園",
+  "鄉議局","綜合大樓","創紀之城","舊生會","紀念中學","公學","書院",
   "邨","苑","閣","軒","庭","居","樓","座","期","站","街","道","路",
   "里","巷","橋","堂","校","園","灣","角","坪","圍","村","台","臺","邸"];
  for(var p=0;p<n-1;p++){
@@ -323,13 +403,18 @@ var EN_DISPLAY_ABBR=[
  ["HONG KONG DESIGN INSTITUTE","HKDI"],
  ["HONG KONG INTERNATIONAL AIRPORT","HKIA"],
  ["ASIAWORLD-EXPO","AWE"],
+ ["HK BAPTIST UNIVERSITY","HKBU"],
  ["EAST TSIM SHA TSUI RAILWAY STATION","E. TSIM SHA TSUI RAILWAY STATION"]
 ];
 function abbrEn(name,tcName){
- var t=parenEn(String(name||""),true,tcName).toUpperCase().replace(/,/g," ")
-  .replace(/\s+/g," ").trim();
+ var t=parenEn(String(name||""),true,tcName).toUpperCase()
+  .replace(/[,/／]/g," ").replace(/\s-\s/g," ")
+  .replace(/[·‧]/g,".")
+  .replace(/[–—]/g,"-").replace(/\s+/g," ").trim();
  EN_DISPLAY_ABBR.forEach(function(r){
   t=t.split(r[0]).join(r[1]); });
+ /* BBI-WONG TAI SIN 呢類無空格連字號分隔，顯示分開詞 */
+ t=t.replace(/([A-Z0-9])-([A-Z])/g,"$1 $2");
  return t;
 }
 /* 通用詞縮寫只喺全名分行放唔落／要斬開詞組時先用，
@@ -340,8 +425,8 @@ function genericAbbrEn(t){
   ["STREET","ST"],["ROAD","RD"],["AVENUE","AVE"],["STATION","STN"],
   ["INTERNATIONAL","INTL"],["UNIVERSITY","UNIV"],["HOSPITAL","HOSP"],
   ["SECONDARY SCHOOL","SEC SCH"],["PRIMARY SCHOOL","PRI SCH"],
-  ["GOVERNMENT","GOVT"],["TRANSPORT INTERCHANGE","TRANSPORT INT"],
-  ["BUS TERMINUS","BUS TERM"],["HONG KONG","HK"]];
+  ["GOVERNMENT","GOVT"],["BUS TERMINUS","BUS TERM"],
+  ["HONG KONG","HK"]];
  var n=0;
  reps.forEach(function(r){
   t=t.replace(new RegExp("\\b"+r[0]+"\\b","g"),
