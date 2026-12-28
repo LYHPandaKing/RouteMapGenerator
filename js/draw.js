@@ -2062,12 +2062,40 @@ function drawNightCrystalRouteMap(ctx, project) {
         return { sec, items,
             hasFreq: items.some(it => it.kind === "row" && it.half.freq) };
     });
+    /* 標題省略重複「星期」：星期一至星期五→星期一至五 */
+    const normTtTitle = t => String(t || "").replace(
+        /(星期[一二三四五六日])至星期([一二三四五六日])/g, "$1至$2");
+    /* 星期六與星期日及假期時間表完全一致時合併同一格，
+       兩行標題（六深藍、日及假期紅）共用一張表（如實物圖）；
+       數據已合併成「星期六、日及公眾假期」者亦拆回兩行標題 */
+    const ttSig = s => JSON.stringify(s.items.map(it =>
+        it.kind === "row" ? ["r", it.half.time, it.half.freq || ""]
+        : it.kind === "end" ? ["e", it.time] : [it.kind, it.text || ""]));
+    const mergedItems = [];
+    sectionItems.forEach(s => {
+        const title = normTtTitle(s.sec.title);
+        if (/星期六[、，]日及/.test(title)) {
+            mergedItems.push({ ...s, titles: [
+                "星期六 Saturdays",
+                "星期日及假期 Sundays & Holidays"] });
+            return;
+        }
+        const prev = mergedItems[mergedItems.length - 1];
+        if (prev && prev.titles.length === 1 &&
+            /星期六/.test(prev.titles[0]) && !/星期日/.test(prev.titles[0]) &&
+            /星期日/.test(title) && ttSig(prev) === ttSig(s)) {
+            prev.titles.push(title);
+            return;
+        }
+        mergedItems.push({ ...s, titles: title ? [title] : [] });
+    });
     const ttHeaderH = 34, ttSubH = 42, ttGap = 12;
     let ttRowH = 32;
-    const calcTtH = () => 58 + sectionItems.reduce((n, s) =>
-        n + ttHeaderH + (s.hasFreq ? ttSubH : 6) +
+    const calcTtH = () => 58 + mergedItems.reduce((n, s) =>
+        n + ttHeaderH * Math.max(1, s.titles.length) +
+        (s.hasFreq ? ttSubH : 6) +
         s.items.reduce((m, it) => m + (it.kind === "remark" ? 34 : ttRowH), 0) +
-        10, 0) + Math.max(0, sectionItems.length - 1) * ttGap + 8;
+        10, 0) + Math.max(0, mergedItems.length - 1) * ttGap + 8;
     while (calcTtH() > 1120 && ttRowH > 23) ttRowH -= 1;
     const ttH = Math.min(1120, calcTtH());
     ctx.fillStyle = "#ededed";
@@ -2105,9 +2133,10 @@ function drawNightCrystalRouteMap(ctx, project) {
     ctx.fillText(originEn, leftX + 58, ly + 43);
     let ty = ly + 58;
     const ttBottom = ly + ttH - 8;
-    sectionItems.forEach(({ sec, items, hasFreq }, secIdx) => {
+    mergedItems.forEach(({ titles, items, hasFreq }, secIdx) => {
         const boxX = leftX + 8, boxW = leftW - 16;
-        const boxH = ttHeaderH + (hasFreq ? ttSubH : 6) +
+        const headH = ttHeaderH * Math.max(1, titles.length);
+        const boxH = headH + (hasFreq ? ttSubH : 6) +
             items.reduce((m, it) => m + (it.kind === "remark" ? 34 : ttRowH), 0) + 10;
         if (ty + 40 > ttBottom) return;
         ctx.fillStyle = "#ffffff";
@@ -2116,9 +2145,9 @@ function drawNightCrystalRouteMap(ctx, project) {
         ctx.lineWidth = 1.2;
         ctx.strokeRect(boxX, ty, boxW, Math.min(boxH, ttBottom - ty));
         let cy = ty;
-        if (sec.title) {
-            const { tc, en } = splitTtTitle(sec.title);
-            ctx.fillStyle = timetableTitleColor(sec.title);
+        titles.forEach(title => {
+            const { tc, en } = splitTtTitle(title);
+            ctx.fillStyle = timetableTitleColor(title);
             ctx.textAlign = "left";
             setNcFont(ctx, fitNcFontSize(ctx, tc, boxW * 0.52, 20, "", 12));
             ctx.fillText(tc, boxX + 10, cy + ttHeaderH / 2 + 1);
@@ -2128,14 +2157,17 @@ function drawNightCrystalRouteMap(ctx, project) {
                     boxW - 24 - tcW, 17, "", 9));
                 ctx.fillText(en, boxX + 16 + tcW, cy + ttHeaderH / 2 + 1);
             }
+            cy += ttHeaderH;
+        });
+        if (titles.length) {
             ctx.strokeStyle = "#c4c4c4";
             ctx.lineWidth = 1;
             ctx.beginPath();
-            ctx.moveTo(boxX, cy + ttHeaderH);
-            ctx.lineTo(boxX + boxW, cy + ttHeaderH);
+            ctx.moveTo(boxX, cy);
+            ctx.lineTo(boxX + boxW, cy);
             ctx.stroke();
         }
-        cy += ttHeaderH;
+        if (!titles.length) cy += ttHeaderH;
         const freqX = boxX + 118, freqW = boxW - 130;
         if (hasFreq) {
             /* 小時鐘（9:00）＋班次（分鐘）／Freq. (minutes) */
