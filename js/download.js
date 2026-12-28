@@ -46,9 +46,9 @@ function downloadPDF(canvas, routeNo) {
     const margin = 14; /* 5mm ≈ 14pt */
     const availW = pageW - margin * 2;
     const availH = pageH - margin * 2;
-    const scale = Math.min(availW / PAGE.width, availH / PAGE.height);
-    const imgW = PAGE.width * scale;
-    const imgH = PAGE.height * scale;
+    const scale = Math.min(availW / canvas.width, availH / canvas.height);
+    const imgW = canvas.width * scale;
+    const imgH = canvas.height * scale;
     const imgX = (pageW - imgW) / 2;
     const imgY = (pageH - imgH) / 2;
     const content = `q ${imgW.toFixed(2)} 0 0 ${imgH.toFixed(2)} ${imgX.toFixed(2)} ${imgY.toFixed(2)} cm /Im0 Do Q`;

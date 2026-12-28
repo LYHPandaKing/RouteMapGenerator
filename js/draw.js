@@ -1707,12 +1707,468 @@ function drawClassicRouteMap(ctx, project) {
     drawRightColumn(ctx, project, 556, 8, 390, 1262);
 }
 
+
+/* ---------------- 九巴夜水晶款（試行） ----------------
+   單向面板：終點在上、起點在下、車站由下至上；
+   左欄服務時間／轉乘優惠，右欄站序＋地區標籤＋車資欄。
+   主色按目的地地區：新界西綠、九龍西紫、九龍東藍、
+   新界東橙、港島紅（網友評價＋實物圖互證）。 */
+const NC_DISTRICTS = [
+    { color: "#009a44", names: { "荃灣":"Tsuen Wan","葵涌":"Kwai Chung","青衣":"Tsing Yi","屯門":"Tuen Mun","元朗":"Yuen Long","天水圍":"Tin Shui Wai","深井":"Sham Tseng","汀九":"Ting Kau","小欖":"Siu Lam","大欖":"Tai Lam","掃管笏":"So Kwun Wat","洪水橋":"Hung Shui Kiu","錦田":"Kam Tin","石崗":"Shek Kong","青山灣":"Castle Peak Bay","黃金海岸":"Gold Coast","麗城":"Belvedere","荃威":"Allway","海濱":"Riviera","灣景":"Bayview" } },
+    { color: "#7d3c98", names: { "深水埗":"Sham Shui Po","長沙灣":"Cheung Sha Wan","荔枝角":"Lai Chi Kok","美孚":"Mei Foo","旺角":"Mong Kok","太子":"Prince Edward","油麻地":"Yau Ma Tei","佐敦":"Jordan","尖沙咀":"Tsim Sha Tsui","大角咀":"Tai Kok Tsui","石硤尾":"Shek Kip Mei","奧運":"Olympic","南昌":"Nam Cheong","柯士甸":"Austin","西九龍":"West Kowloon","九龍塘":"Kowloon Tong","又一城":"Festival Walk","長荔街":"Cheung Lai St.","昌華街":"Cheung Wah St.","元州邨":"Un Chau Estate","蘇屋":"So Uk","白田":"Pak Tin","澤安":"Chak On" } },
+    { color: "#2e6fb7", names: { "觀塘":"Kwun Tong","九龍灣":"Kowloon Bay","牛頭角":"Ngau Tau Kok","藍田":"Lam Tin","油塘":"Yau Tong","鑽石山":"Diamond Hill","黃大仙":"Wong Tai Sin","秀茂坪":"Sau Mau Ping","順利":"Shun Lee","彩虹":"Choi Hung","樂富":"Lok Fu","九龍城":"Kowloon City","土瓜灣":"To Kwa Wan","紅磡":"Hung Hom","何文田":"Ho Man Tin","啟德":"Kai Tak","新蒲崗":"San Po Kong","慈雲山":"Tsz Wan Shan","竹園":"Chuk Yuen","橫頭磡":"Wang Tau Hom","坪石":"Ping Shek","麗港城":"Laguna City","茶果嶺":"Cha Kwo Ling","將軍澳":"Tseung Kwan O","坑口":"Hang Hau","寶琳":"Po Lam","調景嶺":"Tiu Keng Leng","康城":"LOHAS Park","平田":"Ping Tin","安達":"On Tat","安泰":"On Tai","德福":"Telford","淘大":"Amoy","啟業":"Kai Yip","麗晶":"Richland","宏照道":"Wang Chiu Rd." } },
+    { color: "#f28c28", names: { "沙田":"Sha Tin","馬鞍山":"Ma On Shan","大埔":"Tai Po","粉嶺":"Fanling","上水":"Sheung Shui","大圍":"Tai Wai","火炭":"Fo Tan","石門":"Shek Mun","烏溪沙":"Wu Kai Sha","西貢":"Sai Kung","大學":"University","太和":"Tai Wo","第一城":"City One","禾輋":"Wo Che","瀝源":"Lek Yuen","黃泥頭":"Wong Nai Tau","廣源":"Kwong Yuen","愉翠":"Yu Chui","耀安":"Yiu On","恆安":"Heng On","頌安":"Chung On","利安":"Lee On","錦英":"Kam Ying","錦龍":"Kam Lung","海栢":"Bayshore","富安":"Chevalier","亞公角":"A Kung Kok","欣安":"Yan On","帝堡城":"Castello","小瀝源":"Siu Lek Yuen","水泉澳":"Shui Chuen O","顯徑":"Hin Keng","秦石":"Chun Shek","新翠":"Sun Chui","隆亨":"Lung Hang","美林":"May Shing","美田":"Mei Tin","大埔墟":"Tai Po Market","廣福":"Kwong Fuk","富善":"Fu Shin","富亨":"Fu Heng","富蝶":"Fu Tip","皇后山":"Queen's Hill","聯和墟":"Luen Wo Hui","清河":"Ching Ho","祥華":"Cheung Wah","華明":"Wah Ming","雍盛":"Yung Shing","太平邨":"Tin Ping Estate","天平":"Tin Ping" } },
+    { color: "#e60012", names: { "中環":"Central","上環":"Sheung Wan","西環":"Sai Wan","堅尼地城":"Kennedy Town","灣仔":"Wan Chai","銅鑼灣":"Causeway Bay","天后":"Tin Hau","北角":"North Point","鰂魚涌":"Quarry Bay","太古":"Tai Koo","筲箕灣":"Shau Kei Wan","柴灣":"Chai Wan","杏花邨":"Heng Fa Chuen","金鐘":"Admiralty","香港仔":"Aberdeen","鴨脷洲":"Ap Lei Chau","海怡":"South Horizons","黃竹坑":"Wong Chuk Hang","香港大學":"HKU","西營盤":"Sai Ying Pun","會展":"Exhibition Centre","跑馬地":"Happy Valley","大坑":"Tai Hang","掃桿埔":"So Kon Po","勵德":"Lai Tak","薄扶林":"Pok Fu Lam","置富":"Chi Fu","華富":"Wah Fu","田灣":"Tin Wan","石排灣":"Shek Pai Wan","利東":"Lei Tung","海怡半島":"South Horizons","海洋公園":"Ocean Park","赤柱":"Stanley","淺水灣":"Repulse Bay","小西灣":"Siu Sai Wan","愛秩序灣":"Aldrich Bay","西灣河":"Sai Wan Ho","炮台山":"Fortress Hill","寶馬山":"Braemar Hill","雲景道":"Cloud View Rd.","港澳碼頭":"Macau Ferry","渡輪碼頭":"Ferry Piers","香港站":"Hong Kong Station" } }
+];
+function ncDistrictOf(tc) {
+    const name = String(tc || "");
+    let best = null;
+    NC_DISTRICTS.forEach(d => {
+        Object.keys(d.names).forEach(k => {
+            if (name.includes(k) && (!best || k.length > best.tc.length))
+                best = { tc: k, en: d.names[k], color: d.color };
+        });
+    });
+    return best;
+}
+function ncQrPattern(ctx, x, y, s, seedText) {
+    /* 裝飾用 QR 圖案（連結未定，唔冒充官方連結） */
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x, y, s, s);
+    const n = 25, cell = s / n;
+    let seed = 7;
+    String(seedText || "").split("").forEach(c => {
+        seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
+    });
+    const rnd = () => {
+        seed = (seed * 1103515245 + 12345) >>> 0;
+        return (seed >> 16) & 1;
+    };
+    ctx.fillStyle = "#1a8a3c";
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        const finder = (r < 8 && c < 8) || (r < 8 && c >= n - 8) ||
+            (r >= n - 8 && c < 8);
+        if (!finder && rnd())
+            ctx.fillRect(x + c * cell, y + r * cell, cell, cell);
+    }
+    const finderAt = (fx, fy) => {
+        ctx.fillStyle = "#1a8a3c";
+        ctx.fillRect(x + fx * cell, y + fy * cell, 7 * cell, 7 * cell);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(x + (fx + 1) * cell, y + (fy + 1) * cell, 5 * cell, 5 * cell);
+        ctx.fillStyle = "#1a8a3c";
+        ctx.fillRect(x + (fx + 2) * cell, y + (fy + 2) * cell, 3 * cell, 3 * cell);
+    };
+    finderAt(0, 0); finderAt(n - 7, 0); finderAt(0, n - 7);
+}
+
+function drawNightCrystalRouteMap(ctx, project) {
+    if (ctx.setGroup) ctx.setGroup("夜水晶路線圖");
+    const W = 954, H = 2000, M = 28;
+    /* 方向：去程為主（終點＝底部總站）；無去程用回程 */
+    let entries = (project.outbound || []).slice();
+    let origin = project.terminusTop || { tc: "", en: "" };
+    let dest = project.terminusBottom || { tc: "", en: "" };
+    if (!entries.length && (project.inbound || []).length) {
+        entries = project.inbound.slice();
+        origin = project.terminusBottom || origin;
+        dest = project.terminusTop || dest;
+    }
+    if (project.layout === "circular" && (project.inbound || []).length)
+        entries = entries.concat(project.inbound.slice(1));
+    const destDistrict = ncDistrictOf(dest.tc);
+    const mainColor = destDistrict ? destDistrict.color : "#009a44";
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+    ctx.textBaseline = "middle";
+
+    /* 頂部熱線列 */
+    ctx.fillStyle = "#1a3a8a";
+    ctx.textAlign = "right";
+    setFont(ctx, 17, "bold");
+    ctx.fillText(project.hotlineTc || "顧客服務熱線", W - M - 330, 34);
+    setFont(ctx, 12);
+    ctx.fillText("Customer Service Hotline", W - M - 330, 54);
+    ctx.fillStyle = "#1a3a8a";
+    setFont(ctx, 34, "bold");
+    ctx.fillText(project.hotlineNumber || "2745 4466", W - M - 150, 44);
+    if (!project.logoBlank && logoImage && logoImage.complete &&
+        logoImage.naturalWidth) {
+        const dw = 140, dh = dw * logoImage.naturalHeight /
+            logoImage.naturalWidth;
+        ctx.drawImage(logoImage, W - M - dw, 44 - dh / 2, dw, dh);
+    } else if (!project.logoBlank) {
+        ctx.fillStyle = COL.signRed;
+        ctx.textAlign = "right";
+        setFont(ctx, 38, "bold italic");
+        ctx.fillText("KMB", W - M, 44);
+    }
+    ctx.strokeStyle = COL.signRed;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(M, 70); ctx.lineTo(W - M, 70); ctx.stroke();
+
+    /* 標題列：路線號碼白框＋目的地＋QR */
+    const titleY = 80, titleH = 118;
+    ctx.fillStyle = mainColor;
+    roundRect(ctx, M, titleY, W - M * 2, titleH, 10);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    roundRect(ctx, M + 8, titleY + 8, 252, titleH - 16, 8);
+    ctx.fill();
+    ctx.fillStyle = "#000";
+    ctx.textAlign = "center";
+    const routeNo = project.routeNo || "";
+    setFont(ctx, fitFontSize(ctx, routeNo, 236, 84, "bold", 30), "bold");
+    ctx.fillText(routeNo, M + 134, titleY + titleH / 2 + 2);
+    const shownDest = displayEntry(dest);
+    ctx.fillStyle = "#ffffff";
+    const destTc = shownDest.tc || "";
+    setFont(ctx, fitFontSize(ctx, destTc, 430, 58, "bold", 24, true),
+        "bold", true);
+    ctx.fillText(destTc, M + 268 + 225, titleY + 42);
+    const destEn = titleCaseEn(shownDest.en || "");
+    setFont(ctx, fitFontSize(ctx, destEn, 430, 27, "", 13));
+    ctx.fillText(destEn, M + 268 + 225, titleY + 88);
+    ncQrPattern(ctx, W - M - 108, titleY + 10, 98, routeNo + destTc);
+
+    const bodyY = titleY + titleH + 14;
+    const bodyBottom = H - 64;
+    const leftX = M, leftW = 272;
+    const rightX = M + leftW + 16, rightW = W - M - rightX;
+    const fareW = 128;
+    const stopAreaW = rightW - fareW;
+    const lineX = rightX + stopAreaW - 34;
+
+    /* 站序行（由上至下＝終點至起點）＋地區標籤 */
+    const stopTypes = ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"];
+    const travel = [];
+    const boundaries = []; /* travel index：分段界線後第一站 */
+    entries.forEach(e => {
+        if (e.type === "section") { boundaries.push(travel.length); return; }
+        travel.push(e);
+    });
+    const showLabels = travel.length <= 55;
+    const rows = []; /* {kind:stop|label, entry, travelIdx, district} */
+    let lastDistrict = null;
+    travel.forEach((e, i) => {
+        const d = stopTypes.includes(e.type) ? ncDistrictOf(e.tc) : null;
+        if (showLabels && d && lastDistrict && d.tc !== lastDistrict.tc)
+            rows.push({ kind: "label", district: d, travelIdx: i });
+        if (d) lastDistrict = d;
+        rows.push({ kind: "stop", entry: e, travelIdx: i, district: d });
+    });
+    if (showLabels && lastDistrict &&
+        (!rows.length || rows[rows.length - 1].kind !== "label"))
+        rows.push({ kind: "label", district: lastDistrict,
+            travelIdx: travel.length });
+    rows.reverse();
+    const rowH = Math.min(48, (bodyBottom - bodyY) / Math.max(1, rows.length));
+    const fontTc = Math.max(13, Math.min(21, rowH * 0.46));
+    const rowY = i => bodyY + i * rowH;
+    const travelRowCenter = {};
+    rows.forEach((r, i) => {
+        if (r.kind === "stop") travelRowCenter[r.travelIdx] = rowY(i) + rowH / 2;
+    });
+
+    /* 右欄底色＋車資欄 */
+    ctx.fillStyle = "#dcebc8";
+    roundRect(ctx, rightX, bodyY, rightW, bodyBottom - bodyY, 8);
+    ctx.fill();
+    const fareX = rightX + stopAreaW;
+    ctx.fillStyle = "#f4f8fc";
+    ctx.fillRect(fareX, bodyY, fareW, bodyBottom - bodyY);
+    ctx.strokeStyle = "#7fb2d9";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(fareX, bodyY, fareW, bodyBottom - bodyY);
+    ctx.fillStyle = "#1a3a8a";
+    ctx.textAlign = "center";
+    setFont(ctx, 15, "bold");
+    ctx.fillText("車資 Fare", fareX + fareW / 2, bodyY + 16);
+    ctx.fillText("車資 Fare", fareX + fareW / 2, bodyBottom - 16);
+
+    /* 路線直線：本站（預設起點）以上紅色、以下灰色 */
+    const hereIdx = 0;
+    const hereY = travelRowCenter[hereIdx] != null
+        ? travelRowCenter[hereIdx] : bodyBottom - rowH / 2;
+    ctx.strokeStyle = "#b9b9b9";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(lineX, hereY); ctx.lineTo(lineX, bodyBottom - 6); ctx.stroke();
+    ctx.strokeStyle = COL.signRed;
+    ctx.beginPath();
+    ctx.moveTo(lineX, bodyY + 8); ctx.lineTo(lineX, hereY); ctx.stroke();
+    /* 頂部箭嘴 */
+    ctx.fillStyle = COL.signRed;
+    ctx.beginPath();
+    ctx.moveTo(lineX, bodyY - 2);
+    ctx.lineTo(lineX - 9, bodyY + 16);
+    ctx.lineTo(lineX + 9, bodyY + 16);
+    ctx.closePath(); ctx.fill();
+
+    /* 車站列 */
+    rows.forEach((r, i) => {
+        const y = rowY(i), cy = y + rowH / 2;
+        if (r.kind === "label") {
+            const d = r.district;
+            ctx.fillStyle = d.color;
+            const labelW = Math.min(320, stopAreaW - 90);
+            ctx.beginPath();
+            ctx.moveTo(rightX, y + 3);
+            ctx.lineTo(rightX + labelW - rowH / 2, y + 3);
+            ctx.arc(rightX + labelW - rowH / 2, cy, rowH / 2 - 3,
+                -Math.PI / 2, Math.PI / 2);
+            ctx.lineTo(rightX, y + rowH - 3);
+            ctx.closePath(); ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.textAlign = "left";
+            setFont(ctx, Math.min(24, rowH * 0.55), "bold", true);
+            ctx.fillText(d.tc, rightX + 14, cy + 1);
+            const tcW = ctx.measureText(d.tc).width;
+            setFont(ctx, Math.min(19, rowH * 0.44));
+            ctx.fillText(d.en, rightX + 22 + tcW, cy + 1);
+            return;
+        }
+        const e = displayEntry(r.entry);
+        const isStop = stopTypes.includes(r.entry.type);
+        if (isStop) {
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(rightX + 26, y + rowH * 0.14,
+                stopAreaW - 26 - 44, rowH * 0.72);
+        }
+        ctx.fillStyle = "#000";
+        ctx.textAlign = "left";
+        const tc = e.tc || "";
+        setFont(ctx, fitFontSize(ctx, tc, stopAreaW * 0.44, fontTc, "", 11, true),
+            "", true);
+        ctx.fillText(tc, rightX + 36, cy + 1);
+        const en = titleCaseEn(e.en || "");
+        if (en) {
+            ctx.textAlign = "right";
+            setFont(ctx, fitFontSize(ctx, en, stopAreaW * 0.46,
+                fontTc * 0.78, "", 9));
+            ctx.fillText(en, lineX - 26, cy + 1);
+        }
+        if (r.entry.type === "mtr" || isMtrStationName(r.entry.tc))
+            drawIcon(ctx, "mtr", rightX + 13, cy, Math.min(24, rowH * 0.7));
+        if (!isStop && ["tunnel", "highway", "bbi"].includes(r.entry.type))
+            drawIcon(ctx, r.entry.type, lineX, cy, Math.min(26, rowH * 0.8));
+        if (isStop) {
+            ctx.fillStyle = "#000";
+            ctx.beginPath();
+            ctx.moveTo(lineX - 17, cy + 7);
+            ctx.lineTo(lineX - 17, cy - 7);
+            ctx.lineTo(lineX - 5, cy);
+            ctx.closePath(); ctx.fill();
+        }
+        if (r.travelIdx === hereIdx && isStop) {
+            ctx.fillStyle = COL.signRed;
+            ctx.beginPath();
+            ctx.arc(lineX, cy, 13, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#ffd400";
+            ctx.beginPath();
+            ctx.arc(lineX, cy, 8, 0, Math.PI * 2); ctx.fill();
+        }
+    });
+
+    /* 車資分段：金額置於該段中間 */
+    const fares = parseFares(project.fareText);
+    const amounts = fares.map(f => f.amount).filter(Boolean);
+    const segEdgesTravel = [0, ...boundaries.filter(b => b > 0 &&
+        b < travel.length), travel.length];
+    const segCount = segEdgesTravel.length - 1;
+    const segAmounts = amounts.slice(0, segCount);
+    while (segAmounts.length < segCount) segAmounts.push("");
+    for (let s = 0; s < segCount; s++) {
+        const fromIdx = segEdgesTravel[s], toIdx = segEdgesTravel[s + 1] - 1;
+        const yBottom = travelRowCenter[fromIdx] != null
+            ? travelRowCenter[fromIdx] + rowH / 2 : bodyBottom;
+        const yTop = travelRowCenter[toIdx] != null
+            ? travelRowCenter[toIdx] - rowH / 2 : bodyY;
+        if (s > 0) {
+            ctx.strokeStyle = "#7fb2d9";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(fareX, yBottom); ctx.lineTo(fareX + fareW, yBottom);
+            ctx.stroke();
+        }
+        if (segAmounts[s]) {
+            ctx.fillStyle = "#333";
+            ctx.textAlign = "center";
+            setFont(ctx, 34);
+            ctx.fillText(segAmounts[s], fareX + fareW / 2,
+                (yTop + yBottom) / 2);
+        }
+    }
+
+    /* 左欄：服務時間 */
+    let ly = bodyY;
+    const sections = parseTimetable(project.timetableText);
+    const shownOrigin = displayEntry(origin);
+    ctx.strokeStyle = "#b9b9b9";
+    ctx.lineWidth = 1.6;
+    const ttRows = sections.reduce((n, s) => n + s.rows.length + 1, 0);
+    const ttH = Math.min(980, 96 + ttRows * 40);
+    roundRect(ctx, leftX, ly, leftW, ttH, 8);
+    ctx.stroke();
+    ctx.strokeStyle = "#c8102e";
+    ctx.lineWidth = 2.4;
+    roundRect(ctx, leftX + 10, ly + 10, 40, 40, 7);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(leftX + 30, ly + 30, 13, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(leftX + 30, ly + 30); ctx.lineTo(leftX + 30, ly + 21);
+    ctx.moveTo(leftX + 30, ly + 30); ctx.lineTo(leftX + 37, ly + 33);
+    ctx.stroke();
+    ctx.fillStyle = "#000";
+    ctx.textAlign = "left";
+    setFont(ctx, 24, "", true);
+    ctx.fillText("服務時間", leftX + 58, ly + 26);
+    setFont(ctx, 16);
+    ctx.fillText("Service Hours", leftX + 152, ly + 28);
+    setFont(ctx, 17, "bold", true);
+    ctx.fillText(`${shownOrigin.tc || ""}開出`, leftX + 12, ly + 66);
+    setFont(ctx, 13);
+    ctx.fillText(`From ${titleCaseEn(shownOrigin.en || "")}`,
+        leftX + 12, ly + 86);
+    let ty = ly + 108;
+    const ttBottom = ly + ttH - 8;
+    sections.forEach(sec => {
+        if (ty > ttBottom - 30) return;
+        if (sec.title) {
+            ctx.fillStyle = timetableTitleColor(sec.title);
+            ctx.textAlign = "left";
+            const parts = sec.title.split(/\s+(?=[A-Za-z])/);
+            setFont(ctx, 17, "bold", true);
+            ctx.fillText(parts[0] || "", leftX + 12, ty + 12);
+            if (parts[1]) {
+                setFont(ctx, 13);
+                ctx.fillText(parts[1], leftX + 12 +
+                    ctx.measureText(parts[0] || "").width + 34, ty + 13);
+            }
+            ty += 30;
+        }
+        let alt = false;
+        sec.rows.forEach(r => {
+            if (ty > ttBottom - 24) return;
+            if (r.kind === "notice") {
+                ctx.fillStyle = "#d40000";
+                ctx.textAlign = "left";
+                setFont(ctx, fitFontSize(ctx, r.text, leftW - 24, 16, "bold", 10),
+                    "bold");
+                ctx.fillText(r.text, leftX + 12, ty + 12);
+                ty += 32;
+                return;
+            }
+            if (r.kind === "remark") {
+                ctx.fillStyle = "#444";
+                ctx.textAlign = "left";
+                setFont(ctx, 12.5);
+                wrapLines(ctx, r.text, leftW - 24).forEach(line => {
+                    if (ty <= ttBottom - 18) ctx.fillText(line, leftX + 12, ty + 9);
+                    ty += 19;
+                });
+                return;
+            }
+            const half = r.left;
+            if (!half || !half.time) return;
+            if (alt) {
+                ctx.fillStyle = "#e3e3e3";
+                ctx.fillRect(leftX + 118, ty, leftW - 130, 36);
+            }
+            alt = !alt;
+            ctx.fillStyle = "#000";
+            ctx.textAlign = "left";
+            setFont(ctx, 19);
+            const timeText = half.time.replace(/\s*-\s*.*$/, "");
+            ctx.fillText(timeText, leftX + 26, ty + 19);
+            if (/^0[0-3]:/.test(timeText)) {
+                ctx.fillStyle = "#f5c400";
+                ctx.beginPath();
+                ctx.arc(leftX + 15, ty + 18, 7, Math.PI * 0.35, Math.PI * 1.65);
+                ctx.fill();
+                ctx.fillStyle = "#000";
+            }
+            if (half.freq) {
+                ctx.textAlign = "center";
+                setFont(ctx, 25);
+                ctx.fillText(half.freq.replace(/-/g, " - "),
+                    leftX + 118 + (leftW - 130) / 2, ty + 19);
+            }
+            ty += 38;
+        });
+        ty += 8;
+    });
+    ly += ttH + 14;
+
+    /* 左欄：八達通轉乘優惠 */
+    const interchange = String(project.interchangeText || "").trim();
+    if (interchange && ly < bodyBottom - 220) {
+        const boxH = Math.min(bodyBottom - 90 - ly, 520);
+        ctx.strokeStyle = "#b9b9b9";
+        ctx.lineWidth = 1.6;
+        roundRect(ctx, leftX, ly, leftW, boxH, 8);
+        ctx.stroke();
+        ctx.fillStyle = "#000";
+        ctx.textAlign = "left";
+        setFont(ctx, 20, "bold", true);
+        ctx.fillText("八達通轉乘優惠", leftX + 12, ly + 24);
+        setFont(ctx, 13);
+        ctx.fillText("Octopus Interchange Discount", leftX + 12, ly + 46);
+        setFont(ctx, 14.5);
+        let iy = ly + 72;
+        interchange.split("\n").forEach(raw => {
+            wrapLines(ctx, raw.trim(), leftW - 24).forEach(line => {
+                if (iy < ly + boxH - 16) ctx.fillText(line, leftX + 12, iy);
+                iy += 21;
+            });
+        });
+        ly += boxH + 14;
+    }
+
+    /* 您在此＋生效日期 */
+    const hereBaseY = bodyBottom - 34;
+    ctx.fillStyle = COL.signRed;
+    ctx.beginPath();
+    ctx.arc(leftX + 14, hereBaseY, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ffd400";
+    ctx.beginPath();
+    ctx.arc(leftX + 14, hereBaseY, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#000";
+    ctx.textAlign = "left";
+    setFont(ctx, 18, "bold", true);
+    ctx.fillText("您在此", leftX + 34, hereBaseY - 8);
+    setFont(ctx, 12);
+    ctx.fillText("You are here", leftX + 34, hereBaseY + 12);
+    if (project.effectiveDate) {
+        setFont(ctx, 14);
+        ctx.fillText(`生效日期 ${project.effectiveDate}`,
+            leftX + 128, hereBaseY - 8);
+        setFont(ctx, 11);
+        ctx.fillText("Effective Date", leftX + 128, hereBaseY + 12);
+    }
+
+    /* 底部小字 */
+    ctx.fillStyle = "#444";
+    ctx.textAlign = "left";
+    setFont(ctx, 13.5);
+    ctx.fillText("十二歲以下小童可獲半價乘車優惠  Half fare for persons aged below 12",
+        M, H - 38);
+    ctx.fillText("編定班次將因交通情況或車務調動而作適當調整，恕不另行通知  Scheduled departures may be adjusted subject to traffic conditions without prior notice",
+        M, H - 16);
+}
+
 /* 路線圖款式註冊表：新增款式只需在此登記 id／名稱／尺寸／繪圖函數，
    預覽選擇器、草稿、資料庫、分享及下載會自動跟隨；1–10 部份不變。
    未知 id（例如舊版開啟新款資料）一律退回現行款，不出錯。 */
 const ROUTE_MAP_STYLES = [
     { id: "classic", label: "現行款", width: PAGE.width,
-      height: PAGE.height, draw: drawClassicRouteMap }
+      height: PAGE.height, draw: drawClassicRouteMap },
+    { id: "night-crystal", label: "九巴夜水晶（試行）", width: 954,
+      height: 2000, draw: drawNightCrystalRouteMap }
 ];
 function routeMapStyle(project) {
     const id = project && project.mapStyle;
