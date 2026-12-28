@@ -2033,8 +2033,13 @@ function drawNightCrystalRouteMap(ctx, project) {
     const ttH = Math.min(650, 60 + ttRows * 34);
     roundRect(ctx, leftX, ly, leftW, ttH, 8);
     ctx.stroke();
+    const originTc = `${shownOrigin.tc || ""}開出`;
+    const originTcSize = fitNcFontSize(ctx, originTc, leftW - 70, 20, "", 11);
     ctx.strokeStyle = "#c8102e";
-    ctx.lineWidth = 2.4;
+    /* 時鐘線條粗幼與右方「xxx開出」regular 字體筆劃相若：
+       約字號 15%（20px 字約 3px），長名縮字時同步略減 */
+    ctx.lineWidth = Math.max(2.2, originTcSize * 0.15);
+    ctx.lineCap = "round";
     roundRect(ctx, leftX + 10, ly + 10, 40, 40, 7);
     ctx.stroke();
     /* 時鐘圓貼近外方框（間距少），時分針指 9:00：
@@ -2046,10 +2051,10 @@ function drawNightCrystalRouteMap(ctx, project) {
     ctx.moveTo(leftX + 30, ly + 30); ctx.lineTo(leftX + 30, ly + 17);
     ctx.moveTo(leftX + 30, ly + 30); ctx.lineTo(leftX + 21, ly + 30);
     ctx.stroke();
+    ctx.lineCap = "butt";
     ctx.fillStyle = "#000";
     ctx.textAlign = "left";
-    const originTc = `${shownOrigin.tc || ""}開出`;
-    setNcFont(ctx, fitNcFontSize(ctx, originTc, leftW - 70, 20, "", 11));
+    setNcFont(ctx, originTcSize);
     ctx.fillText(originTc, leftX + 58, ly + 23);
     const originEn = `From ${titleCaseEn(shownOrigin.en || "")}`;
     setNcFont(ctx, fitNcFontSize(ctx, originEn, leftW - 70, 14, "", 9));
