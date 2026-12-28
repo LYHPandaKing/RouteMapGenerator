@@ -31,6 +31,7 @@
     flex:none; height:calc(20px + 2.16em); }
   .header #routeNo { flex:none; }
   .header .dest { margin-left:.5em; min-width:0; flex:1 1 auto;
+    font-size:inherit; /* 總站字同路線號碼同大小（Lo 電腦版實測） */
     white-space:normal; line-height:1.08; max-height:2.16em;
     overflow:hidden; }
   /* 寬容器（電腦版）黑牌字體額外放大：460px 起連續增長，
@@ -275,9 +276,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=374"></script>
-<script src="js/led.js?v=374"></script>
-<script src="js/tts.js?v=374"></script>
+<script src="js/eta.js?v=375"></script>
+<script src="js/led.js?v=375"></script>
+<script src="js/tts.js?v=375"></script>
 <script>
 "use strict";
 var project = null;
@@ -585,7 +586,7 @@ function groupMinMs(g) {
 var loopChimeAudio = null, loopChimeUnlocked = false;
 function loopChime() {
   if (!loopChimeAudio) {
-    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=374");
+    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=375");
     loopChimeAudio.preload = "auto";
   }
   return loopChimeAudio;
@@ -1024,6 +1025,9 @@ function fitHeaderDest(dest, name) {
   };
   if (fits()) return; /* 一行或兩行原大小裝得落 */
   var size = parseFloat(getComputedStyle(dest).fontSize) || 24;
+  /* 兩行容量裝得落就保持同路線號碼同大小，唔因量度誤差縮字：
+     例電腦版 214 長沙灣（甘泉街）一行裝得落，舊版俾縮細 */
+  if (name.length * size * 1.04 <= 2 * dest.clientWidth) return;
   /* 極長名：先按兩行容量估算字號（每行約 clientWidth/size 字，
      連 letter-spacing），唔好逐級縮到 15px 就停低裁第三行；
      scaleX 只壓橫向、唔改變分行，救唔到高度溢出，
