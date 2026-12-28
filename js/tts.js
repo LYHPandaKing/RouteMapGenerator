@@ -152,6 +152,8 @@ function tcAnalyze(name){
    c=c.trim();
    var act;
    if(!c) act="drop";
+   /* 落客站唔係必要資訊（Lo 2026-12-28，九巴）：報站顯示同朗讀隱藏 */
+   else if(c==="落客站") act="drop";
    /* 括號內只係地區名（形點（元朗））屬地區補充，收起 */
    else if(DISTRICTS.some(function(d){return d[0]===c;})) act="drop";
    else if(/^(經|近|往|向)/.test(c)) act="drop";
@@ -181,6 +183,11 @@ function tcAnalyze(name){
   var d=districtPrefix(text.replace(/\s+/g,""));
   if(d){ district=d; text=text.replace(/\s+/g,"").slice(d[0].length); }
  }
+ /* 非括號尾綴「XX總站 落客站／XX落客站」同樣隱藏；
+    「上落客站」係站名本身（上＋落客）唔刪，淨係落客站唔刪 */
+ text=text.replace(/[\s\-–—]*落客站\s*$/,function(m,off,whole){
+  var before=whole.slice(0,off).trim();
+  return (before&&!/上$/.test(before))?"":m; }).trim();
  return {text:text,actions:actions,district:district};
 }
 function parenTc(name){ return tcAnalyze(name).text; }
@@ -191,6 +198,7 @@ function parenEn(name,mark,tcName){
    c=c.trim(); var act=dec?dec.actions[idx]:null; idx++;
    /* 英文括號只係地區名（YOHO MALL (YUEN LONG)）屬地區補充，
       中文無對應括號都要同步收起，唔好中英唔統一 */
+   if(/^alighting(\s+stop)?$/i.test(c)) return " ";
    if(DISTRICTS.some(function(d){
         return d[1].toLowerCase()===c.toLowerCase();})) return " ";
    if(act==="drop") return " ";
@@ -214,6 +222,11 @@ function parenEn(name,mark,tcName){
   out=out.replace(new RegExp("^\\s*"+en+"\\b[\\s,]*","i"),"")
          .replace(new RegExp("[,\\s]*\\b"+en+"\\s*$","i"),"");
  }
+ /* 英文尾綴 Alighting Stop／Alighting 同中文落客站同步隱藏；
+    Boarding and Alighting 係上落客、唔刪 */
+ out=out.replace(/[\s,\-–—]*\(?alighting(\s+stop)?\)?\s*$/i,function(m,g,off,whole){
+  var before=whole.slice(0,off).trim();
+  return (before&&!/\bboarding\s+and$/i.test(before))?"":m; });
  return out.replace(/ +/g," ").trim();
 }
 function cleanTc(s) {
