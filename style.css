@@ -38,7 +38,7 @@ button.primary:hover { background: #962222; }
 button:disabled { opacity: .5; cursor: wait; }
 .insert-btn { padding: 4px 9px; font-size: 13px; border-color: var(--input-border); color: var(--text); }
 #osmBtn { width: 100%; margin-top: 8px; }
-#govDataBtn { width: 100%; margin-bottom: 4px; }
+#govTimetableBtn, #govFareBtn { width: 100%; margin-bottom: 4px; }
 .status { font-size: 13.5px; color: var(--muted); margin-top: 8px; min-height: 18px; }
 .status-success { color: #1c7a2e; }
 .status-error { color: #b02a2a; }
@@ -264,7 +264,7 @@ header { position: relative; }
 /* 4. 站點編輯手機版（預想圖）：電腦版完全不變 */
 #stopEditorMobile { display:none; }
 @media (max-width:980px) {
-    #stopCard > *:not(h2):not(#stopEditorMobile) { display:none !important; }
+    #stopCard > *:not(h2):not(#stopEditorMobile):not(#osmBtn):not(#osmStatus) { display:none !important; }
     #stopEditorMobile { display:block; }
     #stopCard.collapsible:not(.open) > #stopEditorMobile { display:none !important; }
     .se-tabs { display:flex; gap:6px; margin:8px 0; }

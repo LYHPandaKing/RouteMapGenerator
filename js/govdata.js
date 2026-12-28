@@ -495,52 +495,58 @@ const GovData = (() => {
         return "";
     }
 
-    /* 主入口：按路線號碼載入時間表＋車費＋生效日期。
-       部分失敗（例如車費下載失敗但時間表成功）時保留成功部分，
-       失敗原因放入 warnings 回傳，不可靜默當作全部成功；
-       介面應顯示 warnings。兩者皆失敗才拋出錯誤。 */
-    async function loadRouteData(project, onStatus) {
+    /* 主入口：按路線號碼載入時間表或車費（part 分拆，互不影響）。
+       只載入所選部分，不下載另一部分數據；失敗原因放入 warnings。 */
+    async function loadRouteData(project, onStatus, part) {
+        const wantTt = part !== "fare";
+        const wantFare = part !== "timetable";
         onStatus("向運輸署開放數據查詢路線中…");
         const routeDirs = await findRoutes(project.routeNo, project);
         if (!routeDirs.length) {
             /* 賽馬日等特別路線運輸署 GTFS 並無收錄（872 實測），
                但收費仍然存在：改由香港巴士大典現行收費章節載入，
                時間表留空並講明，唔好成個載入失敗。 */
-            if (typeof HkbusImport !== "undefined" && HkbusImport.loadCurrentFare) {
+            if (wantFare && typeof HkbusImport !== "undefined" && HkbusImport.loadCurrentFare) {
                 onStatus("運輸署數據無此路線，改查香港巴士大典收費中…");
                 const fares = await HkbusImport.loadCurrentFare(project)
                     .catch(() => null);
                 if (fares) return { route: null, timetableText: "",
                     fixedOnly: false, fares, effectiveDate: "",
-                    warnings: [`運輸署數據無路線 ${project.routeNo}（賽馬日等特別路線並無收錄），時間表未有載入；收費已改由香港巴士大典載入，請核對。`] };
+                    warnings: [`運輸署數據無路線 ${project.routeNo}（賽馬日等特別路線並無收錄）；收費已改由香港巴士大典載入，請核對。`] };
             }
-            throw new Error(`運輸署數據找不到路線 ${project.routeNo}。`);
+            throw new Error(wantTt && !wantFare
+                ? `運輸署數據無路線 ${project.routeNo}（賽馬日等特別路線並無收錄），未能載入時間表。`
+                : `運輸署數據找不到路線 ${project.routeNo}。`);
         }
         const warnings = [];
-        onStatus("下載班次數據（GTFS）中…");
         let tt = { text: "", fixedOnly: false };
-        try {
-            tt = await loadTimetable(
-                routeDirs, project.layout, project.timetableMode);
-        } catch (err) {
-            warnings.push(`時間表載入失敗：${err.message}`);
+        if (wantTt) {
+            onStatus("下載班次數據（GTFS）中…");
+            try {
+                tt = await loadTimetable(
+                    routeDirs, project.layout, project.timetableMode);
+            } catch (err) {
+                warnings.push(`時間表載入失敗：${err.message}`);
+            }
         }
         const timetableText = tt.text;
-        onStatus("下載車費數據中（首次約 27MB，之後有快取）…");
         let fares = null;
-        try {
-            fares = await loadFares(routeDirs, project);
-        } catch (err) {
-            warnings.push(`車費載入失敗：${err.message}`);
+        if (wantFare) {
+            onStatus("下載車費數據中（首次約 27MB，之後有快取）…");
+            try {
+                fares = await loadFares(routeDirs, project);
+            } catch (err) {
+                warnings.push(`車費載入失敗：${err.message}`);
+            }
         }
-        if (!timetableText && !fares) {
+        if ((wantTt && !timetableText) || (wantFare && !fares)) {
             throw new Error(warnings.join("；") ||
-                `運輸署數據找不到路線 ${project.routeNo} 的時間表及車費。`);
+                `運輸署數據找不到路線 ${project.routeNo} 的${wantFare ? "車費" : "時間表"}。`);
         }
         if (warnings.length && typeof console !== "undefined" && console.warn)
             console.warn("[運輸署數據] " + warnings.join("；"));
         const route = routeDirs[0].route;
-        const effectiveDate = await loadEffectiveDate();
+        const effectiveDate = wantFare ? await loadEffectiveDate() : "";
         return {
             route, timetableText, fixedOnly: tt.fixedOnly,
             fares, effectiveDate, warnings

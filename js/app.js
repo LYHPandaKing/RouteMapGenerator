@@ -2262,7 +2262,8 @@ function bindEvents() {
     });
 
     $("osmBtn").addEventListener("click", addOsmStreets);
-    $("govDataBtn").addEventListener("click", loadGovData);
+    $("govTimetableBtn").addEventListener("click", () => loadGovData("timetable"));
+    $("govFareBtn").addEventListener("click", () => loadGovData("fare"));
     const downloadClean = fn => {
         uiToProject();
         setEtaOverlay(null); /* 匯出唔包實時 Overlay */
@@ -2718,35 +2719,37 @@ async function addOsmStreets() {
     }
 }
 
-/* ---------- 運輸署開放數據：時間表＋車費 ---------- */
+/* ---------- 運輸署開放數據：時間表、車費分拆載入 ---------- */
 
-async function loadGovData() {
+async function loadGovData(part) {
+    const isFare = part === "fare";
+    const status = (msg, type) => govStatus(msg, type, part);
     uiToProject();
     if (!SUPPORTED_COMPANIES.includes(APP.project.company)) {
-        govStatus("目前公司不支援運輸署查詢，不會以其他公司資料取代。", "error");
+        status("目前公司不支援運輸署查詢，不會以其他公司資料取代。", "error");
         return;
     }
     if (!APP.project.routeNo || !APP.project.outbound.length) {
-        govStatus("請先搜尋並載入路線。", "error");
+        status("請先搜尋並載入路線。", "error");
         return;
     }
     const hasTimetableRows = APP.project.timetableText
         .split("\n").some(l => l.includes("|"));
-    if ((hasTimetableRows || APP.project.fareText.trim()) &&
-        !confirm("現有時間表／收費表內容將被運輸署數據取代，繼續？")) {
+    if ((isFare ? APP.project.fareText.trim() : hasTimetableRows) &&
+        !confirm(`現有${isFare ? "收費表" : "時間表"}內容將被運輸署數據取代，繼續？`)) {
         return;
     }
-    const btn = $("govDataBtn");
-    btn.disabled = true;
+    const btns = [$("govTimetableBtn"), $("govFareBtn")];
+    btns.forEach(b => b.disabled = true);
     try {
         const result = await GovData.loadRouteData(APP.project,
-            msg => govStatus(msg));
-        if (result.timetableText) {
+            msg => status(msg), part);
+        if (!isFare && result.timetableText) {
             APP.project.timetableText = result.timetableText;
             if (result.fixedOnly) APP.project.showFreq = false;
         }
         let fareNote = "";
-        if (result.fares) {
+        if (isFare && result.fares) {
             APP.project.fareText = result.fares.fareText;
             /* 按分段收費位置在去程同回程插入分段界線（取代舊界線） */
             const byDir = result.fares.sectionSeqsByDir ||
@@ -2772,26 +2775,26 @@ async function loadGovData() {
             fareNote = `、分段收費 ${result.fares.fareText.split("\n").length} 行` +
                 `、分段界線 ${boundaryCount} 條`;
         }
-        if (result.effectiveDate) {
+        if (isFare && result.effectiveDate) {
             APP.project.effectiveDate = result.effectiveDate;
         }
         projectToUI();
         generatePreview();
         const warnNote = (result.warnings || []).length
             ? " " + result.warnings.join(" ") : "";
-        govStatus(result.timetableText
-            ? `已自動載入時間表${fareNote}，生效日期 ${APP.project.effectiveDate || "—"}，請檢查後再修訂。${warnNote}`
-            : `已自動載入收費表${fareNote}，請檢查後再修訂。${warnNote}`,
+        status(isFare
+            ? `已自動載入收費表${fareNote}，生效日期 ${APP.project.effectiveDate || "—"}，請檢查後再修訂。${warnNote}`
+            : `已自動載入時間表，請檢查後再修訂。${warnNote}`,
             warnNote ? "error" : "success");
     } catch (err) {
-        govStatus(`載入失敗：${err.message}`, "error");
+        status(`載入失敗：${err.message}`, "error");
     } finally {
-        btn.disabled = false;
+        btns.forEach(b => b.disabled = false);
     }
 }
 
-function govStatus(message, type) {
-    const el = $("govDataStatus");
+function govStatus(message, type, part) {
+    const el = $(part === "fare" ? "govFareStatus" : "govDataStatus");
     el.innerText = message;
     el.className = "status" + (type ? ` status-${type}` : "");
 }
@@ -2893,7 +2896,10 @@ function renderDatabaseList() {
         });
         h.replaceWith(i);
     });
-    ["hideCommaStreet", "hideTermini", "terminusSplit", "osmBtn", "govDataBtn"].forEach(id => {
+    /* 摺疊外常用掣連狀態：狀態先移，掣後移，次序先掣後狀態 */
+    ["hideCommaStreet", "hideTermini", "terminusSplit",
+     "osmStatus", "osmBtn", "govDataStatus", "govTimetableBtn",
+     "govFareStatus", "govFareBtn"].forEach(id => {
         const btn = document.getElementById(id);
         if (!btn) return;
         const el = btn.closest("label") || btn;
@@ -2987,7 +2993,7 @@ function renderStopEditorMobile() {
             SE.mode===m ? "active" : ""));
     });
     sum.appendChild(mode); box.appendChild(sum);
-    /* 搜尋加站＋加入途經街道 */
+    /* 搜尋加站（加入途經街道掣已放摺疊外，不重複） */
     const sr = el("div","se-searchrow");
     const search = el("input","se-field"); search.type="text";
     search.placeholder="搜尋全港站名加入…"; search.value=SE.search;
@@ -3034,7 +3040,7 @@ function renderStopEditorMobile() {
             setTimeout(mirrorResults, 80);
         }, 180);
     });
-    sr.append(search, btn("加入途經街道",()=>$("osmBtn").click()));
+    sr.append(search);
     box.append(sr, results);
     if (SE.search) setTimeout(mirrorResults, 60);
     /* 插入類型 */
