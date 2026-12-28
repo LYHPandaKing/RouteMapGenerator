@@ -1783,7 +1783,9 @@ function fitNcFontSize(ctx, text, maxWidth, baseSize, weight, minSize) {
 
 function drawNightCrystalRouteMap(ctx, project) {
     if (ctx.setGroup) ctx.setGroup("夜水晶路線圖");
-    const W = 954, H = 2000, M = 28;
+    /* 參考圖 1063×1500（約 A 系比例 1:1.411）：保留 954 闊，
+       高度按比例調整為 1346，方便 A4 直向印刷。 */
+    const W = 954, H = 1346, M = 28;
     /* 方向：去程為主（終點＝底部總站）；無去程用回程 */
     let entries = (project.outbound || []).slice();
     let origin = project.terminusTop || { tc: "", en: "" };
@@ -1829,7 +1831,7 @@ function drawNightCrystalRouteMap(ctx, project) {
     ctx.moveTo(M, 70); ctx.lineTo(W - M, 70); ctx.stroke();
 
     /* 標題列：路線號碼白框＋目的地＋QR */
-    const titleY = 80, titleH = 118;
+    const titleY = 78, titleH = 100;
     ctx.fillStyle = mainColor;
     roundRect(ctx, M, titleY, W - M * 2, titleH, 10);
     ctx.fill();
@@ -1839,21 +1841,21 @@ function drawNightCrystalRouteMap(ctx, project) {
     ctx.fillStyle = "#000";
     ctx.textAlign = "center";
     const routeNo = project.routeNo || "";
-    setNcFont(ctx, fitNcFontSize(ctx, routeNo, 236, 84, "bold", 30), "bold");
+    setNcFont(ctx, fitNcFontSize(ctx, routeNo, 236, 76, "bold", 30), "bold");
     ctx.fillText(routeNo, M + 134, titleY + titleH / 2 + 2);
     const shownDest = displayEntry(dest);
     ctx.fillStyle = "#ffffff";
     const destTc = shownDest.tc || "";
     setNcFont(ctx, fitNcFontSize(ctx, destTc, 430, 58, "bold", 24),
         "bold");
-    ctx.fillText(destTc, M + 268 + 225, titleY + 42);
+    ctx.fillText(destTc, M + 268 + 225, titleY + 36);
     const destEn = titleCaseEn(shownDest.en || "");
     setNcFont(ctx, fitNcFontSize(ctx, destEn, 430, 27, "", 13));
-    ctx.fillText(destEn, M + 268 + 225, titleY + 88);
-    ncQrPattern(ctx, W - M - 108, titleY + 10, 98, routeNo + destTc);
+    ctx.fillText(destEn, M + 268 + 225, titleY + 76);
+    ncQrPattern(ctx, W - M - 96, titleY + 9, 82, routeNo + destTc);
 
     const bodyY = titleY + titleH + 14;
-    const bodyBottom = H - 64;
+    const bodyBottom = H - 52;
     const leftX = M, leftW = 272;
     const rightX = M + leftW + 16, rightW = W - M - rightX;
     const fareW = 128;
@@ -1868,7 +1870,7 @@ function drawNightCrystalRouteMap(ctx, project) {
         if (e.type === "section") { boundaries.push(travel.length); return; }
         travel.push(e);
     });
-    const showLabels = travel.length <= 55;
+    const showLabels = travel.length <= 42;
     const rows = []; /* {kind:stop|label, entry, travelIdx, district} */
     let lastDistrict = null;
     travel.forEach((e, i) => {
@@ -1883,8 +1885,8 @@ function drawNightCrystalRouteMap(ctx, project) {
         rows.push({ kind: "label", district: lastDistrict,
             travelIdx: travel.length });
     rows.reverse();
-    const rowH = Math.min(48, (bodyBottom - bodyY) / Math.max(1, rows.length));
-    const fontTc = Math.max(13, Math.min(21, rowH * 0.46));
+    const rowH = Math.min(42, (bodyBottom - bodyY) / Math.max(1, rows.length));
+    const fontTc = Math.max(10, Math.min(20, rowH * 0.46));
     const rowY = i => bodyY + i * rowH;
     const travelRowCenter = {};
     rows.forEach((r, i) => {
@@ -1959,14 +1961,14 @@ function drawNightCrystalRouteMap(ctx, project) {
         ctx.fillStyle = "#000";
         ctx.textAlign = "left";
         const tc = e.tc || "";
-        setNcFont(ctx, fitNcFontSize(ctx, tc, stopAreaW * 0.44, fontTc, "", 11),
+        setNcFont(ctx, fitNcFontSize(ctx, tc, stopAreaW * 0.44, fontTc, "", 8),
             "");
         ctx.fillText(tc, rightX + 36, cy + 1);
         const en = titleCaseEn(e.en || "");
         if (en) {
             ctx.textAlign = "right";
             setNcFont(ctx, fitNcFontSize(ctx, en, stopAreaW * 0.46,
-                fontTc * 0.78, "", 9));
+                fontTc * 0.78, "", 7));
             ctx.fillText(en, lineX - 26, cy + 1);
         }
         if (r.entry.type === "mtr" || isMtrStationName(r.entry.tc))
@@ -2015,7 +2017,7 @@ function drawNightCrystalRouteMap(ctx, project) {
         if (segAmounts[s]) {
             ctx.fillStyle = "#333";
             ctx.textAlign = "center";
-            setNcFont(ctx, 34);
+            setNcFont(ctx, Math.max(20, Math.min(32, rowH * 1.1)));
             ctx.fillText(segAmounts[s], fareX + fareW / 2,
                 (yTop + yBottom) / 2);
         }
@@ -2028,7 +2030,7 @@ function drawNightCrystalRouteMap(ctx, project) {
     ctx.strokeStyle = "#b9b9b9";
     ctx.lineWidth = 1.6;
     const ttRows = sections.reduce((n, s) => n + s.rows.length + 1, 0);
-    const ttH = Math.min(980, 96 + ttRows * 40);
+    const ttH = Math.min(650, 92 + ttRows * 34);
     roundRect(ctx, leftX, ly, leftW, ttH, 8);
     ctx.stroke();
     ctx.strokeStyle = "#c8102e";
@@ -2049,11 +2051,11 @@ function drawNightCrystalRouteMap(ctx, project) {
     setNcFont(ctx, 16);
     ctx.fillText("Service Hours", leftX + 152, ly + 28);
     setNcFont(ctx, 17, "bold");
-    ctx.fillText(`${shownOrigin.tc || ""}開出`, leftX + 12, ly + 66);
+    ctx.fillText(`${shownOrigin.tc || ""}開出`, leftX + 12, ly + 62);
     setNcFont(ctx, 13);
     ctx.fillText(`From ${titleCaseEn(shownOrigin.en || "")}`,
-        leftX + 12, ly + 86);
-    let ty = ly + 108;
+        leftX + 12, ly + 82);
+    let ty = ly + 100;
     const ttBottom = ly + ttH - 8;
     sections.forEach(sec => {
         if (ty > ttBottom - 30) return;
@@ -2068,7 +2070,7 @@ function drawNightCrystalRouteMap(ctx, project) {
                 ctx.fillText(parts[1], leftX + 12 +
                     ctx.measureText(parts[0] || "").width + 34, ty + 13);
             }
-            ty += 30;
+            ty += 26;
         }
         let alt = false;
         sec.rows.forEach(r => {
@@ -2079,7 +2081,7 @@ function drawNightCrystalRouteMap(ctx, project) {
                 setNcFont(ctx, fitNcFontSize(ctx, r.text, leftW - 24, 16, "bold", 10),
                     "bold");
                 ctx.fillText(r.text, leftX + 12, ty + 12);
-                ty += 32;
+                ty += 28;
                 return;
             }
             if (r.kind === "remark") {
@@ -2088,7 +2090,7 @@ function drawNightCrystalRouteMap(ctx, project) {
                 setNcFont(ctx, 12.5);
                 wrapLines(ctx, r.text, leftW - 24).forEach(line => {
                     if (ty <= ttBottom - 18) ctx.fillText(line, leftX + 12, ty + 9);
-                    ty += 19;
+                    ty += 17;
                 });
                 return;
             }
@@ -2096,18 +2098,18 @@ function drawNightCrystalRouteMap(ctx, project) {
             if (!half || !half.time) return;
             if (alt) {
                 ctx.fillStyle = "#e3e3e3";
-                ctx.fillRect(leftX + 118, ty, leftW - 130, 36);
+                ctx.fillRect(leftX + 118, ty, leftW - 130, 30);
             }
             alt = !alt;
             ctx.fillStyle = "#000";
             ctx.textAlign = "left";
             setNcFont(ctx, 19);
             const timeText = half.time.replace(/\s*-\s*.*$/, "");
-            ctx.fillText(timeText, leftX + 26, ty + 19);
+            ctx.fillText(timeText, leftX + 26, ty + 16);
             if (/^0[0-3]:/.test(timeText)) {
                 ctx.fillStyle = "#f5c400";
                 ctx.beginPath();
-                ctx.arc(leftX + 15, ty + 18, 7, Math.PI * 0.35, Math.PI * 1.65);
+                ctx.arc(leftX + 15, ty + 15, 7, Math.PI * 0.35, Math.PI * 1.65);
                 ctx.fill();
                 ctx.fillStyle = "#000";
             }
@@ -2115,9 +2117,9 @@ function drawNightCrystalRouteMap(ctx, project) {
                 ctx.textAlign = "center";
                 setNcFont(ctx, 25);
                 ctx.fillText(half.freq.replace(/-/g, " - "),
-                    leftX + 118 + (leftW - 130) / 2, ty + 19);
+                    leftX + 118 + (leftW - 130) / 2, ty + 16);
             }
-            ty += 38;
+            ty += 32;
         });
         ty += 8;
     });
@@ -2125,8 +2127,8 @@ function drawNightCrystalRouteMap(ctx, project) {
 
     /* 左欄：八達通轉乘優惠 */
     const interchange = String(project.interchangeText || "").trim();
-    if (interchange && ly < bodyBottom - 220) {
-        const boxH = Math.min(bodyBottom - 90 - ly, 520);
+    if (interchange && ly < bodyBottom - 170) {
+        const boxH = Math.min(bodyBottom - 76 - ly, 360);
         ctx.strokeStyle = "#b9b9b9";
         ctx.lineWidth = 1.6;
         roundRect(ctx, leftX, ly, leftW, boxH, 8);
@@ -2142,14 +2144,14 @@ function drawNightCrystalRouteMap(ctx, project) {
         interchange.split("\n").forEach(raw => {
             wrapLines(ctx, raw.trim(), leftW - 24).forEach(line => {
                 if (iy < ly + boxH - 16) ctx.fillText(line, leftX + 12, iy);
-                iy += 21;
+                iy += 19;
             });
         });
         ly += boxH + 14;
     }
 
     /* 您在此＋生效日期 */
-    const hereBaseY = bodyBottom - 34;
+    const hereBaseY = bodyBottom - 30;
     ctx.fillStyle = COL.signRed;
     ctx.beginPath();
     ctx.arc(leftX + 14, hereBaseY, 12, 0, Math.PI * 2); ctx.fill();
@@ -2173,11 +2175,11 @@ function drawNightCrystalRouteMap(ctx, project) {
     /* 底部小字 */
     ctx.fillStyle = "#444";
     ctx.textAlign = "left";
-    setNcFont(ctx, 13.5);
+    setNcFont(ctx, 12);
     ctx.fillText("十二歲以下小童可獲半價乘車優惠  Half fare for persons aged below 12",
-        M, H - 38);
+        M, H - 30);
     ctx.fillText("編定班次將因交通情況或車務調動而作適當調整，恕不另行通知  Scheduled departures may be adjusted subject to traffic conditions without prior notice",
-        M, H - 16);
+        M, H - 12);
 }
 
 /* 路線圖款式註冊表：新增款式只需在此登記 id／名稱／尺寸／繪圖函數，
@@ -2187,7 +2189,7 @@ const ROUTE_MAP_STYLES = [
     { id: "classic", label: "現行款", width: PAGE.width,
       height: PAGE.height, draw: drawClassicRouteMap },
     { id: "night-crystal", label: "九巴夜水晶（試行）", width: 954,
-      height: 2000, draw: drawNightCrystalRouteMap }
+      height: 1346, draw: drawNightCrystalRouteMap }
 ];
 function routeMapStyle(project) {
     const id = project && project.mapStyle;
