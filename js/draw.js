@@ -1783,9 +1783,8 @@ function fitNcFontSize(ctx, text, maxWidth, baseSize, weight, minSize) {
 
 function drawNightCrystalRouteMap(ctx, project) {
     if (ctx.setGroup) ctx.setGroup("夜水晶路線圖");
-    /* 參考圖 1063×1500（約 A 系比例 1:1.411）：保留 954 闊，
-       高度按比例調整為 1346，方便 A4 直向印刷。 */
-    const W = 954, H = 1346, M = 28;
+    /* 固定 954×2000（約 1:2.10），接近夜水晶實物長條比例。 */
+    const W = 954, H = 2000, M = 28;
     /* 方向：去程為主（終點＝底部總站）；無去程用回程 */
     let entries = (project.outbound || []).slice();
     let origin = project.terminusTop || { tc: "", en: "" };
@@ -1870,7 +1869,7 @@ function drawNightCrystalRouteMap(ctx, project) {
         if (e.type === "section") { boundaries.push(travel.length); return; }
         travel.push(e);
     });
-    const showLabels = travel.length <= 42;
+    const showLabels = travel.length <= 55;
     const rows = []; /* {kind:stop|label, entry, travelIdx, district} */
     let lastDistrict = null;
     travel.forEach((e, i) => {
@@ -2189,7 +2188,7 @@ const ROUTE_MAP_STYLES = [
     { id: "classic", label: "現行款", width: PAGE.width,
       height: PAGE.height, draw: drawClassicRouteMap },
     { id: "night-crystal", label: "九巴夜水晶（試行）", width: 954,
-      height: 1346, draw: drawNightCrystalRouteMap }
+      height: 2000, draw: drawNightCrystalRouteMap }
 ];
 function routeMapStyle(project) {
     const id = project && project.mapStyle;
