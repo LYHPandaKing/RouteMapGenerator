@@ -2132,6 +2132,27 @@ function drawNightCrystalRouteMap(ctx, project) {
     };
     const mergedItems = ncTimetableGroups(project);
     const ttHeaderH = 34, ttSubH = 42, ttGap = 12;
+    /* 星期標題幾何（跟原版）：中文首三字剛好去到格內小時鐘
+       12 點分針（即時鐘中心），時鐘中心同時對正下方具體時間
+       xx:xx 的冒號；英文高度為中文三分之二，底線與中文對齊。
+       中文基準 18px、英文 12px；標題太長時整組按比例縮細，
+       三者關係不變。 */
+    const ttBoxX = leftX + 8, ttBoxW = leftW - 16;
+    let ttTitleTcSize = 18;
+    mergedItems.forEach(({ titles }) => titles.forEach(title => {
+        const { tc, en } = splitTtTitle(title);
+        setNcFont(ctx, 18);
+        const tcW18 = ctx.measureText(tc).width;
+        setNcFont(ctx, 12);
+        const enW12 = en ? ctx.measureText(en).width : 0;
+        const total18 = tcW18 + (en ? 6 + enW12 : 0);
+        if (total18 > ttBoxW - 20)
+            ttTitleTcSize = Math.min(ttTitleTcSize,
+                18 * (ttBoxW - 20) / total18);
+    }));
+    ttTitleTcSize = Math.max(11, ttTitleTcSize);
+    const ttTitleEnSize = ttTitleTcSize * 2 / 3;
+    const ttClockCx = ttBoxX + 10 + ttTitleTcSize * 3;
     let ttRowH = 32;
     /* 時間表欄高跟隨動態高度：預留轉乘優惠與「您在此」，
        行高可由 32 縮至 23 遷就較短的圖。 */
@@ -2176,7 +2197,7 @@ function drawNightCrystalRouteMap(ctx, project) {
     let ty = ly + 58;
     const ttBottom = ly + ttH - 8;
     mergedItems.forEach(({ titles, items, hasFreq }, secIdx) => {
-        const boxX = leftX + 8, boxW = leftW - 16;
+        const boxX = ttBoxX, boxW = ttBoxW;
         const headH = ttHeaderH * Math.max(1, titles.length);
         const boxH = headH + (hasFreq ? ttSubH : 6) +
             items.reduce((m, it) => m + (it.kind === "remark" ? 34 : ttRowH), 0) + 10;
@@ -2191,13 +2212,15 @@ function drawNightCrystalRouteMap(ctx, project) {
             const { tc, en } = splitTtTitle(title);
             ctx.fillStyle = timetableTitleColor(title);
             ctx.textAlign = "left";
-            setNcFont(ctx, fitNcFontSize(ctx, tc, boxW * 0.52, 20, "", 12));
+            setNcFont(ctx, ttTitleTcSize);
             ctx.fillText(tc, boxX + 10, cy + ttHeaderH / 2 + 1);
             const tcW = ctx.measureText(tc).width;
             if (en) {
-                setNcFont(ctx, fitNcFontSize(ctx, en,
-                    boxW - 24 - tcW, 17, "", 9));
-                ctx.fillText(en, boxX + 16 + tcW, cy + ttHeaderH / 2 + 1);
+                /* 英文高度＝中文三分之二，底線與中文對齊 */
+                setNcFont(ctx, ttTitleEnSize);
+                ctx.fillText(en, boxX + 16 + tcW,
+                    cy + ttHeaderH / 2 + 1 +
+                    (ttTitleTcSize - ttTitleEnSize) * 0.35);
             }
             cy += ttHeaderH;
         });
@@ -2212,18 +2235,19 @@ function drawNightCrystalRouteMap(ctx, project) {
         if (!titles.length) cy += ttHeaderH;
         const freqX = boxX + 118, freqW = boxW - 130;
         if (hasFreq) {
-            /* 小時鐘（9:00）＋班次（分鐘）／Freq. (minutes) */
+            /* 小時鐘（9:00）＋班次（分鐘）／Freq. (minutes)；
+               時鐘中心＝星期中文首三字末端，亦對正時間冒號 */
             ctx.strokeStyle = "#555";
             ctx.lineWidth = 1.4;
             ctx.lineCap = "round";
             ctx.beginPath();
-            ctx.arc(boxX + 62, cy + ttSubH / 2, 11, 0, Math.PI * 2);
+            ctx.arc(ttClockCx, cy + ttSubH / 2, 11, 0, Math.PI * 2);
             ctx.stroke();
             ctx.beginPath();
-            ctx.moveTo(boxX + 62, cy + ttSubH / 2);
-            ctx.lineTo(boxX + 62, cy + ttSubH / 2 - 8);
-            ctx.moveTo(boxX + 62, cy + ttSubH / 2);
-            ctx.lineTo(boxX + 56, cy + ttSubH / 2);
+            ctx.moveTo(ttClockCx, cy + ttSubH / 2);
+            ctx.lineTo(ttClockCx, cy + ttSubH / 2 - 8);
+            ctx.moveTo(ttClockCx, cy + ttSubH / 2);
+            ctx.lineTo(ttClockCx - 6, cy + ttSubH / 2);
             ctx.stroke();
             ctx.lineCap = "butt";
             ctx.fillStyle = "#000";
@@ -2264,23 +2288,34 @@ function drawNightCrystalRouteMap(ctx, project) {
             }
             if (half.freq) alt = !alt;
             const timeText = half.time.replace(/\s*-\s*.*$/, "").trim();
-            if (/^0[0-3]:/.test(timeText)) {
-                ctx.fillStyle = "#1b2a6b";
-                roundRect(ctx, boxX + 7, cy + ttRowH / 2 - 8, 16, 16, 3);
-                ctx.fill();
-                ctx.fillStyle = "#ffd400";
-                ctx.beginPath();
-                ctx.arc(boxX + 15, cy + ttRowH / 2, 5.5, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.fillStyle = "#1b2a6b";
-                ctx.beginPath();
-                ctx.arc(boxX + 18, cy + ttRowH / 2 - 1.5, 4.6, 0, Math.PI * 2);
-                ctx.fill();
-            }
             ctx.fillStyle = "#000";
             ctx.textAlign = "left";
             setNcFont(ctx, ttRowH < 28 ? 17 : 19);
-            ctx.fillText(timeText, boxX + 30, cy + ttRowH / 2 + 1);
+            /* 時間冒號中心對正上方小時鐘中心（分針垂直線） */
+            const colonIdx = timeText.indexOf(":");
+            const timeX = colonIdx >= 0
+                ? ttClockCx -
+                    ctx.measureText(timeText.slice(0, colonIdx)).width -
+                    ctx.measureText(":").width / 2
+                : boxX + 30;
+            if (/^0[0-3]:/.test(timeText)) {
+                const moonX = Math.max(boxX + 5,
+                    Math.min(boxX + 16, timeX - 24));
+                ctx.fillStyle = "#1b2a6b";
+                roundRect(ctx, moonX, cy + ttRowH / 2 - 8, 16, 16, 3);
+                ctx.fill();
+                ctx.fillStyle = "#ffd400";
+                ctx.beginPath();
+                ctx.arc(moonX + 8, cy + ttRowH / 2, 5.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = "#1b2a6b";
+                ctx.beginPath();
+                ctx.arc(moonX + 11, cy + ttRowH / 2 - 1.5, 4.6,
+                    0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = "#000";
+            }
+            ctx.fillText(timeText, timeX, cy + ttRowH / 2 + 1);
             if (half.freq) {
                 ctx.textAlign = "center";
                 setNcFont(ctx, ttRowH < 28 ? 21 : 25);
