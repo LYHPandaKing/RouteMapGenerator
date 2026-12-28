@@ -446,6 +446,9 @@ function abbrEn(name,tcName){
   .replace(/[–—]/g,"-").replace(/\s+/g," ").trim();
  EN_DISPLAY_ABBR.forEach(function(r){
   t=t.split(r[0]).join(r[1]); });
+ /* 官方縮寫寫法 GOV'T（觀塘官立小學 KWUN TONG GOV'T，
+    Lo 2026-12-28）：資料寫 GOVT／GOV'T／GOV’T 一律統一 */
+ t=t.replace(/\bGOV['’]?T\b/g,"GOV'T");
  /* BBI-WONG TAI SIN 呢類無空格連字號分隔，顯示分開詞 */
  t=t.replace(/([A-Z0-9])-([A-Z])/g,"$1 $2");
  return t;
@@ -458,7 +461,7 @@ function genericAbbrEn(t){
   ["STREET","ST"],["ROAD","RD"],["AVENUE","AVE"],["STATION","STN"],
   ["INTERNATIONAL","INTL"],["UNIVERSITY","UNIV"],["HOSPITAL","HOSP"],
   ["SECONDARY SCHOOL","SEC SCH"],["PRIMARY SCHOOL","PRI SCH"],
-  ["GOVERNMENT","GOVT"],["BUS TERMINUS","BUS TERM"],
+  ["GOVERNMENT","GOV'T"],["BUS TERMINUS","BUS TERM"],
   ["HONG KONG","HK"]];
  var n=0;
  reps.forEach(function(r){
@@ -549,14 +552,28 @@ function enPages(name,tcName){
    return [parts[0]+"\n"+parts[1]];
   t=parts.join(" ");
  }
+ /* 下邨／上邨公園官方分頁（牛頭角下邨公園，Lo 2026-12-28）：
+    中文 牛頭角下邨|公園；英文 LOWER^NGAU TAU KOK EST|PARK
+    ——LOWER／UPPER 自成一行、邨名縮 EST、PARK 另起一頁，
+    唔按填滿 17 字元斬開地區名。 */
+ var ep=t.match(/^(LOWER|UPPER) (.+) ESTATE PARK$/);
+ if(ep&&(ep[2]+" EST").length<=17)
+  return [ep[1]+"\n"+ep[2]+" EST","PARK"];
  var best=enLayout(t);
  if(t.length>17){
+  /* 先只縮 GOVERNMENT→GOV'T：夠入一頁就唔好再縮
+     PRIMARY／SECONDARY SCHOOL（KWUN TONG GOV'T^
+     PRIMARY SCHOOL，唔係 KWUN TONG^GOVT PRI SCH） */
+  var cands=[];
+  if(/\bGOVERNMENT\b/.test(t))
+   cands.push(t.replace(/\bGOVERNMENT\b/g,"GOV'T"));
   var ab=genericAbbrEn(t);
-  if(ab.count&&ab.text!==t){
-   var alt=enLayout(ab.text);
+  if(ab.count&&ab.text!==t&&cands.indexOf(ab.text)<0) cands.push(ab.text);
+  cands.forEach(function(ct){
+   var alt=enLayout(ct);
    var bp=Math.ceil(best.lines.length/2), ap=Math.ceil(alt.lines.length/2);
    if(ap<bp||(best.phraseBreak>0&&!alt.phraseBreak&&ap<=bp)) best=alt;
-  }
+  });
  }
  var pages=[];
  for(var i=0;i<best.lines.length;i+=2)

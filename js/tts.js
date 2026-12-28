@@ -348,7 +348,7 @@ var EN_SAY = {
   st: "Street", rd: "Road", est: "Estate", ctr: "Centre",
   sch: "School", opp: "opposite", ltd: "Limited",
   no: "number", dr: "Doctor", ave: "Avenue",
-  bldg: "Building", dept: "Department", govt: "Government",
+  bldg: "Building", dept: "Department", govt: "Government", "gov't": "Government",
   hosp: "Hospital", univ: "University", intl: "International"
 };
 function speakEnName(s) {
@@ -397,6 +397,7 @@ function expandEnAbbr(s) {
   return String(s || "")
     .replace(/\s*&\s*/g, " and ")
     .replace(/\bKLN\b/g, "Kowloon")
+    .replace(/\bGov['’]?t\b/gi, "Government")
     .replace(/\bHK\b/g, "Hong Kong")
     .replace(/\bHK\s+PolyU\b/gi, "Hong Kong Polytechnic University")
     .replace(/\bPolyU\b/gi, "Hong Kong Polytechnic University")
