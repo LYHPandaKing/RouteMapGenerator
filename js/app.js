@@ -1009,6 +1009,46 @@ function annEsc(s) {
         c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;",
                 '"': "&quot;", "'": "&#39;" }[c]));
 }
+/* 清單藍字「朗讀」只喺朗讀同顯示有出入先顯示（Lo 2026-12-28）：
+   分頁符 |／^、標點、空格、全半形唔算出入；中英邊樣唔同
+   先列邊樣（例如顯示 BBI、朗讀 Bus-bus Interchange 只列英文）。
+   用有效值比較，自訂文字改到一致一樣會收起。 */
+function annNorm(s) {
+    return String(s == null ? "" : s)
+        .replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+        .toUpperCase()
+        .replace(/[\s|^·‧・\-–—_\/\\,，、:：;；.。()（）\[\]【】「」『』'"'’‘&＋+]/g, "");
+}
+function annSpeakDiff(it, auto) {
+    const obj = (it.entry ? it.entry.ann : it.obj) || {};
+    const eff = (kind, lang, autoVal) =>
+        (obj[kind] && obj[kind][lang]) || autoVal || "";
+    if (it.kind !== "stop") {
+        const t = eff("speak", "yue", auto.speakTc);
+        return t.length > 42 ? t.slice(0, 42) + "…" : t;
+    }
+    const parts = [];
+    const dispTc = eff("disp", "yue", auto.dispTc);
+    const speakTc = eff("speak", "yue", auto.speakTc);
+    if (annNorm(speakTc) !== annNorm(dispTc)) parts.push(speakTc);
+    const dispZh = eff("disp", "zh", dispTc);
+    const speakZh = eff("speak", "zh", speakTc);
+    if (annNorm(speakZh) !== annNorm(dispZh) &&
+        annNorm(speakZh) !== annNorm(speakTc))
+        parts.push("普通話 " + speakZh);
+    const dispEn = eff("disp", "en", auto.dispEn);
+    const speakEn = eff("speak", "en", auto.speakEn);
+    if (speakEn && annNorm(speakEn) !== annNorm(dispEn))
+        parts.push(speakEn);
+    return parts.join(" · ");
+}
+function annDispEff(it, auto) {
+    const obj = (it.entry ? it.entry.ann : it.obj) || {};
+    const eff = (kind, lang, autoVal) =>
+        (obj[kind] && obj[kind][lang]) || autoVal || "";
+    return { tc: eff("disp", "yue", auto.dispTc),
+             en: eff("disp", "en", auto.dispEn) };
+}
 function renderAnnEditor() {
     const tabsEl = $("annTabs"), listEl = $("annList");
     if (!tabsEl || !listEl || !APP.project) return;
@@ -1040,13 +1080,16 @@ function renderAnnEditor() {
         const mod = annHasCustom(it.entry ? it.entry.ann : it.obj);
         const row = document.createElement("div");
         row.className = "ann-row";
+        const dispEff = annDispEff(it, auto);
+        const speakDiff = annSpeakDiff(it, auto);
         row.innerHTML =
             (mod ? '<span class="ann-badge">已修改</span>' : "") +
             `<div class="ann-name">${annTab === "welcome" ? "" : (n + 1) + ". "}${annEsc(it.name)}</div>` +
-            `<div class="ann-auto"><span class="d">顯示 ${annEsc(auto.dispTc)}` +
-                (auto.dispEn ? " · " + annEsc(auto.dispEn) : "") + "</span><br>" +
-                `<span class="s">朗讀 ${annEsc(auto.speakTc.length > 42
-                    ? auto.speakTc.slice(0, 42) + "…" : auto.speakTc)}</span></div>`;
+            `<div class="ann-auto"><span class="d">顯示 ${annEsc(dispEff.tc)}` +
+                (dispEff.en ? " · " + annEsc(dispEff.en) : "") + "</span>" +
+                (speakDiff
+                    ? `<br><span class="s">朗讀 ${annEsc(speakDiff)}</span>`
+                    : "") + "</div>";
         row.addEventListener("click", () => {
             annOpen = annOpen === it.key ? null : it.key;
             renderAnnEditor();
