@@ -293,7 +293,18 @@ function abbrTc(name){
    闊度分頁，拉丁詞唔斬開（唔再 ME|GABOX）。 */
 function tcPages(name){
  var t=abbrTc(name); if(!t) return [];
- var segs=t.split(/[,，/／\-–—·‧、]+/).map(function(x){return x.trim();})
+ /* 中間點分兩種：屋苑名入面嘅點（新蒲崗譽・港灣、
+    御金·國峯、水藍‧天岸）係名稱一部分，唔可以喺點前後
+    分頁將「譽」同「・港灣」斬開，要成個名一齊；
+    兩個完整地點之間嘅點（落馬洲站 ‧ 福田口岸，前段以
+    站／道／街等設施詞結尾）先係分隔，點唔顯示。
+    「·」字庫冇字形，統一用有字形嘅「‧」。 */
+ t=t.replace(/·/g,"‧");
+ t=t.replace(/([・‧])/g,function(m,dot,off,whole){
+  var before=whole.slice(0,off).split(/[,，/／\-–—、]/).pop();
+  return /(站|道|街|路|里|巷|碼頭|總站|交匯處|隧道|大橋)$/.test(before)
+   ?"," :dot; });
+ var segs=t.split(/[,，/／\-–—、]+/).map(function(x){return x.trim();})
   .filter(Boolean);
  if(segs.length>1){
   var total=segs.reduce(function(a,x){return a+tcLen(x);},0);
@@ -302,7 +313,26 @@ function tcPages(name){
   segs.forEach(function(x){ out=out.concat(tcPages(x)); });
   return out;
  }
- if(!/[\x00-\xff]/.test(t)) return tcPagesCjk(t);
+ if(!/[\x00-\xff]/.test(t)){
+  var pages=tcPagesCjk(t);
+  if(/[・‧]/.test(t)&&pages.length>1){
+   /* 保留點分頁若要斬開點前後嘅名（科進路海|鑽‧天賦海灣
+      斬開海鑽），寧願唔顯示點、成個名乾淨分頁。地區名
+      之後得一字先係名（新蒲崗譽・港灣）唔算斬開。 */
+   var chars=Array.from(t), cuts=[], acc=0;
+   pages.slice(0,-1).forEach(function(p){
+    acc+=Array.from(p).length; cuts.push(acc); });
+   var bad=cuts.some(function(cut){
+    return chars.some(function(c,i){
+     if(!/[・‧]/.test(c)) return false;
+     var pre=i-2;
+     DISTRICTS.forEach(function(d){
+      if(t.indexOf(d[0])===0&&i===d[0].length+1) pre=i-1; });
+     return cut>pre&&cut<i+3; }); });
+   if(bad) return tcPagesCjk(t.replace(/[・‧]/g,""));
+  }
+  return pages;
+ }
  if(tcLen(t)<=6) return [t];
  var units=t.match(/[A-Za-z0-9+]+|[^A-Za-z0-9+]/g)||[];
  var n=units.length, dp=[], back=[];
@@ -367,6 +397,9 @@ function tcPagesCjk(t){
    /* 方位字＋邨／苑、數字字母＋樓座期不可分 */
    if(/[上下東西南北新舊]$/.test(before)&&/^[邨苑村]/.test(chars[cut]||""))
     score-=60;
+   /* 唔好喺中間點前後分頁（譽|・港灣、譽・|港灣） */
+   if(/[・‧]/.test(chars[cut]||"")||/[・‧]/.test(chars[cut-1]||""))
+    score-=200;
    if(cut-start===1||chars.length-cut===1) score-=50;
    if(score>bestScore){ bestScore=score; best=cut; }
   }
@@ -409,7 +442,7 @@ var EN_DISPLAY_ABBR=[
 function abbrEn(name,tcName){
  var t=parenEn(String(name||""),true,tcName).toUpperCase()
   .replace(/[,/／]/g," ").replace(/\s-\s/g," ")
-  .replace(/[·‧]/g,".")
+  .replace(/[·・‧]/g,".")
   .replace(/[–—]/g,"-").replace(/\s+/g," ").trim();
  EN_DISPLAY_ABBR.forEach(function(r){
   t=t.split(r[0]).join(r[1]); });

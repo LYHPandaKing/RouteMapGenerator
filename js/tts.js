@@ -271,7 +271,7 @@ function parenEn(name,mark,tcName){
 }
 function cleanTc(s) {
   return parenTc(String(s || "")).replace(/[,，]/g, "，")
-    .replace(/\s*[/／·‧]\s*/g, "、")
+    .replace(/\s*[/／·・‧]\s*/g, "、")
     .replace(/\s+/g, " ").trim();
 }
 /* 英文朗讀改寫（只改送入 TTS 嘅文字，顯示站名不變）：
