@@ -91,7 +91,7 @@ function enLineCols(line){
    移出、新頁同時由下升入，非最後頁只短暫停留。
    歡迎詞只顯示路線號：中文／普通話全形，英文普通大小。
    站名中文最長 6 字：合理簡稱縮到 6 字或以下，否則按詞組多頁；
-   英文雙行 5x7（每行 17 字元），簡稱後仍放唔落就轉頁。
+   英文雙行 5x7（每行 16 字元），簡稱後仍放唔落就轉頁。
    唔顯示「下一站」三字，直接顯示站名。 */
 var steps=[], enabled=false, curKey="", phaseStart=0, RISE=960, BLANK=550;
 
@@ -130,6 +130,8 @@ var DISTRICTS=[
  ["油麻地","Yau Ma Tei"],["九龍塘","Kowloon Tong"],["石硤尾","Shek Kip Mei"],
  ["長洲","Cheung Chau"],["梅窩","Mui Wo"],["大澳","Tai O"]];
 function districtPrefix(t){
+ /* 登記例外：荃灣馬頭壩道地區名保留（泛稱路名要消歧義） */
+ if(t.indexOf("荃灣馬頭壩道")===0) return null;
  var best=null;
  DISTRICTS.forEach(function(d){
   if(t.indexOf(d[0])!==0) return;
@@ -144,7 +146,7 @@ function tcAnalyze(name,noDistrict){
  /* 異體字正字化（廣埸→廣場、德褔→德福、大菴→大庵）：
     點陣字庫冇異體字會出方框，朗讀亦未必識讀；
     方括號註記（[上午特別路線]）係資料註記，唔係站名。 */
- var text=String(name||"").replace(/埸/g,"場").replace(/褔/g,"福")
+ var text=String(name||"").replace(/䃟/g,"石散").replace(/埸/g,"場").replace(/褔/g,"福")
   .replace(/菴/g,"庵").replace(/\[[^\]]*\]|【[^】]*】/g,"")
   .replace(/[（(]([^）)]*)[）)]/g,
   function(m,c,off,whole){
@@ -180,7 +182,7 @@ function tcAnalyze(name,noDistrict){
     if(prevEssential&&!essential) act="drop";
     else if(essential) act="keep";
     else if(Array.from(before+c+after).length<=6) act="keep";
-    else if(before.length>=3&&/(站|總站|交匯處|轉車站|碼頭|機場|隧道|大橋|中心|廣場|公園|醫院|大學|學院|中學|小學)$/.test(before))
+    else if(before.length>=3&&/(站|總站|交匯處|轉車站|碼頭|機場|隧道|大橋|中心|廣場|公園|醫院|大學|學院|中學|小學|城|大廈)$/.test(before))
      act="drop";
     else act="keep";
    }
@@ -273,13 +275,26 @@ function abbrTc(name){
   ["香港教育大學","教育大學"],["香港浸會大學","浸會大學"],
   ["香港城市大學","城市大學"],["香港都會大學","都會大學"],
   ["香港恒生大學","恒生大學"],["香港樹仁大學","樹仁大學"],
-  ["官立中學","官中"],["官立小學","官小"],["夫人",""],
+  ["官立中學","官中"],["官立小學","官小"],
   ["巴士轉乘站","轉車站"],["巴士總站","總站"],
   ["公共運輸交匯處","運輸交匯處"],["游泳池","泳池"],
-  ["社區會堂","會堂"],["紀念",""],["國際",""],["香港",""]
+  ["社區會堂","會堂"]
  ];
  for(var i=0;i<reps.length&&tcLen(t)>6;i++)
   t=t.split(reps[i][0]).join(reps[i][1]);
+ /* 通用刪字（夫人／紀念／國際／香港）係專名性簡稱，唔可以
+    通用亂刪（模擬器發現 2026-12-28）：刪完入到 6 字先套用，
+    登記例外保留全名分頁（麥理浩夫人度假村）；香港仔／香港站
+    嘅「香港」係地名本身，唔刪。戴麟趾夫人診所→戴麟趾診所
+    刪完入到，先成立。 */
+ if(tcLen(t)>6&&t.indexOf("麥理浩夫人")<0){
+  ["夫人","紀念","國際"].forEach(function(w){
+   if(tcLen(t)>6){ var cand=t.split(w).join("");
+    if(cand!==t&&tcLen(cand)<=6) t=cand; } });
+  if(tcLen(t)>6&&!/^香港(仔|站|島)/.test(t)){
+   var cand2=t.split("香港").join("");
+   if(cand2!==t&&tcLen(cand2)<=6) t=cand2; }
+ }
  if(tcLen(t)>6) t=t.replace(/第([一二三四五六七八九十])(期|座|期工程)/g,"$1$2");
  if(tcLen(t)>6&&/中學$/.test(t)) t=t.replace(/中學$/,"中");
  if(tcLen(t)>6&&/小學$/.test(t)) t=t.replace(/小學$/,"小");
@@ -299,7 +314,7 @@ function tcPages(name){
     兩個完整地點之間嘅點（落馬洲站 ‧ 福田口岸，前段以
     站／道／街等設施詞結尾）先係分隔，點唔顯示。
     「·」字庫冇字形，統一用有字形嘅「‧」。 */
- t=t.replace(/·/g,"‧");
+ t=t.replace(/[·．]/g,"‧");
  t=t.replace(/([・‧])/g,function(m,dot,off,whole){
   var before=whole.slice(0,off).split(/[,，/／\-–—、]/).pop();
   return /(站|道|街|路|里|巷|碼頭|總站|交匯處|隧道|大橋)$/.test(before)
@@ -375,7 +390,7 @@ function tcPagesCjk(t){
   "廣場","公園","商場","市場","花園","別墅","大廈","屋苑","新村",
   "教堂","寺廟","紀念館","博物館","展覽館","游泳池","泳池","球場",
   "停車場","貨櫃碼頭","工業邨","科學園","數碼港","主題公園",
-  "鄉議局","綜合大樓","創紀之城","舊生會","紀念中學","公學","書院",
+  "鄉議局","綜合大樓","訓練中心","訓練","夫人","度假村","海濱公園","機場快綫","創紀之城","舊生會","紀念中學","公學","書院",
   "邨","苑","閣","軒","庭","居","樓","座","期","站","街","道","路",
   "里","巷","橋","堂","校","園","灣","角","坪","圍","村","台","臺","邸"];
  for(var p=0;p<n-1;p++){
@@ -469,7 +484,7 @@ function genericAbbrEn(t){
    function(){ n++; return r[1]; }); });
  return {text:t,count:n};
 }
-/* 英文分行按名稱性質分類（Lo 2026-12-28），唔係填滿 17 字元：
+/* 英文分行按名稱性質分類（Lo 2026-12-28），唔係填滿 16 字元：
    屯門公路轉車站 TUEN MUN ROAD^BBI（路名一類、轉車站一類，
    即使一行啱啱放得落都要分行）；香港黃金海岸
    HONG KONG^GOLD COAST（香港一類、黃金海岸一類）；
@@ -504,14 +519,22 @@ function enBreakCost(words,i){
   cost-=70;
  if(before==="HONG KONG"||before.endsWith(" HONG KONG")) cost-=70;
  if(after==="HONG KONG"||after.indexOf("HONG KONG ")===0) cost-=70;
- if(/^(STREET|ROAD|AVENUE|LANE|DRIVE|CRESCENT|ESTATE|HOUSE|COURT|GARDEN|PLAZA|CENTRE|CENTER|STATION)$/.test(next))
-  cost+=45;
+ /* 構成邊界優先（模擬器發現 2026-12-28）：邨／樓／苑等
+    性質詞自成第二行係官方做法（CHEUNG HANG^ESTATE 孤行
+    都照分），唔再罰孤行；街道路名跟名稱（YAU SAN STREET
+    一行放得落唔分），要分時亦唔斬開地區名詞組。 */
+ if(/^(ESTATE|HOUSE|COURT|GARDEN|PLAZA|CENTRE|CENTER|STATION|TERMINUS)$/.test(next))
+  cost-=55;
+ /* 樓名之後係邨名構成邊界（FU ON HOUSE^TAI WO HAU EST）；
+    路名之後係地區名亦係邊界（MA TAU PA ROAD^TSUEN WAN） */
+ if(/^(HOUSE|HSE|ROAD|STREET|AVENUE|DRIVE)$/.test(prev)) cost-=80;
+ if(/^(ROAD|STREET|AVENUE|DRIVE)$/.test(next)) cost+=60;
  return cost;
 }
 function enLayout(t){
  var words=[];
  t.split(/\s+/).forEach(function(w){
-  while(w.length>17){ words.push(w.slice(0,17)); w=w.slice(17); }
+  while(w.length>16){ words.push(w.slice(0,16)); w=w.slice(16); }
   if(w) words.push(w);
  });
  if(!words.length) return {lines:[],cost:0};
@@ -519,8 +542,8 @@ function enLayout(t){
  for(var i=1;i<words.length;i++)
   if(/^(BBI|TERMINUS|INTERCHANGE)$/.test(words[i])&&
      /^(ROAD|STREET|AVENUE|DRIVE)$/.test(words[i-1])) forced.push(i);
- if(t.length<=17&&!forced.length) return {lines:[t],cost:0,phraseBreak:0};
- /* DP 分行：每行 ≤17，成本＝唔平衡＋斬開詞組－性質邊界 */
+ if(t.length<=16&&!forced.length) return {lines:[t],cost:0,phraseBreak:0};
+ /* DP 分行：每行 ≤16，成本＝唔平衡＋斬開詞組－性質邊界 */
  var n=words.length, dp=[], back=[];
  for(var a=0;a<=n;a++){ dp.push(Infinity); back.push(-1); }
  dp[0]=0;
@@ -529,9 +552,9 @@ function enLayout(t){
   var line="";
   for(var c=b;c<n;c++){
    line=line?line+" "+words[c]:words[c];
-   if(line.length>17) break;
+   if(line.length>16) break;
    if(forced.some(function(f){return f>b&&f<=c;})) continue;
-   var cost=dp[b]+Math.pow(17-line.length,2)+25;
+   var cost=dp[b]+Math.pow(16-line.length,2)+25;
    if(c+1<n) cost+=enBreakCost(words,c+1);
    if(cost<dp[c+1]){ dp[c+1]=cost; back[c+1]=b; }
   }
@@ -548,31 +571,44 @@ function enPages(name,tcName){
  if(t.indexOf("\u0001")>=0){
   var parts=t.split("\u0001").map(function(s){return s.trim();})
    .filter(Boolean);
-  if(parts.length===2&&parts.join(" ").length>17&&parts[0].length<=17&&parts[1].length<=17)
+  if(parts.length===2&&parts.join(" ").length>16&&parts[0].length<=16&&parts[1].length<=16)
    return [parts[0]+"\n"+parts[1]];
+  /* 括號分校名一行放得落保留括號（IVE (HAKING WONG)） */
+  if(parts.length===2&&(parts[0]+" ("+parts[1]+")").length<=16)
+   return [parts[0]+" ("+parts[1]+")"];
+  if(parts.length===2&&parts[0].length<=8&&
+     ("("+parts[1]+")").length<=16)
+   return [parts[0]+"\n("+parts[1]+")"];
   t=parts.join(" ");
  }
  /* 下邨／上邨公園官方分頁（牛頭角下邨公園，Lo 2026-12-28）：
     中文 牛頭角下邨|公園；英文 LOWER^NGAU TAU KOK EST|PARK
     ——LOWER／UPPER 自成一行、邨名縮 EST、PARK 另起一頁，
-    唔按填滿 17 字元斬開地區名。 */
+    唔按填滿 16 字元斬開地區名。 */
  var ep=t.match(/^(LOWER|UPPER) (.+) ESTATE PARK$/);
- if(ep&&(ep[2]+" EST").length<=17)
+ if(ep&&(ep[2]+" EST").length<=16)
   return [ep[1]+"\n"+ep[2]+" EST","PARK"];
  var best=enLayout(t);
- if(t.length>17){
+ if(t.length>16){
   /* 先只縮 GOVERNMENT→GOV'T：夠入一頁就唔好再縮
      PRIMARY／SECONDARY SCHOOL（KWUN TONG GOV'T^
      PRIMARY SCHOOL，唔係 KWUN TONG^GOVT PRI SCH） */
   var cands=[];
   if(/\bGOVERNMENT\b/.test(t))
    cands.push(t.replace(/\bGOVERNMENT\b/g,"GOV'T"));
+  /* 最小縮寫候選：只縮 ESTATE→EST（FU ON HOUSE 保留） */
+  if(/\bESTATE\b/.test(t))
+   cands.push(t.replace(/\bESTATE\b/g,"EST"));
   var ab=genericAbbrEn(t);
   if(ab.count&&ab.text!==t&&cands.indexOf(ab.text)<0) cands.push(ab.text);
   cands.forEach(function(ct){
    var alt=enLayout(ct);
    var bp=Math.ceil(best.lines.length/2), ap=Math.ceil(alt.lines.length/2);
-   if(ap<bp||(best.phraseBreak>0&&!alt.phraseBreak&&ap<=bp)) best=alt;
+   /* 同行數時構成邊界明顯較好先用縮寫（FU ON HOUSE^
+      TAI WO HAU EST），唔為慳一行而縮 */
+   if(ap<bp||(best.phraseBreak>0&&!alt.phraseBreak&&ap<=bp)||
+      (alt.lines.length===best.lines.length&&alt.cost<best.cost-40))
+    best=alt;
   });
  }
  var pages=[];

@@ -275,9 +275,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=373"></script>
-<script src="js/led.js?v=373"></script>
-<script src="js/tts.js?v=373"></script>
+<script src="js/eta.js?v=374"></script>
+<script src="js/led.js?v=374"></script>
+<script src="js/tts.js?v=374"></script>
 <script>
 "use strict";
 var project = null;
@@ -502,7 +502,7 @@ function ttsOn() {
 /* 用家自訂報站機顯示文字：逐站存條目 ann.disp，歡迎詞／
    結束詞存 project.announceCustom。| 同語轉頁、^ 英文分行
    （Lo 符號規格）；自訂文字照字面顯示，唔再自動簡稱／
-   縮寫，超出每頁容量（中文六字、英文每行 17 字元）先
+   縮寫，超出每頁容量（中文六字、英文每行 16 字元）先
    按字數分頁。留空用自動生成。 */
 function annDispPages(text, lang) {
   if (typeof text !== "string" || !text.trim()) return null;
@@ -514,8 +514,8 @@ function annDispPages(text, lang) {
       var lines = [];
       page.split("^").forEach(function (line) {
         line = line.trim().toUpperCase();
-        while (line.length > 17) {
-          lines.push(line.slice(0, 17)); line = line.slice(17);
+        while (line.length > 16) {
+          lines.push(line.slice(0, 16)); line = line.slice(16);
         }
         if (line) lines.push(line);
       });
@@ -585,7 +585,7 @@ function groupMinMs(g) {
 var loopChimeAudio = null, loopChimeUnlocked = false;
 function loopChime() {
   if (!loopChimeAudio) {
-    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=373");
+    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=374");
     loopChimeAudio.preload = "auto";
   }
   return loopChimeAudio;
