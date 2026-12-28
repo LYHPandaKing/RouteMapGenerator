@@ -1781,11 +1781,10 @@ function fitNcFontSize(ctx, text, maxWidth, baseSize, weight, minSize) {
     return size;
 }
 
-function drawNightCrystalRouteMap(ctx, project) {
-    if (ctx.setGroup) ctx.setGroup("夜水晶路線圖");
-    /* 固定 954×2000（約 1:2.10），接近夜水晶實物長條比例。 */
-    const W = 954, H = 2000, M = 28;
-    /* 方向：去程為主（終點＝底部總站）；無去程用回程 */
+
+/* 夜水晶方向／站序行／時間表組別：高度計算與繪圖共用，
+   確保預覽、PNG、SVG、A4 PDF 尺寸一致。 */
+function ncEntries(project) {
     let entries = (project.outbound || []).slice();
     let origin = project.terminusTop || { tc: "", en: "" };
     let dest = project.terminusBottom || { tc: "", en: "" };
@@ -1796,6 +1795,113 @@ function drawNightCrystalRouteMap(ctx, project) {
     }
     if (project.layout === "circular" && (project.inbound || []).length)
         entries = entries.concat(project.inbound.slice(1));
+    return { entries, origin, dest };
+}
+function ncRows(entries) {
+    const stopTypes = ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"];
+    const travel = [];
+    const boundaries = [];
+    entries.forEach(e => {
+        if (e.type === "section") { boundaries.push(travel.length); return; }
+        travel.push(e);
+    });
+    const showLabels = travel.length <= 55;
+    const rows = [];
+    let lastDistrict = null;
+    travel.forEach((e, i) => {
+        const d = stopTypes.includes(e.type) ? ncDistrictOf(e.tc) : null;
+        if (showLabels && d && lastDistrict && d.tc !== lastDistrict.tc)
+            rows.push({ kind: "label", district: d, travelIdx: i });
+        if (d) lastDistrict = d;
+        rows.push({ kind: "stop", entry: e, travelIdx: i, district: d });
+    });
+    if (showLabels && lastDistrict &&
+        (!rows.length || rows[rows.length - 1].kind !== "label"))
+        rows.push({ kind: "label", district: lastDistrict,
+            travelIdx: travel.length });
+    rows.reverse();
+    return { travel, boundaries, rows };
+}
+function ncTimetableGroups(project) {
+    const sections = parseTimetable(project.timetableText);
+    const ttHalfKey = (!(project.outbound || []).length &&
+        (project.inbound || []).length &&
+        project.layout !== "circular") ? "right" : "left";
+    const ttHalf = r => (r[ttHalfKey] && r[ttHalfKey].time)
+        ? r[ttHalfKey] : r.left;
+    const sectionItems = sections.map(sec => {
+        const items = [];
+        let lastEnd = "";
+        sec.rows.forEach(r => {
+            if (r.kind !== "row") { items.push(r); return; }
+            const half = ttHalf(r);
+            if (!half || !half.time) return;
+            items.push({ kind: "row", half });
+            const m = half.time.match(/-\s*(\d{1,2}:\d{2})\s*$/);
+            lastEnd = (half.freq && m) ? m[1] : "";
+        });
+        if (lastEnd && !items.some(it => it.kind === "row" &&
+            it.half.time.replace(/\s*-.*$/, "").trim() === lastEnd))
+            items.push({ kind: "end", time: lastEnd });
+        return { sec, items,
+            hasFreq: items.some(it => it.kind === "row" && it.half.freq) };
+    });
+    const normTtTitle = t => String(t || "").replace(
+        /(星期[一二三四五六日])至星期([一二三四五六日])/g, "$1至$2");
+    const ttSig = s => JSON.stringify(s.items.map(it =>
+        it.kind === "row" ? ["r", it.half.time, it.half.freq || ""]
+        : it.kind === "end" ? ["e", it.time] : [it.kind, it.text || ""]));
+    const mergedItems = [];
+    sectionItems.forEach(s => {
+        const title = normTtTitle(s.sec.title);
+        if (/星期六[、，]日及/.test(title)) {
+            mergedItems.push({ ...s, titles: [
+                "星期六 Saturdays",
+                "星期日及假期 Sundays & Holidays"] });
+            return;
+        }
+        const prev = mergedItems[mergedItems.length - 1];
+        if (prev && prev.titles.length === 1 &&
+            /星期六/.test(prev.titles[0]) && !/星期日/.test(prev.titles[0]) &&
+            /星期日/.test(title) && ttSig(prev) === ttSig(s)) {
+            prev.titles.push(title);
+            return;
+        }
+        mergedItems.push({ ...s, titles: title ? [title] : [] });
+    });
+    return mergedItems;
+}
+/* 夜水晶高度：介乎舊款 1320 與 2000 之間，按內容動態決定。
+   站少向 1320 縮；站多／左欄時間表長向 2000 伸。
+   理想行高 38px（字體約 17px）；縮至 1320 仍有空間時，
+   繪圖將行高平均拉開填滿，不在底部留一大片空白。 */
+const NC_MIN_H = 1320, NC_MAX_H = 2000, NC_IDEAL_ROW_H = 38;
+function ncTimetableHeight(groups, ttRowH) {
+    return 58 + groups.reduce((n, s) =>
+        n + 34 * Math.max(1, s.titles.length) +
+        (s.hasFreq ? 42 : 6) +
+        s.items.reduce((m, it) => m + (it.kind === "remark" ? 34 : ttRowH), 0) +
+        10, 0) + Math.max(0, groups.length - 1) * 12 + 8;
+}
+function ncHeight(project) {
+    const { entries } = ncEntries(project);
+    const { rows } = ncRows(entries);
+    const overhead = 192 + 52; /* 標題列以上＋底部小字 */
+    const rowsNeeded = rows.length * NC_IDEAL_ROW_H;
+    const ttNeeded = ncTimetableHeight(ncTimetableGroups(project), 28);
+    const interchange = String(project.interchangeText || "").trim();
+    const leftNeeded = ttNeeded + (interchange ? 14 + 220 : 0) + 76;
+    const bodyNeeded = Math.max(rowsNeeded, leftNeeded, NC_MIN_H - overhead);
+    return Math.max(NC_MIN_H,
+        Math.min(NC_MAX_H, Math.round(bodyNeeded + overhead)));
+}
+
+function drawNightCrystalRouteMap(ctx, project) {
+    if (ctx.setGroup) ctx.setGroup("夜水晶路線圖");
+    /* 闊 954，高度 1320–2000 按站數／左欄內容動態決定。 */
+    const W = 954, H = ncHeight(project), M = 28;
+    /* 方向：去程為主（終點＝底部總站）；無去程用回程 */
+    const { entries, origin, dest } = ncEntries(project);
     const destDistrict = ncDistrictOf(dest.tc);
     const mainColor = destDistrict ? destDistrict.color : "#009a44";
 
@@ -1862,31 +1968,16 @@ function drawNightCrystalRouteMap(ctx, project) {
     const lineX = rightX + stopAreaW - 34;
 
     /* 站序行（由上至下＝終點至起點）＋地區標籤 */
+    const { travel, boundaries, rows } = ncRows(entries);
     const stopTypes = ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"];
-    const travel = [];
-    const boundaries = []; /* travel index：分段界線後第一站 */
-    entries.forEach(e => {
-        if (e.type === "section") { boundaries.push(travel.length); return; }
-        travel.push(e);
-    });
-    const showLabels = travel.length <= 55;
-    const rows = []; /* {kind:stop|label, entry, travelIdx, district} */
-    let lastDistrict = null;
-    travel.forEach((e, i) => {
-        const d = stopTypes.includes(e.type) ? ncDistrictOf(e.tc) : null;
-        if (showLabels && d && lastDistrict && d.tc !== lastDistrict.tc)
-            rows.push({ kind: "label", district: d, travelIdx: i });
-        if (d) lastDistrict = d;
-        rows.push({ kind: "stop", entry: e, travelIdx: i, district: d });
-    });
-    if (showLabels && lastDistrict &&
-        (!rows.length || rows[rows.length - 1].kind !== "label"))
-        rows.push({ kind: "label", district: lastDistrict,
-            travelIdx: travel.length });
-    rows.reverse();
-    const rowH = Math.min(42, (bodyBottom - bodyY) / Math.max(1, rows.length));
+    /* 行高平均分佈填滿全高：縮至 1320 仍有空間時站距拉開，
+       不在底部留空白；極少站時行高封頂 72 並上下置中，
+       避免白色站帶過分誇張。 */
+    const availH = bodyBottom - bodyY;
+    const rowH = Math.min(72, availH / Math.max(1, rows.length));
+    const rowTop = bodyY + (availH - rowH * rows.length) / 2;
     const fontTc = Math.max(10, Math.min(20, rowH * 0.46));
-    const rowY = i => bodyY + i * rowH;
+    const rowY = i => rowTop + i * rowH;
     const travelRowCenter = {};
     rows.forEach((r, i) => {
         if (r.kind === "stop") travelRowCenter[r.travelIdx] = rowY(i) + rowH / 2;
@@ -2029,13 +2120,8 @@ function drawNightCrystalRouteMap(ctx, project) {
        Sundays & Holidays），格內有小時鐘＋班次（分鐘）／
        Freq. (minutes) 表頭。 */
     let ly = bodyY;
-    const sections = parseTimetable(project.timetableText);
     const shownOrigin = displayEntry(origin);
-    const ttHalfKey = (!(project.outbound || []).length &&
-        (project.inbound || []).length &&
-        project.layout !== "circular") ? "right" : "left";
-    const ttHalf = r => (r[ttHalfKey] && r[ttHalfKey].time)
-        ? r[ttHalfKey] : r.left;
+    const interchange = String(project.interchangeText || "").trim();
     /* 標題拆中英：英文由第一個英文字母起整段保留，
        不可逐字 split（舊版只剩 Mondays／Sundays） */
     const splitTtTitle = title => {
@@ -2044,60 +2130,16 @@ function drawNightCrystalRouteMap(ctx, project) {
         if (i < 0) return { tc: t, en: "" };
         return { tc: t.slice(0, i).trim(), en: t.slice(i).trim() };
     };
-    const sectionItems = sections.map(sec => {
-        const items = [];
-        let lastEnd = "";
-        sec.rows.forEach(r => {
-            if (r.kind !== "row") { items.push(r); return; }
-            const half = ttHalf(r);
-            if (!half || !half.time) return;
-            items.push({ kind: "row", half });
-            const m = half.time.match(/-\s*(\d{1,2}:\d{2})\s*$/);
-            lastEnd = (half.freq && m) ? m[1] : "";
-        });
-        /* 時段尾時間獨立一行（如尾班 00:20 連月亮標記） */
-        if (lastEnd && !items.some(it => it.kind === "row" &&
-            it.half.time.replace(/\s*-.*$/, "").trim() === lastEnd))
-            items.push({ kind: "end", time: lastEnd });
-        return { sec, items,
-            hasFreq: items.some(it => it.kind === "row" && it.half.freq) };
-    });
-    /* 標題省略重複「星期」：星期一至星期五→星期一至五 */
-    const normTtTitle = t => String(t || "").replace(
-        /(星期[一二三四五六日])至星期([一二三四五六日])/g, "$1至$2");
-    /* 星期六與星期日及假期時間表完全一致時合併同一格，
-       兩行標題（六深藍、日及假期紅）共用一張表（如實物圖）；
-       數據已合併成「星期六、日及公眾假期」者亦拆回兩行標題 */
-    const ttSig = s => JSON.stringify(s.items.map(it =>
-        it.kind === "row" ? ["r", it.half.time, it.half.freq || ""]
-        : it.kind === "end" ? ["e", it.time] : [it.kind, it.text || ""]));
-    const mergedItems = [];
-    sectionItems.forEach(s => {
-        const title = normTtTitle(s.sec.title);
-        if (/星期六[、，]日及/.test(title)) {
-            mergedItems.push({ ...s, titles: [
-                "星期六 Saturdays",
-                "星期日及假期 Sundays & Holidays"] });
-            return;
-        }
-        const prev = mergedItems[mergedItems.length - 1];
-        if (prev && prev.titles.length === 1 &&
-            /星期六/.test(prev.titles[0]) && !/星期日/.test(prev.titles[0]) &&
-            /星期日/.test(title) && ttSig(prev) === ttSig(s)) {
-            prev.titles.push(title);
-            return;
-        }
-        mergedItems.push({ ...s, titles: title ? [title] : [] });
-    });
+    const mergedItems = ncTimetableGroups(project);
     const ttHeaderH = 34, ttSubH = 42, ttGap = 12;
     let ttRowH = 32;
-    const calcTtH = () => 58 + mergedItems.reduce((n, s) =>
-        n + ttHeaderH * Math.max(1, s.titles.length) +
-        (s.hasFreq ? ttSubH : 6) +
-        s.items.reduce((m, it) => m + (it.kind === "remark" ? 34 : ttRowH), 0) +
-        10, 0) + Math.max(0, mergedItems.length - 1) * ttGap + 8;
-    while (calcTtH() > 1120 && ttRowH > 23) ttRowH -= 1;
-    const ttH = Math.min(1120, calcTtH());
+    /* 時間表欄高跟隨動態高度：預留轉乘優惠與「您在此」，
+       行高可由 32 縮至 23 遷就較短的圖。 */
+    const ttAvail = Math.max(220,
+        bodyBottom - bodyY - 76 - (interchange ? 190 : 0));
+    const calcTtH = () => ncTimetableHeight(mergedItems, ttRowH);
+    while (calcTtH() > ttAvail && ttRowH > 23) ttRowH -= 1;
+    const ttH = Math.min(ttAvail, calcTtH());
     ctx.fillStyle = "#ededed";
     roundRect(ctx, leftX, ly, leftW, ttH, 8);
     ctx.fill();
@@ -2252,7 +2294,6 @@ function drawNightCrystalRouteMap(ctx, project) {
     ly += ttH + 14;
 
     /* 左欄：八達通轉乘優惠 */
-    const interchange = String(project.interchangeText || "").trim();
     if (interchange && ly < bodyBottom - 170) {
         const boxH = Math.min(bodyBottom - 76 - ly, 360);
         ctx.strokeStyle = "#b9b9b9";
@@ -2315,7 +2356,8 @@ const ROUTE_MAP_STYLES = [
     { id: "classic", label: "現行款", width: PAGE.width,
       height: PAGE.height, draw: drawClassicRouteMap },
     { id: "night-crystal", label: "九巴夜水晶（試行）", width: 954,
-      height: 2000, draw: drawNightCrystalRouteMap }
+      height: NC_MAX_H, dynamicHeight: ncHeight,
+      draw: drawNightCrystalRouteMap }
 ];
 function routeMapStyle(project) {
     const id = project && project.mapStyle;
@@ -2323,7 +2365,8 @@ function routeMapStyle(project) {
 }
 function routeMapPage(project) {
     const s = routeMapStyle(project);
-    return { width: s.width, height: s.height };
+    return { width: s.width,
+        height: s.dynamicHeight ? s.dynamicHeight(project) : s.height };
 }
 
 function drawRouteMap(ctx, project) {
@@ -2333,7 +2376,8 @@ function drawRouteMap(ctx, project) {
         ? LedAnnouncer._supplementOpts(project) : null;
     terminusSplit = !!project.terminusSplit;
     const style = routeMapStyle(project);
+    const page = routeMapPage(project);
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, style.width, style.height);
+    ctx.fillRect(0, 0, page.width, page.height);
     style.draw(ctx, project);
 }
