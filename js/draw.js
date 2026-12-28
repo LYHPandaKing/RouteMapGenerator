@@ -1710,7 +1710,7 @@ function drawClassicRouteMap(ctx, project) {
 
 /* ---------------- 九巴夜水晶款（試行） ----------------
    單向面板：終點在上、起點在下、車站由下至上；
-   左欄服務時間／轉乘優惠，右欄站序＋地區標籤＋車資欄。
+   左欄開出時間／轉乘優惠，右欄站序＋地區標籤＋車資欄。
    主色按目的地地區：新界西綠、九龍西紫、九龍東藍、
    新界東橙、港島紅（網友評價＋實物圖互證）。 */
 const NC_DISTRICTS = [
@@ -2022,39 +2022,39 @@ function drawNightCrystalRouteMap(ctx, project) {
         }
     }
 
-    /* 左欄：服務時間 */
+    /* 左欄：開出時間（時鐘右方直接寫 xxx開出／From xxx，
+       無「服務時間」字眼；中文 regular，不用 bold） */
     let ly = bodyY;
     const sections = parseTimetable(project.timetableText);
     const shownOrigin = displayEntry(origin);
     ctx.strokeStyle = "#b9b9b9";
     ctx.lineWidth = 1.6;
     const ttRows = sections.reduce((n, s) => n + s.rows.length + 1, 0);
-    const ttH = Math.min(650, 92 + ttRows * 34);
+    const ttH = Math.min(650, 60 + ttRows * 34);
     roundRect(ctx, leftX, ly, leftW, ttH, 8);
     ctx.stroke();
     ctx.strokeStyle = "#c8102e";
     ctx.lineWidth = 2.4;
     roundRect(ctx, leftX + 10, ly + 10, 40, 40, 7);
     ctx.stroke();
+    /* 時鐘圓貼近外方框（間距少），時分針指 9:00：
+       分針向上（長）、時針向左（短） */
     ctx.beginPath();
-    ctx.arc(leftX + 30, ly + 30, 13, 0, Math.PI * 2);
+    ctx.arc(leftX + 30, ly + 30, 17, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(leftX + 30, ly + 30); ctx.lineTo(leftX + 30, ly + 21);
-    ctx.moveTo(leftX + 30, ly + 30); ctx.lineTo(leftX + 37, ly + 33);
+    ctx.moveTo(leftX + 30, ly + 30); ctx.lineTo(leftX + 30, ly + 17);
+    ctx.moveTo(leftX + 30, ly + 30); ctx.lineTo(leftX + 21, ly + 30);
     ctx.stroke();
     ctx.fillStyle = "#000";
     ctx.textAlign = "left";
-    setNcFont(ctx, 24, "");
-    ctx.fillText("服務時間", leftX + 58, ly + 26);
-    setNcFont(ctx, 16);
-    ctx.fillText("Service Hours", leftX + 152, ly + 28);
-    setNcFont(ctx, 17, "bold");
-    ctx.fillText(`${shownOrigin.tc || ""}開出`, leftX + 12, ly + 62);
-    setNcFont(ctx, 13);
-    ctx.fillText(`From ${titleCaseEn(shownOrigin.en || "")}`,
-        leftX + 12, ly + 82);
-    let ty = ly + 100;
+    const originTc = `${shownOrigin.tc || ""}開出`;
+    setNcFont(ctx, fitNcFontSize(ctx, originTc, leftW - 70, 20, "", 11));
+    ctx.fillText(originTc, leftX + 58, ly + 23);
+    const originEn = `From ${titleCaseEn(shownOrigin.en || "")}`;
+    setNcFont(ctx, fitNcFontSize(ctx, originEn, leftW - 70, 14, "", 9));
+    ctx.fillText(originEn, leftX + 58, ly + 43);
+    let ty = ly + 68;
     const ttBottom = ly + ttH - 8;
     sections.forEach(sec => {
         if (ty > ttBottom - 30) return;
@@ -2062,7 +2062,7 @@ function drawNightCrystalRouteMap(ctx, project) {
             ctx.fillStyle = timetableTitleColor(sec.title);
             ctx.textAlign = "left";
             const parts = sec.title.split(/\s+(?=[A-Za-z])/);
-            setNcFont(ctx, 17, "bold");
+            setNcFont(ctx, 17);
             ctx.fillText(parts[0] || "", leftX + 12, ty + 12);
             if (parts[1]) {
                 setNcFont(ctx, 13);
@@ -2077,8 +2077,7 @@ function drawNightCrystalRouteMap(ctx, project) {
             if (r.kind === "notice") {
                 ctx.fillStyle = "#d40000";
                 ctx.textAlign = "left";
-                setNcFont(ctx, fitNcFontSize(ctx, r.text, leftW - 24, 16, "bold", 10),
-                    "bold");
+                setNcFont(ctx, fitNcFontSize(ctx, r.text, leftW - 24, 16, "", 10));
                 ctx.fillText(r.text, leftX + 12, ty + 12);
                 ty += 28;
                 return;
