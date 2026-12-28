@@ -1748,11 +1748,28 @@ function bindEvents() {
         }
     });
     const refreshStopIndex = async () => {
+        /* 逐個來源獨立重試：單一來源網絡失敗唔好拖冧成個更新 */
+        const fetchRetry = async (url, parse) => {
+            let lastErr;
+            for (let i = 0; i < 3; i++) {
+                try {
+                    const r = await fetch(url, { cache: "reload" });
+                    if (!r.ok) throw new Error("HTTP " + r.status);
+                    return await parse(r);
+                } catch (e) {
+                    lastErr = e;
+                    if (i < 2) await new Promise(res =>
+                        setTimeout(res, 800 * (i + 1)));
+                }
+            }
+            throw lastErr;
+        };
+        const failed = [];
         const [tdText, kmb] = await Promise.all([
-            fetch("https://static.data.gov.hk/td/pt-headway-tc/stops.txt")
-                .then(r => r.text()),
-            fetch("https://data.etabus.gov.hk/v1/transport/kmb/stop")
-                .then(r => r.json())
+            fetchRetry("https://static.data.gov.hk/td/pt-headway-tc/stops.txt",
+                r => r.text()).catch(() => { failed.push("運輸署站點"); return ""; }),
+            fetchRetry("https://data.etabus.gov.hk/v1/transport/kmb/stop",
+                r => r.json()).catch(() => { failed.push("九巴站名"); return { data: [] }; })
         ]);
         const enByTc = {};
         (kmb.data || []).forEach(s => {
@@ -1787,6 +1804,10 @@ function bindEvents() {
         const enrichedOut = cleanStopIndex(out);
         out.length = 0; out.push(...enrichedOut);
         let saved = false;
+        if (!tdText) {
+            /* 運輸署來源失敗：保留現有索引，唔用內置舊索引覆寫 */
+            return { count: stopIndex.length, saved: true, failed };
+        }
         if (out.length > 1000) {
             try {
                 localStorage.setItem("rmg-stop-index-v3", JSON.stringify(out));
@@ -1801,7 +1822,7 @@ function bindEvents() {
             setStorageWarning("stopIndex",
                 "全港站點索引資料不完整，未有儲存，現有索引保持不變。");
         }
-        return { count: out.length, saved };
+        return { count: out.length, saved, failed };
     };
     $("refreshDataBtn").addEventListener("click", async () => {
         const btn = $("refreshDataBtn");
@@ -1814,17 +1835,24 @@ function bindEvents() {
             counts["全港站點"] = stopIndexResult.count;
             const summary = Object.entries(counts)
                 .map(([k, v]) => `${k} ${v}`).join("、");
+            const failNote = stopIndexResult.failed.length
+                ? "；" + stopIndexResult.failed.join("、") +
+                  "暫時未能取得，已用現有資料，其餘照常更新，可稍後再按一次"
+                : "";
             if (stopIndexResult.saved) {
                 updateStatus("資料已更新：" + summary +
-                    "；運輸署時間表／車費快取已清除，下次載入取得最新資料。", "success");
+                    "；運輸署時間表／車費快取已清除，下次載入取得最新資料。" +
+                    failNote, stopIndexResult.failed.length ? "error" : "success");
             } else {
                 updateStatus("資料已取得：" + summary +
                     "；但全港站點索引未能儲存到瀏覽器（儲存空間可能已滿或被封鎖），" +
-                    "只在目前頁面有效，重新載入後會回復舊索引。", "error");
+                    "只在目前頁面有效，重新載入後會回復舊索引。" + failNote, "error");
             }
-            if ($("routeInput").value.trim()) await searchRoute();
+            if ($("routeInput").value.trim()) {
+                try { await searchRoute(); } catch (e) {}
+            }
         } catch (err) {
-            updateStatus("更新失敗：" + err.message, "error");
+            updateStatus("更新失敗：網絡連線問題，請稍後再試。", "error");
         } finally { btn.disabled = false; }
     });
     $("routeInput").addEventListener("keydown", e => {
