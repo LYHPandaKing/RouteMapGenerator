@@ -2928,6 +2928,11 @@ function renderStopEditorMobile() {
     search.placeholder="搜尋全港站名加入…"; search.value=SE.search;
     const results = el("div","se-results");
     const mirrorResults = () => {
+        const sig = [...$("stopResults").children]
+            .map(n=>n.textContent).join("\u0001") ||
+            $("stopResults").textContent.trim();
+        if (results.dataset.sig === sig) return;
+        results.dataset.sig = sig;
         results.replaceChildren();
         [...$("stopResults").children].forEach(orig=>{
             if (orig.tagName !== "BUTTON") {
@@ -2947,8 +2952,8 @@ function renderStopEditorMobile() {
                     SE.expanded={key:APP.editTarget,i:at};
                     seCommit(APP.editTarget);
                 }
-                SE.search=""; 
             });
+            c.addEventListener("click",()=>{ SE.search=""; }, true);
             results.appendChild(c);
         });
         if (!results.children.length && $("stopResults").textContent.trim())
@@ -2958,8 +2963,11 @@ function renderStopEditorMobile() {
         SE.search = search.value;
         const legacy = $("stopSearch");
         legacy.value = search.value;
-        legacy.dispatchEvent(new Event("input",{bubbles:true}));
-        setTimeout(mirrorResults, 60); setTimeout(mirrorResults, 600);
+        clearTimeout(SE.searchTimer);
+        SE.searchTimer = setTimeout(()=>{
+            legacy.dispatchEvent(new Event("input",{bubbles:true}));
+            setTimeout(mirrorResults, 80);
+        }, 180);
     });
     sr.append(search, btn("加入途經街道",()=>$("osmBtn").click()));
     box.append(sr, results);

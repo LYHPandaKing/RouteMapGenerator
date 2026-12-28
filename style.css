@@ -123,7 +123,7 @@ header { position: relative; }
 #entryModeBtn { margin-bottom:8px; }
 
 .stop-results { display:flex; flex-direction:column; gap:6px; margin:8px 0; }
-.stop-result { text-align:left; white-space:normal; }
+.stop-result { text-align:left; white-space:normal; display:block; width:100%; height:auto; flex:none; line-height:1.45; overflow-wrap:anywhere; }
 .stop-result small { color:var(--muted); }
 .entry-row.manual input { border:2px solid #2a6fb0; background:#eaf3fb; }
 :root[data-theme="dark"] .entry-row.manual input { background:#1d2f42; }
@@ -260,7 +260,7 @@ header { position: relative; }
     .se-searchrow button { background:#2563eb; color:#fff; border-color:#2563eb; padding:8px 10px; }
     .se-results { display:flex; flex-direction:column; gap:6px; margin:8px 0; }
     .se-results:empty { margin:0; }
-    .se-results button { text-align:left; white-space:normal; }
+    .se-results button { text-align:left; white-space:normal; display:block; width:100%; height:auto; min-height:44px; flex:none; line-height:1.45; overflow-wrap:anywhere; }
     .se-insert { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 4px; }
     .se-insert button { padding:5px 10px; font-size:13.5px; min-height:36px; border-color:var(--input-border); color:var(--text); border-radius:16px; }
     .se-note { font-size:13px; color:var(--muted); margin:6px 0; display:flex; justify-content:space-between; align-items:center; }
