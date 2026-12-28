@@ -256,9 +256,6 @@ header { position: relative; }
 .ann-edit input[type=text], .ann-edit textarea { width:100%; box-sizing:border-box; }
 .ann-edit textarea { resize:vertical; font:inherit; }
 .ann-edit .ann-btns { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
-.ann-preview { background:#000; border:6px solid #888; border-radius:6px;
-    color:#ffb52e; text-align:center; font-size:26px; font-weight:700;
-    padding:14px 6px; margin-top:10px; letter-spacing:4px; overflow-wrap:anywhere; }
 .ann-field { margin-bottom: 8px; }
 
 /* 4. 站點編輯手機版（預想圖）：電腦版完全不變 */

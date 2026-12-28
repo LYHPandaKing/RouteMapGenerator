@@ -1096,15 +1096,8 @@ function annEditEl(it, auto) {
             <button type="button" id="annReset">還原自動</button>
             <button type="button" id="annTrial">試播</button>
             <button type="button" id="annDone">完成</button>
-        </div>
-        <div class="ann-preview" id="annPreview"></div>`;
+        </div>`;
     let lastField = null;
-    const preview = () => {
-        const f = wrap.querySelector('[data-kind="disp"][data-lang="yue"]');
-        const pv = wrap.querySelector("#annPreview");
-        if (f && pv) pv.textContent =
-            (f.value.split("|")[0] || "").slice(0, 6) || "（空白）";
-    };
     wrap.querySelectorAll(".ann-field").forEach(input => {
         input.addEventListener("focus", () => { lastField = input; });
         input.addEventListener("input", () => {
@@ -1122,7 +1115,6 @@ function annEditEl(it, auto) {
             setLang(lang, isAuto ? "" : text);
             /* 廣／普合併欄：普通話跟廣東話 */
             if (!annSplitZh && lang === "yue") setLang("zh", "");
-            preview();
             annSave();
         });
     });
@@ -1162,7 +1154,6 @@ function annEditEl(it, auto) {
                 speechSynthesis.speak(u);
             });
     });
-    preview();
     return wrap;
 }
 function initAnnEditor() {
