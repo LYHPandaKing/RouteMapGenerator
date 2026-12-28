@@ -295,3 +295,40 @@ header { position: relative; }
     .se-hides button.on .dot { background:#22c55e; }
     .se-status { font-size:13px; color:var(--muted); margin-top:8px; line-height:1.5; }
 }
+
+/* 2. 路線設定手機版（預想圖）：電腦版完全不變 */
+#routeSettingsMobile { display:none; }
+@media (max-width:980px) {
+    #routeSettingsCard > *:not(h2):not(#routeSettingsMobile) { display:none !important; }
+    #routeSettingsMobile { display:block; }
+    .rs-label { font-size:13px; color:var(--label); font-weight:600; margin:12px 0 6px; }
+    .rs-modes { display:flex; gap:6px; }
+    .rs-modes button { flex:1; min-height:44px; padding:8px 2px; }
+    .rs-modes button.active { background:#c0392b; color:#fff; border-color:#c0392b; font-weight:700; }
+    #routeSettingsMobile select { margin-top:8px; }
+    .rs-term-row { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+    .rs-term-tag { flex:0 0 auto; font-weight:700; color:#d66; }
+    .rs-term-row input, .rs-pair-row input { flex:1; min-width:0; }
+    .rs-pair-row { display:flex; gap:8px; margin-bottom:8px; }
+    .rs-leftsign { height:auto; }
+    .rs-opts { display:flex; gap:8px; flex-wrap:wrap; margin-top:4px; }
+    .rs-opts button { flex:1 1 auto; padding:8px 12px; border-color:var(--input-border); color:var(--text); border-radius:20px; font-size:14px; }
+    .rs-opts .rs-swap { flex:0 0 auto; font-size:18px; padding:8px 18px; }
+    .rs-toggle .dot { display:inline-block; width:22px; height:14px; border-radius:8px; background:#888; margin-right:8px; vertical-align:-2px; }
+    .rs-toggle.on .dot { background:#22c55e; }
+    .rs-chips { display:flex; flex-wrap:wrap; gap:6px; }
+    .rs-chips button { padding:7px 12px; min-height:40px; border-radius:8px; font-size:14px; }
+    .rs-chips button.active { background:#c0392b; color:#fff; border-color:#c0392b; font-weight:700; }
+    .rs-dot { display:inline-block; width:14px; height:14px; border-radius:50%; border:1px solid var(--input-border); margin-right:6px; vertical-align:-2px; }
+    .rs-dots { display:flex; flex-wrap:wrap; gap:10px; }
+    .rs-swatch { width:40px; height:40px; min-height:40px; padding:0; border-radius:50%; border:2px solid var(--input-border); }
+    .rs-swatch.active { border-color:#c0392b; box-shadow:0 0 0 2px var(--card), 0 0 0 4px #c0392b; }
+    .rs-color-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    .rs-color-actions button { padding:8px 14px; border-color:var(--input-border); color:var(--text); border-radius:8px; font-size:14px; }
+    .rs-color-actions button.active { border-color:#c0392b; box-shadow:inset 0 0 0 1px #c0392b; }
+    .rs-color-edit { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:10px; }
+    .rs-color-name { font-size:13px; }
+    .rs-color-edit input[type="color"] { width:42px; height:32px; padding:0; border:1px solid var(--input-border); }
+    .rs-cmyk { width:52px; padding:7px 6px; border:1px solid var(--input-border); border-radius:6px; background:var(--input-bg); color:var(--text); font-size:14px; }
+    .rs-cmyk-label { font-size:12px; color:var(--label); }
+}

@@ -271,6 +271,9 @@ function generatePreview() {
     if (!document.activeElement ||
         !document.activeElement.classList.contains("ann-field"))
         renderAnnEditor();
+    if (!document.activeElement ||
+        !document.activeElement.classList.contains("rs-field"))
+        renderRouteSettingsMobile();
     scheduleDraftSave();
     scheduleDisplaySync();
 }
@@ -520,6 +523,7 @@ function projectToUI() {
     syncSpecialColorUI();
     refreshEntryRows();
     renderAnnEditor();
+    renderRouteSettingsMobile();
 }
 
 /* ---------- 分段顏色（官方常用色＋自訂 CMYK） ---------- */
@@ -1827,6 +1831,7 @@ function bindEvents() {
         if (e.key === "Enter") searchRoute();
     });
     $("outboundSelect").addEventListener("change", async () => {
+        APP.project.directionsSwapped = false;
         const generation = ++APP.loadGeneration;
         const returnUnused = Number($("returnSelect").value) < 0 &&
             APP.project.layout === "single";
@@ -1857,6 +1862,7 @@ function bindEvents() {
         if (APP.refreshEtaIfOn) APP.refreshEtaIfOn();
     });
     $("returnSelect").addEventListener("change", async () => {
+        APP.project.directionsSwapped = false;
         const generation = ++APP.loadGeneration;
         APP.loading = true;
         try {
@@ -3102,4 +3108,327 @@ function renderStopEditorMobile() {
 }
 window.addEventListener("resize", () => {
     if (window.innerWidth <= 980) renderStopEditorMobile();
+});
+
+/* ---------- 2. 路線設定手機版（預想圖；電腦版不變） ---------- */
+const RS = { colorIndex: null };
+/* 頂底互換：唔只換總站名，去／回程站序、時間表左右欄、
+   收費方向、班次識別同實時到站方向全部按新去回程重新生成，
+   令路線圖、時間表、收費表、報站同動態屏一致。循環線頂為
+   起點、底為循環點，唔對稱，不提供互換。 */
+function swapTopBottomDirections() {
+    uiToProject();
+    const p = APP.project;
+    if (p.layout === "circular") return;
+    const oldTop = { ...p.terminusTop }, oldBottom = { ...p.terminusBottom };
+    const pairs = [[oldTop.tc, oldBottom.tc], [oldTop.en, oldBottom.en],
+        [(oldTop.en || "").toUpperCase(), (oldBottom.en || "").toUpperCase()]]
+        .filter(([a, b]) => a && b && a !== b);
+    const swapNames = text => {
+        if (!text) return text;
+        let out = String(text);
+        pairs.forEach(([a, b], i) => {
+            out = out.split(a).join("\uE000" + i + "A\uE001");
+            out = out.split(b).join("\uE000" + i + "B\uE001");
+        });
+        pairs.forEach(([a, b], i) => {
+            out = out.split("\uE000" + i + "A\uE001").join(b);
+            out = out.split("\uE000" + i + "B\uE001").join(a);
+        });
+        return out;
+    };
+    /* 時間表：左右欄（頂開／底開）對調；班次本身物理方向不變，
+       文字內總站名不對調，欄首總站由新頂／底自動生成 */
+    p.timetableText = (p.timetableText || "").split("\n").map(line => {
+        const at = line.indexOf(" || ");
+        return at >= 0
+            ? line.slice(at + 4) + " || " + line.slice(0, at) : line;
+    }).join("\n");
+    /* 收費表：原回程行（往頂）變新去程行排先，原去程行（往底）
+       變新回程行排後，全程／其他行保持在前；每行物理方向及
+       目的地名不變，只係去／回程分類改變 */
+    const fareLines = (p.fareText || "").split("\n").filter(l => l.trim());
+    const destOf = line => {
+        if ((oldTop.tc && line.includes(oldTop.tc)) ||
+            (oldTop.en && line.includes(oldTop.en))) return "top";
+        if ((oldBottom.tc && line.includes(oldBottom.tc)) ||
+            (oldBottom.en && line.includes(oldBottom.en))) return "bottom";
+        return "";
+    };
+    p.fareText = [...fareLines.filter(l => !destOf(l)),
+        ...fareLines.filter(l => destOf(l) === "top"),
+        ...fareLines.filter(l => destOf(l) === "bottom")]
+        .join("\n");
+    const swapCustom = obj => {
+        if (!obj || typeof obj !== "object") return;
+        Object.keys(obj).forEach(k => {
+            if (typeof obj[k] === "string") obj[k] = swapNames(obj[k]);
+            else swapCustom(obj[k]);
+        });
+    };
+    swapCustom(p.announceCustom);
+    if (p.layout === "single") {
+        /* 單向只有一邊站序：逆序即新方向站序 */
+        p.outbound = [...(p.outbound || [])].reverse();
+    } else {
+        [p.outbound, p.inbound] = [p.inbound || [], p.outbound || []];
+        [["variantId", "variantIdInbound"],
+         ["serviceType", "serviceTypeInbound"],
+         ["outboundVariantId", "inboundVariantId"],
+         ["outboundServiceType", "inboundServiceType"]].forEach(([a, b]) => {
+            [p[a], p[b]] = [p[b] || "", p[a] || ""];
+        });
+        if (p.layout === "special") {
+            [p.terminusTopLeft, p.terminusBottomLeft] =
+                [p.terminusBottomLeft, p.terminusTopLeft];
+            [p.specialLabelTop, p.specialLabelBottom] =
+                [p.specialLabelBottom, p.specialLabelTop];
+        }
+        APP.editTarget = APP.editTarget === "inbound" ? "outbound" : "inbound";
+        const et = $("editTarget"); if (et) et.value = APP.editTarget;
+    }
+    p.terminusTop = oldBottom;
+    p.terminusBottom = oldTop;
+    /* 公司 API 方向定義不變：標記已互換，ETA 按原方向查詢 */
+    p.directionsSwapped = !p.directionsSwapped;
+    projectToUI();
+    generatePreview();
+    if (APP.refreshEtaIfOn) APP.refreshEtaIfOn();
+    updateStatus("已頂底互換：去／回程站序、時間表、收費表及報站資料已按新方向重新生成。", "success");
+}
+
+function renderRouteSettingsMobile() {
+    const box = $("routeSettingsMobile");
+    if (!box || !APP.project) return;
+    if (window.innerWidth > 980) { box.replaceChildren(); return; }
+    const p = APP.project;
+    const mode = $("layoutMode").value || p.layout || "dual";
+    box.replaceChildren();
+    const el = (tag, cls, text) => { const n = document.createElement(tag);
+        if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+    const btn = (text, fn, cls) => { const b = el("button", cls, text);
+        b.type = "button"; b.addEventListener("click", fn); return b; };
+    const fire = (id, type) => $(id).dispatchEvent(
+        new Event(type || "input", { bubbles: true }));
+    const mirror = (id, placeholder) => {
+        const inp = el("input", "rs-field"); inp.type = "text";
+        inp.placeholder = placeholder || ""; inp.value = $(id).value;
+        inp.addEventListener("input", () => { $(id).value = inp.value; fire(id); });
+        return inp;
+    };
+    const label = text => box.appendChild(el("div", "rs-label", text));
+
+    /* 路線模式分段掣 */
+    label("路線模式");
+    const modes = el("div", "rs-modes");
+    [["dual", "雙向"], ["single", "單向"], ["circular", "循環線"],
+     ["special", "早晚特別"]].forEach(([value, text]) => {
+        modes.appendChild(btn(text, () => {
+            if ($("layoutMode").value === value) return;
+            $("layoutMode").value = value;
+            fire("layoutMode", "change");
+            renderRouteSettingsMobile();
+        }, mode === value ? "active" : ""));
+    });
+    box.appendChild(modes);
+
+    /* 循環點：只在循環線出現一行 */
+    if (mode === "circular") {
+        const sel = el("select", "rs-field");
+        [...$("loopPoint").options].forEach(opt => {
+            const o = el("option", "", "循環點：" + opt.textContent);
+            o.value = opt.value; o.selected = opt.selected;
+            sel.appendChild(o);
+        });
+        sel.value = $("loopPoint").value;
+        sel.addEventListener("change", () => {
+            $("loopPoint").value = sel.value;
+            fire("loopPoint", "change");
+            renderRouteSettingsMobile();
+        });
+        box.appendChild(sel);
+    }
+
+    /* 總站兩行，中英並排 */
+    label("總站");
+    [["頂", "terminusTopTC", "terminusTopEN"],
+     ["底", "terminusBottomTC", "terminusBottomEN"]].forEach(([tag, tc, en]) => {
+        const row = el("div", "rs-term-row");
+        row.append(el("span", "rs-term-tag", tag),
+            mirror(tc, "中文"), mirror(en, "English"));
+        box.appendChild(row);
+    });
+
+    /* 早晚特別：左欄總站＋標籤壓成三行 */
+    if (mode === "special") {
+        label("左欄總站及特別班標籤");
+        [["terminusTopLeftTC", "左頂中文", "terminusTopLeftEN", "Left Top EN"],
+         ["terminusBottomLeftTC", "左底中文", "terminusBottomLeftEN", "Left Bottom EN"],
+         ["specialLabelTop", "早上特別班", "specialLabelBottom", "下午特別班"]]
+        .forEach(([a, pa, b, pb]) => {
+            const row = el("div", "rs-pair-row");
+            row.append(mirror(a, pa), mirror(b, pb));
+            box.appendChild(row);
+        });
+    }
+    /* 單向：左側大字牌兩行 */
+    if (mode === "single") {
+        label("左側大字牌（可留空）");
+        const ta = el("textarea", "rs-field rs-leftsign");
+        ta.rows = 2; ta.value = $("leftSign").value;
+        ta.placeholder = "特別班次往目的地\nExpress Service to Destination";
+        ta.addEventListener("input", () => {
+            $("leftSign").value = ta.value; fire("leftSign");
+        });
+        box.appendChild(ta);
+    }
+
+    /* 中英分左右開關＋頂底互換 */
+    const opts = el("div", "rs-opts");
+    const splitOn = $("terminusSplit").checked;
+    const splitBtn = btn("", () => {
+        $("terminusSplit").checked = !$("terminusSplit").checked;
+        fire("terminusSplit");
+        renderRouteSettingsMobile();
+    }, "rs-toggle" + (splitOn ? " on" : ""));
+    splitBtn.append(el("span", "dot"),
+        document.createTextNode("總站中英分左右兩行"));
+    if (mode !== "circular") {
+        const swapBtn = btn("↑↓", swapTopBottomDirections, "rs-swap");
+        swapBtn.title = "頂底互換";
+        swapBtn.setAttribute("aria-label", "頂底互換");
+        opts.appendChild(swapBtn);
+    }
+    box.appendChild(opts);
+
+    /* 路線牌底色色片掣 */
+    label("路線牌底色");
+    const sign = $("signColor").value;
+    const chips = el("div", "rs-chips");
+    [["auto", "自動", null], ["black", "黑", "#000"], ["red", "紅", "#c0272d"],
+     ["green", "綠", "#0a7a42"], ["premium", "星級尊線", "#9a6248"],
+     ["custom", "自訂", null]].forEach(([value, text, dot]) => {
+        const b = btn("", () => {
+            $("signColor").value = value;
+            fire("signColor");
+            renderRouteSettingsMobile();
+        }, sign === value ? "active" : "");
+        if (dot) { const d = el("span", "rs-dot");
+            d.style.background = dot; b.appendChild(d); }
+        b.appendChild(document.createTextNode(text));
+        chips.appendChild(b);
+    });
+    box.appendChild(chips);
+    const cmykRow = (name, colorId, ids, onColor) => {
+        const row = el("div", "rs-color-edit");
+        row.appendChild(el("span", "rs-color-name", name));
+        const color = el("input", "rs-field"); color.type = "color";
+        color.value = sanitizeHexColor($(colorId).value, "#000000");
+        color.addEventListener("input", () => onColor(color.value, row));
+        row.appendChild(color);
+        ids.forEach((id, i) => {
+            row.appendChild(el("span", "rs-cmyk-label", "CMYK"[i]));
+            const inp = el("input", "rs-field rs-cmyk");
+            inp.type = "number"; inp.min = "0"; inp.max = "100";
+            inp.value = $(id).value;
+            inp.addEventListener("input", () => {
+                $(id).value = inp.value; fire(id);
+                color.value = sanitizeHexColor($(colorId).value, "#000000");
+            });
+            row.appendChild(inp);
+        });
+        return row;
+    };
+    if (sign === "custom") {
+        box.appendChild(cmykRow("自訂底色", "signCustomColor",
+            ["signC", "signM", "signY", "signK"], (hex, row) => {
+                $("signCustomColor").value = hex; fire("signCustomColor");
+                const c = hexToCmyk(hex);
+                row.querySelectorAll(".rs-cmyk").forEach((inp, i) => {
+                    inp.value = c["cmyk"[i]];
+                });
+            }));
+    }
+
+    /* 分段顏色色點列：點邊隻先出該色編輯行 */
+    label("分段顏色");
+    const colors = (Array.isArray(p.sectionColors) && p.sectionColors.length
+        ? p.sectionColors : SECTION_COLORS).slice(0, 32);
+    const dots = el("div", "rs-dots");
+    const dotBtns = [];
+    colors.forEach((hex, i) => {
+        const b = btn("", () => {
+            RS.colorIndex = RS.colorIndex === i ? null : i;
+            renderRouteSettingsMobile();
+        }, "rs-swatch" + (RS.colorIndex === i ? " active" : ""));
+        b.style.background = sanitizeHexColor(hex,
+            SECTION_COLORS[i % SECTION_COLORS.length]);
+        b.title = `第${i + 1}段 ${SECTION_COLOR_NAMES[i] || ""}`;
+        b.setAttribute("aria-label", b.title);
+        dotBtns.push(b); dots.appendChild(b);
+    });
+    box.appendChild(dots);
+    const colorActions = el("div", "rs-color-actions");
+    colorActions.appendChild(btn("還原官方色", () => {
+        $("resetSectionColors").click();
+        renderRouteSettingsMobile();
+    }));
+    const specialBtn = btn("", () => {
+        RS.colorIndex = RS.colorIndex === -1 ? null : -1;
+        renderRouteSettingsMobile();
+    }, "rs-special" + (RS.colorIndex === -1 ? " active" : ""));
+    const sd = el("span", "rs-dot");
+    sd.style.background = sanitizeHexColor(p.specialColor, "#d9d9d9");
+    specialBtn.append(sd, document.createTextNode("特殊站框"));
+    colorActions.appendChild(specialBtn);
+    box.appendChild(colorActions);
+
+    if (RS.colorIndex != null && RS.colorIndex >= 0 &&
+        RS.colorIndex < colors.length) {
+        const i = RS.colorIndex;
+        const row = el("div", "rs-color-edit");
+        row.appendChild(el("span", "rs-color-name",
+            `第${i + 1}段 ${SECTION_COLOR_NAMES[i] || ""}`));
+        const color = el("input", "rs-field"); color.type = "color";
+        color.value = sanitizeHexColor(colors[i], "#c6e2a4");
+        const cmykInputs = [];
+        color.addEventListener("input", () => {
+            APP.project.sectionColors[i] = color.value;
+            if (dotBtns[i]) dotBtns[i].style.background = color.value;
+            const c = hexToCmyk(color.value);
+            cmykInputs.forEach((inp, j) => { inp.value = c["cmyk"[j]]; });
+            buildSectionColorUI(); schedulePreview();
+        });
+        row.appendChild(color);
+        const cmyk = hexToCmyk(color.value);
+        ["c", "m", "y", "k"].forEach(ch => {
+            row.appendChild(el("span", "rs-cmyk-label", ch.toUpperCase()));
+            const inp = el("input", "rs-field rs-cmyk");
+            inp.type = "number"; inp.min = "0"; inp.max = "100";
+            inp.value = cmyk[ch];
+            inp.addEventListener("input", () => {
+                const vals = cmykInputs.map(x => x.value);
+                const hex = cmykToHex(vals[0], vals[1], vals[2], vals[3]);
+                APP.project.sectionColors[i] = hex;
+                color.value = hex;
+                if (dotBtns[i]) dotBtns[i].style.background = hex;
+                buildSectionColorUI(); schedulePreview();
+            });
+            cmykInputs.push(inp); row.appendChild(inp);
+        });
+        box.appendChild(row);
+    } else if (RS.colorIndex === -1) {
+        box.appendChild(cmykRow("特殊站框底色", "specialColor",
+            ["specialC", "specialM", "specialY", "specialK"], (hex, row) => {
+                $("specialColor").value = hex; fire("specialColor");
+                sd.style.background = hex;
+                const c = hexToCmyk(hex);
+                row.querySelectorAll(".rs-cmyk").forEach((inp, i) => {
+                    inp.value = c["cmyk"[i]];
+                });
+            }));
+    }
+}
+window.addEventListener("resize", () => {
+    if (window.innerWidth <= 980) renderRouteSettingsMobile();
 });

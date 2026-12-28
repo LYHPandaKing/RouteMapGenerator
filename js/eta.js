@@ -154,7 +154,8 @@ const EtaApi = (() => {
                 const data = json && json.data;
                 if (!Array.isArray(data))
                     throw new Error("route-eta 格式異常");
-                const letter = dir === "outbound" ? "O" : "I";
+                const letter = (dir === "outbound") !==
+                    !!project.directionsSwapped ? "O" : "I";
                 let maxSeq = 0;
                 data.forEach(d => {
                     if (d.dir !== letter) return;
@@ -711,7 +712,8 @@ const EtaApi = (() => {
                        唔按左右欄方向，唔造假車亦唔漏車 */
                     const letters = entry && entry.etaDir
                         ? entry.etaDir.split("")
-                        : [dir === "outbound" ? "O" : "I"];
+                        : [(dir === "outbound") !==
+                            !!project.directionsSwapped ? "O" : "I"];
                     return json.data
                         .filter(d => letters.includes(d.dir))
                         .map(d => mins(d.eta));

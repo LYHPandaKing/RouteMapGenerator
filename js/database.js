@@ -157,6 +157,8 @@ function sanitizeProjectData(input, options) {
         outboundServiceType: cleanId(input.outboundServiceType),
         inboundVariantId: cleanId(input.inboundVariantId),
         inboundServiceType: cleanId(input.inboundServiceType),
+        directionsSwapped: cleanBool(input.directionsSwapped,
+            base.directionsSwapped),
         layout: cleanEnum(input.layout,
             ["dual", "single", "circular", "special"], base.layout),
         signColor: cleanEnum(input.signColor,
