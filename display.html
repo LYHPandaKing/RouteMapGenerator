@@ -275,9 +275,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=353"></script>
-<script src="js/led.js?v=353"></script>
-<script src="js/tts.js?v=353"></script>
+<script src="js/eta.js?v=354"></script>
+<script src="js/led.js?v=354"></script>
+<script src="js/tts.js?v=354"></script>
 <script>
 "use strict";
 var project = null;
@@ -585,7 +585,7 @@ function groupMinMs(g) {
 var loopChimeAudio = null, loopChimeUnlocked = false;
 function loopChime() {
   if (!loopChimeAudio) {
-    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=353");
+    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=354");
     loopChimeAudio.preload = "auto";
   }
   return loopChimeAudio;
@@ -882,7 +882,7 @@ function markedStopEntries(entries) {
     if (e.type === "section") { pending = true; return; }
     if (["stop","bbi","hospital","hotel","mtr","kcr"].indexOf(e.type) < 0)
       return;
-    if (pending && out.length) {
+    if ((pending && out.length) || e.fareSection) {
       var c = {};
       for (var k in e) c[k] = e[k];
       c.fareSection = true;
@@ -894,12 +894,28 @@ function markedStopEntries(entries) {
 }
 function markFareTextSections(list) {
   if (!project || !project.fareText) return list;
-  if (list.some(function (e) { return e.fareSection; })) return list;
+  /* 同界線標記聯集：已有其他分段站唔代表收費表嗰個已標，
+     舊版提早 return 令富泰邨漏標。按目前方向目的地過濾，
+     唔好將去程分段站誤標去回程同名站。 */
+  var dest = project.layout === "circular" ? null
+    : (dir === "outbound" ? project.terminusBottom
+       : project.terminusTop);
+  var destTc = dest && dest.tc ? String(dest.tc)
+    .replace(/[（(].*$/, "").trim() : "";
+  function destOk(text) {
+    if (!destTc || !text) return true;
+    var t = String(text).replace(/[（(].*$/, "").trim();
+    return t.indexOf(destTc) >= 0 || destTc.indexOf(t) >= 0;
+  }
   var names = [];
   String(project.fareText).split("\n").forEach(function (line) {
     var tc = line.split("|")[0].trim(), m;
-    if ((m = tc.match(/^由(.+?)往/))) names.push(m[1].trim());
-    else if ((m = tc.match(/^(.+?)\s*<->/))) names.push(m[1].trim());
+    if ((m = tc.match(/^由(.+?)往(.+)$/))) {
+      if (destOk(m[2])) names.push(m[1].trim());
+    } else if ((m = tc.match(/^(.+?)\s*<->\s*(.+)$/))) {
+      if (destOk(m[2])) names.push(m[1].trim());
+      else if (destOk(m[1])) names.push(m[2].trim());
+    }
   });
   if (!names.length) return list;
   return list.map(function (e, i) {

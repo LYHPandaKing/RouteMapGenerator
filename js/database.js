@@ -77,6 +77,7 @@ function sanitizeProjectData(input, options) {
     const cleanEntries = value => {
         if (!Array.isArray(value)) return [];
         const entries = [];
+        let pendingSection = false, seenStop = false;
         for (const entry of value.slice(0, 1000)) {
             if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
                 continue;
@@ -93,6 +94,16 @@ function sanitizeProjectData(input, options) {
                 stopId: cleanId(entry.stopId)
             };
             if (entry.manual === true) clean.manual = true;
+            /* 分段界線後第一站明確標記，隨分享／同步傳入乘車顯示，
+               唔靠顯示頁再推斷（53 富泰邨未播提示） */
+            if (clean.type === "section") pendingSection = true;
+            else if (["stop","bbi","hospital","hotel","mtr","kcr"]
+                    .includes(clean.type)) {
+                if (pendingSection && seenStop) clean.fareSection = true;
+                else if (entry.fareSection === true)
+                    clean.fareSection = true;
+                pendingSection = false; seenStop = true;
+            }
             const ann = cleanAnn(entry.ann, 300);
             if (ann) clean.ann = ann;
             if (["O", "I", "OI"].includes(entry.etaDir))
