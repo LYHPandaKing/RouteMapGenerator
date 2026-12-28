@@ -266,6 +266,9 @@ function generatePreview() {
     drawRouteMap(APP.ctx, APP.project);
     renderMissingList();
     if (!document.activeElement ||
+        !document.activeElement.classList.contains("se-field"))
+        renderStopEditorMobile();
+    if (!document.activeElement ||
         !document.activeElement.classList.contains("ann-field"))
         renderAnnEditor();
     scheduleDraftSave();
@@ -2835,3 +2838,268 @@ function renderDatabaseList() {
         if (h2) h2.addEventListener("click", () => card.classList.toggle("open"));
     });
 })();
+
+/* ---------- 4. 站點編輯手機版（預想圖；電腦版不變） ---------- */
+const SE = { mode: "rows", filter: "all", expanded: null,
+    selected: null, search: "", help: false, typeOpen: false };
+const SE_TYPES = [["stop","車站"],["road","街道"],["tunnel","隧道"],
+    ["highway","公路"],["bbi","轉車站"],["hospital","醫院"],
+    ["hotel","酒店"],["mtr","港鐵"],["kcr","九廣鐵路"],
+    ["section","分段界線"],["special","特殊框"]];
+function seItems() {
+    const p = APP.project;
+    if (p.layout === "circular")
+        return [...(p.outbound||[]).map((e,i)=>({key:"outbound",i,e})),
+                ...(p.inbound||[]).map((e,i)=>({key:"inbound",i,e}))];
+    const key = p.layout === "single" ? "outbound" : APP.editTarget;
+    return (p[key]||[]).map((e,i)=>({key,i,e}));
+}
+function seSync(key) {
+    APP.editTarget = key;
+    const sel = $("editTarget"); if (sel) sel.value = key;
+    $("entryList").value = serializeEntries(APP.project[key]);
+}
+function seCommit(key) { seSync(key); generatePreview(); }
+function seInsert(type) {
+    uiToProject();
+    const items = seItems();
+    let key = APP.project.layout === "single" ? "outbound" : APP.editTarget;
+    let at = (APP.project[key]||[]).length;
+    if (SE.selected) {
+        const it = items.find(x => x.key===SE.selected.key && x.i===SE.selected.i);
+        if (it) { key = it.key; at = it.i + 1; }
+    }
+    const entry = type === "section" ? {type:"section",tc:"",en:""}
+        : {type: type==="special" ? "stop" : type,
+           tc: type==="road" ? "新街道" : "新站", en:"", manual:true};
+    if (type === "special") entry.special = true;
+    APP.project[key].splice(at, 0, entry);
+    SE.selected = {key, i:at}; SE.expanded = {key, i:at};
+    SE.filter = "all"; SE.mode = "rows";
+    seCommit(key);
+}
+function renderStopEditorMobile() {
+    const box = $("stopEditorMobile");
+    if (!box || !APP.project) return;
+    if (window.innerWidth > 980) { box.replaceChildren(); return; }
+    const p = APP.project, items = seItems();
+    const roads = items.filter(x=>x.e.type==="road").length;
+    const sections = items.filter(x=>x.e.type==="section").length;
+    const missing = items.filter(x=>x.e.type==="stop" &&
+        (!x.e.en || !(x.e.lat && x.e.long))).length;
+    box.replaceChildren();
+    const el = (tag, cls, text) => { const n=document.createElement(tag);
+        if (cls) n.className=cls; if (text!=null) n.textContent=text; return n; };
+    const btn = (text, fn, cls) => { const b=el("button",cls,text);
+        b.type="button"; b.addEventListener("click",fn); return b; };
+    /* 方向分段掣 */
+    const tabs = el("div","se-tabs");
+    if (p.layout === "circular") {
+        const b = btn("循環線",()=>{},"active"); tabs.appendChild(b);
+    } else if (p.layout === "single") {
+        tabs.appendChild(btn("去程（右欄）",()=>{},"active"));
+    } else {
+        [["outbound","去程（右欄）"],["inbound","回程（左欄）"]].forEach(([k,label])=>{
+            tabs.appendChild(btn(label,()=>{
+                uiToProject(); SE.expanded=null; SE.selected=null; seSync(k);
+                generatePreview();
+            }, APP.editTarget===k ? "active" : ""));
+        });
+    }
+    box.appendChild(tabs);
+    /* 摘要＋模式 */
+    const sum = el("div","se-summary");
+    sum.appendChild(el("span","",`${items.length} 項 · 街道 ${roads} · 分段 ${sections}`));
+    const mode = el("div","se-mode");
+    [["rows","逐站"],["text","文字"]].forEach(([m,label])=>{
+        mode.appendChild(btn(label,()=>{ SE.mode=m; renderStopEditorMobile(); },
+            SE.mode===m ? "active" : ""));
+    });
+    sum.appendChild(mode); box.appendChild(sum);
+    /* 搜尋加站＋加入途經街道 */
+    const sr = el("div","se-searchrow");
+    const search = el("input","se-field"); search.type="text";
+    search.placeholder="搜尋全港站名加入…"; search.value=SE.search;
+    const results = el("div","se-results");
+    const mirrorResults = () => {
+        results.replaceChildren();
+        [...$("stopResults").children].forEach(orig=>{
+            if (orig.tagName !== "BUTTON") {
+                results.appendChild(el("div","se-status",orig.textContent)); return;
+            }
+            const c = btn(orig.textContent, ()=>{
+                const before = (APP.project[APP.editTarget]||[]).length;
+                orig.click();
+                /* 原搜尋加到欄末尾；有所選項目就移去其後 */
+                if (SE.selected && APP.project[APP.editTarget].length > before) {
+                    const arr = APP.project[APP.editTarget];
+                    const [added] = arr.splice(arr.length-1,1);
+                    const at = SE.selected.key===APP.editTarget
+                        ? SE.selected.i+1 : arr.length;
+                    arr.splice(at,0,added);
+                    SE.selected={key:APP.editTarget,i:at};
+                    SE.expanded={key:APP.editTarget,i:at};
+                    seCommit(APP.editTarget);
+                }
+                SE.search=""; 
+            });
+            results.appendChild(c);
+        });
+        if (!results.children.length && $("stopResults").textContent.trim())
+            results.appendChild(el("div","se-status",$("stopResults").textContent.trim()));
+    };
+    search.addEventListener("input",()=>{
+        SE.search = search.value;
+        const legacy = $("stopSearch");
+        legacy.value = search.value;
+        legacy.dispatchEvent(new Event("input",{bubbles:true}));
+        setTimeout(mirrorResults, 60); setTimeout(mirrorResults, 600);
+    });
+    sr.append(search, btn("加入途經街道",()=>$("osmBtn").click()));
+    box.append(sr, results);
+    if (SE.search) setTimeout(mirrorResults, 60);
+    /* 插入類型 */
+    const ins = el("div","se-insert");
+    [["road","＋街道"],["section","＋分段"],["bbi","＋轉車站"],["mtr","＋港鐵"],
+     ["tunnel","＋隧道"],["highway","＋公路"],["hospital","＋醫院"],
+     ["hotel","＋酒店"],["kcr","＋九廣"],["special","＋特殊框"]]
+     .forEach(([t,label])=>ins.appendChild(btn(label,()=>seInsert(t))));
+    box.appendChild(ins);
+    const note = el("div","se-note");
+    note.appendChild(el("span","","插入位置：所選項目之後（未選＝欄末尾）"));
+    note.appendChild(btn("?",()=>{ SE.help=!SE.help; renderStopEditorMobile(); }));
+    box.appendChild(note);
+    if (SE.help) box.appendChild(el("div","se-help",
+        "每行一項：中文 | English，可加 | 緯度,經度。沒有符號＝車站；@街道；^隧道；#公路；&轉車站；+醫院；%酒店；=港鐵；~九廣鐵路；---分段界線；[[說明…]]框起特殊站。"));
+    if (SE.mode === "text") {
+        const keys = p.layout==="circular" ? ["outbound","inbound"]
+            : [p.layout==="single" ? "outbound" : APP.editTarget];
+        keys.forEach(k=>{
+            if (keys.length>1) box.appendChild(el("div","se-hide-title",
+                k==="outbound" ? "去程欄" : "回程欄"));
+            const ta = el("textarea","se-text se-field");
+            ta.value = serializeEntries(p[k]);
+            ta.placeholder="搜尋路線後站點會自動載入至此，可自由增刪街道、隧道、分段界線";
+            ta.addEventListener("input",()=>{
+                APP.project[k] = parseEntries(ta.value, APP.project[k]);
+                seSync(k); schedulePreview();
+            });
+            box.appendChild(ta);
+        });
+    } else {
+        /* 篩選 */
+        const fil = el("div","se-filters");
+        [["all","全部"],["missing",`缺資料 ${missing}`],
+         ["road","街道"],["section","分段"]].forEach(([f,label])=>{
+            fil.appendChild(btn(label,()=>{ SE.filter=f; renderStopEditorMobile(); },
+                SE.filter===f ? "active" : ""));
+        });
+        box.appendChild(fil);
+        const list = el("div","se-list");
+        let stopNo = 0;
+        const shown = items.filter(x=>{
+            if (x.e.type==="stop") x.no = ++stopNo;
+            if (SE.filter==="missing") return x.e.type==="stop" &&
+                (!x.e.en || !(x.e.lat && x.e.long));
+            if (SE.filter==="road") return x.e.type==="road";
+            if (SE.filter==="section") return x.e.type==="section";
+            return true;
+        });
+        if (!shown.length) list.appendChild(el("div","se-row","沒有項目"));
+        shown.forEach(x=>{
+            const e = x.e;
+            const isSel = SE.selected && SE.selected.key===x.key && SE.selected.i===x.i;
+            const row = el("div","se-row"+(isSel?" selected":"")+(e.manual?" manual":""));
+            const badge = e.type==="section" ? "---"
+                : e.type==="road" ? "@" : (x.no || "·");
+            row.appendChild(el("span","se-badge "+e.type,String(badge)));
+            const names = el("div","se-names");
+            names.appendChild(el("div","tc",
+                e.type==="section" ? "分段界線" : (e.tc||"（未填）")));
+            if (e.en) names.appendChild(el("div","en",e.en));
+            if (e.type==="stop" && (!e.en || !(e.lat && e.long)))
+                names.appendChild(el("div","se-miss",
+                    [!e.en&&"缺英文",!(e.lat&&e.long)&&"缺座標"].filter(Boolean).join("、")));
+            row.append(names, el("span","","›"));
+            row.addEventListener("click",()=>{
+                const open = SE.expanded && SE.expanded.key===x.key && SE.expanded.i===x.i;
+                SE.selected={key:x.key,i:x.i};
+                SE.expanded = open ? null : {key:x.key,i:x.i};
+                SE.typeOpen=false; renderStopEditorMobile();
+            });
+            list.appendChild(row);
+            if (SE.expanded && SE.expanded.key===x.key && SE.expanded.i===x.i) {
+                const ed = el("div","se-edit");
+                const field = (label, value, fn) => {
+                    ed.appendChild(el("label","",label));
+                    const inp = el("input","se-field"); inp.type="text"; inp.value=value||"";
+                    inp.addEventListener("change",()=>{ fn(inp.value.trim()); seCommit(x.key); });
+                    ed.appendChild(inp);
+                };
+                if (e.type !== "section") {
+                    field("中文", e.tc, v=>{ APP.project[x.key][x.i].tc=v; });
+                    field("English", e.en, v=>{ APP.project[x.key][x.i].en=v; });
+                    field("座標", (e.lat&&e.long)?`${e.lat},${e.long}`:"", v=>{
+                        const m=v.match(/^(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)$/);
+                        const c=m?normalizeLatLong(m[1],m[2]):{lat:null,long:null};
+                        APP.project[x.key][x.i].lat=c.lat;
+                        APP.project[x.key][x.i].long=c.long;
+                    });
+                }
+                const btns = el("div","se-btns");
+                const move = d => () => {
+                    const arr=APP.project[x.key], j=x.i+d;
+                    if (j<0||j>=arr.length) return;
+                    [arr[x.i],arr[j]]=[arr[j],arr[x.i]];
+                    SE.selected={key:x.key,i:j}; SE.expanded={key:x.key,i:j};
+                    seCommit(x.key);
+                };
+                btns.append(btn("↑ 上移",move(-1)), btn("↓ 下移",move(1)),
+                    btn("改類型",()=>{ SE.typeOpen=!SE.typeOpen; renderStopEditorMobile(); }),
+                    btn("刪除",()=>{
+                        APP.project[x.key].splice(x.i,1);
+                        SE.expanded=null; SE.selected=null; seCommit(x.key);
+                    },"se-del"));
+                ed.appendChild(btns);
+                if (SE.typeOpen) {
+                    const types = el("div","se-types");
+                    SE_TYPES.forEach(([t,label])=>{
+                        const cur = t==="special" ? !!e.special : e.type===t;
+                        types.appendChild(btn(label,()=>{
+                            const en2=APP.project[x.key][x.i];
+                            if (t==="special") { en2.type="stop"; en2.special=true; }
+                            else { en2.type=t; if (t!=="stop") delete en2.special; }
+                            SE.typeOpen=false; seCommit(x.key);
+                        }, cur?"active":""));
+                    });
+                    ed.appendChild(types);
+                }
+                ed.appendChild(btn("完成",()=>{ SE.expanded=null; renderStopEditorMobile(); }));
+                list.appendChild(ed);
+            }
+        });
+        box.appendChild(list);
+    }
+    /* 路線圖顯示開關 */
+    box.appendChild(el("div","se-hide-title","路線圖顯示"));
+    const hides = el("div","se-hides");
+    [["hideTermini","隱藏首尾總站"],["hideCommaStreet","逗號後街道"],
+     ["hideBbiPrefix","轉車站前綴"],["hideParenSupplement","括號補充"],
+     ["hideNearbyLandmark","附近地標"]].forEach(([id,label])=>{
+        const cb = $(id), on = cb && cb.checked;
+        const b = btn("",()=>{
+            cb.checked=!cb.checked;
+            cb.dispatchEvent(new Event("input",{bubbles:true}));
+            renderStopEditorMobile();
+        }, on?"on":"");
+        const dot=el("span","dot"); b.append(dot, document.createTextNode(label));
+        hides.appendChild(b);
+    });
+    box.appendChild(hides);
+    const st = $("osmStatus");
+    if (st && st.textContent.trim())
+        box.appendChild(el("div","se-status",st.textContent.trim()));
+}
+window.addEventListener("resize", () => {
+    if (window.innerWidth <= 980) renderStopEditorMobile();
+});

@@ -241,3 +241,57 @@ header { position: relative; }
     color:#ffb52e; text-align:center; font-size:26px; font-weight:700;
     padding:14px 6px; margin-top:10px; letter-spacing:4px; overflow-wrap:anywhere; }
 .ann-field { margin-bottom: 8px; }
+
+/* 4. 站點編輯手機版（預想圖）：電腦版完全不變 */
+#stopEditorMobile { display:none; }
+@media (max-width:980px) {
+    #stopCard > *:not(h2):not(#stopEditorMobile) { display:none !important; }
+    #stopEditorMobile { display:block; }
+    .se-tabs { display:flex; gap:6px; margin:8px 0; }
+    .se-tabs button { flex:1; min-height:44px; }
+    .se-tabs button.active { background:#c0392b; color:#fff; border-color:#c0392b; font-weight:700; }
+    .se-summary { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:8px 0; font-size:14px; color:var(--muted); }
+    .se-mode { display:flex; border:1px solid var(--input-border); border-radius:20px; overflow:hidden; }
+    .se-mode button { border:none; border-radius:0; padding:6px 14px; min-height:36px; }
+    .se-mode button.active { background:#2563eb; color:#fff; }
+    .se-searchrow { display:flex; gap:6px; }
+    .se-searchrow input { flex:1; min-width:0; }
+    .se-searchrow button { background:#2563eb; color:#fff; border-color:#2563eb; padding:8px 10px; }
+    .se-results { display:flex; flex-direction:column; gap:6px; margin:8px 0; }
+    .se-results:empty { margin:0; }
+    .se-results button { text-align:left; white-space:normal; }
+    .se-insert { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 4px; }
+    .se-insert button { padding:5px 10px; font-size:13.5px; min-height:36px; border-color:var(--input-border); color:var(--text); border-radius:16px; }
+    .se-note { font-size:13px; color:var(--muted); margin:6px 0; display:flex; justify-content:space-between; align-items:center; }
+    .se-note button { width:28px; height:28px; min-height:28px; padding:0; border-radius:50%; }
+    .se-help { font-size:13px; color:var(--muted); line-height:1.6; border:1px solid var(--border); border-radius:8px; padding:8px 10px; margin-bottom:8px; }
+    .se-filters { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+    .se-filters button { padding:5px 12px; min-height:36px; border-radius:16px; border-color:var(--input-border); color:var(--text); }
+    .se-filters button.active { background:#2563eb; color:#fff; border-color:#2563eb; }
+    .se-list { max-height:380px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; }
+    .se-row { display:flex; gap:10px; align-items:center; padding:9px 12px; border-bottom:1px solid var(--border); cursor:pointer; }
+    .se-row:last-child { border-bottom:none; }
+    .se-row.selected { background:rgba(37,99,235,.10); }
+    .se-row.manual { box-shadow:inset 3px 0 #2a6fb0; }
+    .se-badge { flex:0 0 auto; min-width:30px; text-align:center; padding:3px 5px; border-radius:6px; background:var(--code-bg); color:#5b8dd9; font-weight:700; font-size:13px; }
+    .se-badge.road { color:#d98a00; } .se-badge.section { color:var(--muted); }
+    .se-names { flex:1; min-width:0; }
+    .se-names .tc { font-weight:600; overflow-wrap:anywhere; }
+    .se-names .en { font-size:13px; color:var(--muted); overflow-wrap:anywhere; }
+    .se-miss { font-size:12px; color:#b02a2a; }
+    .se-edit { padding:12px; border-bottom:1px solid var(--border); }
+    .se-edit label { display:block; font-size:13px; margin:8px 0 4px; color:var(--label); }
+    .se-edit .se-btns { display:flex; gap:6px; margin-top:10px; }
+    .se-edit .se-btns button { flex:1; padding:8px 4px; min-width:0; }
+    .se-edit .se-del { background:#c0392b; color:#fff; border-color:#c0392b; }
+    .se-types { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+    .se-types button { flex:1 1 22%; padding:6px 4px; min-height:38px; border-color:var(--input-border); color:var(--text); }
+    .se-types button.active { background:#2563eb; color:#fff; }
+    .se-text { height:300px; }
+    .se-hide-title { font-weight:600; margin:14px 0 8px; }
+    .se-hides { display:flex; flex-wrap:wrap; gap:6px; }
+    .se-hides button { padding:6px 10px; min-height:38px; border-color:var(--input-border); color:var(--text); border-radius:16px; font-size:13.5px; }
+    .se-hides button .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:#888; margin-right:6px; }
+    .se-hides button.on .dot { background:#22c55e; }
+    .se-status { font-size:13px; color:var(--muted); margin-top:8px; line-height:1.5; }
+}
