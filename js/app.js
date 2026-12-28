@@ -260,6 +260,94 @@ function renderMissingList() {
         box.appendChild(b);
     });
 }
+function syncNightCrystalUI() {
+    const box = $("nightCrystalControls");
+    if (!box) return;
+    const isNight = routeMapStyle(APP.project).id === "night-crystal";
+    box.hidden = !isNight;
+    if (!isNight) return;
+    if (!APP.project.nightCrystal) APP.project.nightCrystal = {};
+    const nc = APP.project.nightCrystal;
+    const bind = (id, event, fn) => {
+        const el = $(id);
+        if (el && !el.dataset.ncBound) {
+            el.dataset.ncBound = "1";
+            el.addEventListener(event, fn);
+        }
+        return el;
+    };
+    const dir = bind("ncDirection", "change", e => {
+        nc.direction = e.target.value;
+        generatePreview();
+    });
+    if (dir && document.activeElement !== dir)
+        dir.value = nc.direction === "inbound" ? "inbound" : "outbound";
+    const here = bind("ncHereStop", "change", e => {
+        const opt = e.target.selectedOptions[0];
+        nc.hereStopKey = e.target.value;
+        nc.hereIndex = opt ? Number(opt.dataset.index || 0) : 0;
+        generatePreview();
+    });
+    if (here && document.activeElement !== here &&
+        typeof ncTravelStops === "function") {
+        const stops = ncTravelStops(APP.project);
+        const sig = stops.map(x => x.key + ":" + x.tc).join("|");
+        if (here.dataset.sig !== sig) {
+            here.dataset.sig = sig;
+            here.replaceChildren();
+            stops.forEach(stop => {
+                const opt = document.createElement("option");
+                opt.value = stop.key;
+                opt.dataset.index = stop.index;
+                opt.textContent = `${stop.index}. ${stop.tc || "（未命名站）"}`;
+                here.appendChild(opt);
+            });
+        }
+        const current = stops.find(x => x.key === nc.hereStopKey) ||
+            stops[Math.min(nc.hereIndex || 0, Math.max(0, stops.length - 1))];
+        if (current) here.value = current.key;
+    }
+    const color = bind("ncMainColor", "change", e => {
+        nc.mainColor = e.target.value;
+        generatePreview();
+    });
+    if (color && document.activeElement !== color)
+        color.value = nc.mainColor || "";
+    const brand = bind("ncBrand", "change", e => {
+        nc.brand = e.target.value;
+        generatePreview();
+    });
+    if (brand && document.activeElement !== brand)
+        brand.value = nc.brand || "auto";
+    const qr = bind("ncQrUrl", "input", e => {
+        nc.qrUrl = e.target.value.trim();
+        schedulePreview();
+    });
+    if (qr && document.activeElement !== qr) qr.value = nc.qrUrl || "";
+    bind("ncQrShareBtn", "click", async () => {
+        const url = location.href.split("#")[0] + "#p=" +
+            await encodeShare(cloneProject(APP.project));
+        if (url.length > 213) {
+            updateStatus("分享連結太長，未能製成可掃 QR；請改用短連結填入 QR 連結欄。", "error");
+            return;
+        }
+        nc.qrUrl = url;
+        if (qr) qr.value = url;
+        generatePreview();
+    });
+    const note = bind("ncNoteText", "input", e => {
+        nc.noteText = e.target.value;
+        schedulePreview();
+    });
+    if (note && document.activeElement !== note)
+        note.value = nc.noteText || "";
+    const labels = bind("ncDistrictLabels", "input", e => {
+        nc.districtLabels = e.target.value;
+        schedulePreview();
+    });
+    if (labels && document.activeElement !== labels)
+        labels.value = nc.districtLabels || "";
+}
 function syncMapStyleUI() {
     const sel = $("mapStyleSelect");
     if (!sel) return;
@@ -285,12 +373,20 @@ function syncMapStyleUI() {
     }
     const size = $("mapSizeLabel");
     if (size) size.textContent = `${page.width} × ${page.height}`;
+    syncNightCrystalUI();
 }
 function generatePreview() {
     if (!APP.ctx) return;
     if (!APP.loading) uiToProject();
     syncMapStyleUI();
     drawRouteMap(APP.ctx, APP.project);
+    const warnBox = $("mapWarning");
+    if (warnBox) {
+        const warnings = typeof getDrawWarnings === "function"
+            ? getDrawWarnings() : [];
+        warnBox.hidden = !warnings.length;
+        warnBox.textContent = warnings.map(w => w.message).join(" ");
+    }
     renderMissingList();
     if (!document.activeElement ||
         !document.activeElement.classList.contains("se-field"))

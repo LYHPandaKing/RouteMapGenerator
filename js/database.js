@@ -118,6 +118,28 @@ function sanitizeProjectData(input, options) {
         }
         return entries;
     };
+    const cleanNightCrystal = value => {
+        const src = value && typeof value === "object" &&
+            !Array.isArray(value) ? value : {};
+        const fallback = base.nightCrystal || {};
+        const mainColor = typeof src.mainColor === "string" &&
+            /^#[0-9a-f]{6}$/i.test(src.mainColor.trim())
+            ? src.mainColor.trim().toLowerCase() : "";
+        const hereIndex = Number(src.hereIndex);
+        return {
+            direction: cleanEnum(src.direction,
+                ["outbound", "inbound"], fallback.direction || "outbound"),
+            hereStopKey: cleanString(src.hereStopKey, "", 300),
+            hereIndex: Number.isFinite(hereIndex)
+                ? Math.max(0, Math.min(999, Math.floor(hereIndex))) : 0,
+            districtLabels: cleanString(src.districtLabels, "", 20000, true),
+            qrUrl: cleanString(src.qrUrl, "", 3000),
+            mainColor,
+            noteText: cleanString(src.noteText, "", 5000, true),
+            brand: cleanEnum(src.brand,
+                ["auto", "standard", "express", "overnight"], "auto")
+        };
+    };
     const cleanSectionColors = value => {
         if (!Array.isArray(value) || !value.length) {
             return SECTION_COLORS.slice();
@@ -215,6 +237,7 @@ function sanitizeProjectData(input, options) {
             20000, true),
         effectiveDate: cleanString(input.effectiveDate, base.effectiveDate, 100),
         announceText: cleanString(input.announceText, base.announceText, 200000, true),
+        nightCrystal: cleanNightCrystal(input.nightCrystal),
         announceCustom: {
             welcome: cleanAnn(input.announceCustom &&
                 input.announceCustom.welcome, 1000) || {},

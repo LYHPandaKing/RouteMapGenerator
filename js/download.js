@@ -323,11 +323,14 @@ function batchFileName(project, index, suffix, used) {
         : clean(project.company, "blank").toLowerCase();
     const routeNo = clean(project.routeNo, "route");
     const layout = clean(project.layout, "dual").toLowerCase();
+    const ncDir = project.mapStyle === "night-crystal"
+        ? "-" + clean(project.nightCrystal &&
+            project.nightCrystal.direction, "outbound").toLowerCase() : "";
     const seq = String(index + 1).padStart(3, "0");
-    let name = `${company}-${routeNo}-${layout}-${seq}${suffix}`;
+    let name = `${company}-${routeNo}-${layout}${ncDir}-${seq}${suffix}`;
     let extra = 2;
     while (used.has(name.toLowerCase())) {
-        name = `${company}-${routeNo}-${layout}-${seq}-${extra}${suffix}`;
+        name = `${company}-${routeNo}-${layout}${ncDir}-${seq}-${extra}${suffix}`;
         extra++;
     }
     used.add(name.toLowerCase());

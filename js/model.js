@@ -149,7 +149,18 @@ function defaultProject() {
         effectiveDate: "",
         announceText: "",
         /* 用家自訂報站文字：歡迎詞／結束詞（逐站自訂存喺每站條目 ann） */
-        announceCustom: { welcome: {}, arrived: {} }
+        announceCustom: { welcome: {}, arrived: {} },
+        /* 夜水晶專屬設定：不影響 1–10 部份，隨草稿／資料庫／分享保存 */
+        nightCrystal: {
+            direction: "outbound", /* outbound | inbound */
+            hereStopKey: "",       /* stopId 或站名；空＝起點 */
+            hereIndex: 0,
+            districtLabels: "",    /* 每行：站序編號|地區中文|English|#rrggbb */
+            qrUrl: "",
+            mainColor: "",         /* 空＝按目的地地區；否則 #rrggbb */
+            noteText: "",
+            brand: "auto"          /* auto | standard | express | overnight */
+        }
     };
 }
 
