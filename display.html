@@ -275,9 +275,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=369"></script>
-<script src="js/led.js?v=369"></script>
-<script src="js/tts.js?v=369"></script>
+<script src="js/eta.js?v=370"></script>
+<script src="js/led.js?v=370"></script>
+<script src="js/tts.js?v=370"></script>
 <script>
 "use strict";
 var project = null;
@@ -585,7 +585,7 @@ function groupMinMs(g) {
 var loopChimeAudio = null, loopChimeUnlocked = false;
 function loopChime() {
   if (!loopChimeAudio) {
-    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=369");
+    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=370");
     loopChimeAudio.preload = "auto";
   }
   return loopChimeAudio;
@@ -1073,8 +1073,22 @@ function renameTerminusStop(stop, term) {
   if (!terminusMatch(stop, term)) return stop;
   var c = {};
   for (var k in stop) c[k] = stop[k];
-  if (term.tc) c.tc = term.tc;
-  if (term.en) c.en = term.en;
+  /* 原站名本身有「總站／Bus Terminus」尾綴就保留，唔好俾
+     總站欄簡稱覆蓋（101 尾站堅尼地城總站／Kennedy Town
+     Bus Terminus，官方報站同顯示都有總站二字，Lo
+     2026-12-28）。中英各自判斷：邊邊原名有尾綴保留邊邊，
+     冇嘅先用總站欄名。 */
+  var tcKeep = stop.tc && term.tc &&
+    normTermName(stop.tc).indexOf(normTermName(term.tc)) === 0 &&
+    /(巴士)?總站$/.test(normTermName(stop.tc)) &&
+    !/(巴士)?總站$/.test(normTermName(term.tc));
+  var enKeep = stop.en && term.en &&
+    normTermName(stop.en).toLowerCase()
+      .indexOf(normTermName(term.en).toLowerCase()) === 0 &&
+    /(busterminus|terminus)$/i.test(normTermName(stop.en)) &&
+    !/(busterminus|terminus)$/i.test(normTermName(term.en));
+  if (term.tc && !tcKeep) c.tc = term.tc;
+  if (term.en && !enKeep) c.en = term.en;
   return c;
 }
 function loadStops() {
