@@ -1702,14 +1702,35 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
 
 /* ---------------- 主繪圖 ---------------- */
 
+function drawClassicRouteMap(ctx, project) {
+    drawRouteDiagram(ctx, project, 8, 8, 540, 1262);
+    drawRightColumn(ctx, project, 556, 8, 390, 1262);
+}
+
+/* 路線圖款式註冊表：新增款式只需在此登記 id／名稱／尺寸／繪圖函數，
+   預覽選擇器、草稿、資料庫、分享及下載會自動跟隨；1–10 部份不變。
+   未知 id（例如舊版開啟新款資料）一律退回現行款，不出錯。 */
+const ROUTE_MAP_STYLES = [
+    { id: "classic", label: "現行款", width: PAGE.width,
+      height: PAGE.height, draw: drawClassicRouteMap }
+];
+function routeMapStyle(project) {
+    const id = project && project.mapStyle;
+    return ROUTE_MAP_STYLES.find(s => s.id === id) || ROUTE_MAP_STYLES[0];
+}
+function routeMapPage(project) {
+    const s = routeMapStyle(project);
+    return { width: s.width, height: s.height };
+}
+
 function drawRouteMap(ctx, project) {
     lastDrawWarnings = [];
     hideSupplement = !!project.hideSupplement;
     supplementOpts = window.LedAnnouncer
         ? LedAnnouncer._supplementOpts(project) : null;
     terminusSplit = !!project.terminusSplit;
+    const style = routeMapStyle(project);
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, PAGE.width, PAGE.height);
-    drawRouteDiagram(ctx, project, 8, 8, 540, 1262);
-    drawRightColumn(ctx, project, 556, 8, 390, 1262);
+    ctx.fillRect(0, 0, style.width, style.height);
+    style.draw(ctx, project);
 }

@@ -54,6 +54,8 @@ button:disabled { opacity: .5; cursor: wait; }
 .preview-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
 .preview-header h2 { margin: 0; font-size: 18px; }
 .preview-header span { color: var(--muted); font-size: 13px; }
+.map-style-picker { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); }
+.map-style-picker select { width:auto; margin:0; padding:4px 6px; font-size:13px; }
 .canvas-wrapper { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
 #routeCanvas { display: block; width: 100%; height: auto; }
 @media (min-width: 981px) {

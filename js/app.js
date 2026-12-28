@@ -260,9 +260,36 @@ function renderMissingList() {
         box.appendChild(b);
     });
 }
+function syncMapStyleUI() {
+    const sel = $("mapStyleSelect");
+    if (!sel) return;
+    if (!sel.options.length) {
+        ROUTE_MAP_STYLES.forEach(style => {
+            const opt = document.createElement("option");
+            opt.value = style.id;
+            opt.textContent = style.label;
+            sel.appendChild(opt);
+        });
+        sel.addEventListener("change", () => {
+            APP.project.mapStyle = sel.value;
+            generatePreview();
+        });
+    }
+    sel.value = routeMapStyle(APP.project).id;
+    const page = routeMapPage(APP.project);
+    if (APP.canvas &&
+        (APP.canvas.width !== page.width ||
+         APP.canvas.height !== page.height)) {
+        APP.canvas.width = page.width;
+        APP.canvas.height = page.height;
+    }
+    const size = $("mapSizeLabel");
+    if (size) size.textContent = `${page.width} × ${page.height}`;
+}
 function generatePreview() {
     if (!APP.ctx) return;
     if (!APP.loading) uiToProject();
+    syncMapStyleUI();
     drawRouteMap(APP.ctx, APP.project);
     renderMissingList();
     if (!document.activeElement ||
@@ -520,6 +547,7 @@ function projectToUI() {
     $("fareNoteText").value = p.fareNoteText || "";
     $("effectiveDate").value = p.effectiveDate || "";
     buildSectionColorUI();
+    syncMapStyleUI();
     syncSpecialColorUI();
     refreshEntryRows();
     renderAnnEditor();

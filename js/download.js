@@ -19,16 +19,17 @@ function downloadBlob(blob, filename) {
 function downloadPNG(project, routeNo) {
     /* 尺寸維持 954×1320：4 倍超取樣重繪再高質縮小，
        文字同標誌邊緣最清晰 */
+    const page = routeMapPage(project);
     const big = renderScaled(project, 4);
     const canvas = document.createElement("canvas");
-    canvas.width = PAGE.width; canvas.height = PAGE.height;
+    canvas.width = page.width; canvas.height = page.height;
     const ctx = canvas.getContext("2d");
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(big, 0, 0, PAGE.width, PAGE.height);
+    ctx.drawImage(big, 0, 0, page.width, page.height);
     canvas.toBlob(blob => {
         if (blob) downloadBlob(blob,
-            `kmb-${routeNo || "route"}-954x1320.png`);
+            `kmb-${routeNo || "route"}-${page.width}x${page.height}.png`);
     }, "image/png");
 }
 
@@ -97,9 +98,10 @@ function downloadPDF(canvas, routeNo) {
 
 /* 高解像：以倍率重繪後匯出 */
 function renderScaled(project, scale) {
+    const page = routeMapPage(project);
     const c = document.createElement("canvas");
-    c.width = PAGE.width * scale;
-    c.height = PAGE.height * scale;
+    c.width = page.width * scale;
+    c.height = page.height * scale;
     const ctx = c.getContext("2d");
     ctx.scale(scale, scale);
     drawRouteMap(ctx, project);
@@ -218,7 +220,7 @@ function downloadVectorSVG(project, routeNo) {
     drawRouteMap(ctx, project);
     const body = [...groups.entries()].map(([name, els]) =>
         `<g id="${esc(name)}">\n${els.join("\n")}\n</g>`).join("\n");
-    const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE.width}" height="${PAGE.height}" viewBox="0 0 ${PAGE.width} ${PAGE.height}">\n${body}\n</svg>`;
+    const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${routeMapPage(project).width}" height="${routeMapPage(project).height}" viewBox="0 0 ${routeMapPage(project).width} ${routeMapPage(project).height}">\n${body}\n</svg>`;
     downloadBlob(new Blob([svg], { type: "image/svg+xml" }),
         `kmb-${routeNo || "route"}.svg`);
 }
@@ -243,9 +245,10 @@ function makePDFBlob(project) {
         tileBytes.push({ bytes, h: c.height });
     }
     const pageW = 595.28, pageH = 841.89, margin = 14;
-    const s = Math.min((pageW - margin * 2) / PAGE.width,
-        (pageH - margin * 2) / PAGE.height);
-    const imgW = PAGE.width * s, imgH = PAGE.height * s;
+    const page = routeMapPage(project);
+    const s = Math.min((pageW - margin * 2) / page.width,
+        (pageH - margin * 2) / page.height);
+    const imgW = page.width * s, imgH = page.height * s;
     const imgX = (pageW - imgW) / 2, imgTop = (pageH + imgH) / 2;
     let content = "";
     tileBytes.forEach((tile, t) => {
@@ -376,7 +379,8 @@ async function renderBatchFiles(projects, suffix, makeBytes) {
                 project.companyPreset === "kmb"
                 ? project : { ...project, logoBlank: true };
             files.push({
-                name: batchFileName(project, i, suffix, used),
+                name: batchFileName(project, i,
+                    typeof suffix === "function" ? suffix(project) : suffix, used),
                 bytes: await makeBytes(renderProject)
             });
         }
@@ -387,15 +391,18 @@ async function renderBatchFiles(projects, suffix, makeBytes) {
 }
 
 async function downloadBatchPNG(projects) {
-    const files = await renderBatchFiles(projects, "-954x1320.png",
+    const files = await renderBatchFiles(projects,
+        project => { const p = routeMapPage(project);
+            return `-${p.width}x${p.height}.png`; },
         async project => {
+            const page = routeMapPage(project);
             const big = renderScaled(project, 4);
             const canvas = document.createElement("canvas");
-            canvas.width = PAGE.width; canvas.height = PAGE.height;
+            canvas.width = page.width; canvas.height = page.height;
             const ctx = canvas.getContext("2d");
             ctx.imageSmoothingEnabled = true;
             ctx.imageSmoothingQuality = "high";
-            ctx.drawImage(big, 0, 0, PAGE.width, PAGE.height);
+            ctx.drawImage(big, 0, 0, page.width, page.height);
             const blob = await new Promise(r =>
                 canvas.toBlob(r, "image/png"));
             return new Uint8Array(await blob.arrayBuffer());

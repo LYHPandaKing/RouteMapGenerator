@@ -108,6 +108,7 @@ function defaultProject() {
         inboundVariantId: "",
         inboundServiceType: "",
         layout: "dual",          /* dual | single | circular */
+        mapStyle: "classic",     /* 路線圖款式註冊表 id，見 draw.js */
         directionsSwapped: false, /* 頂底互換後去回程與公司 API 方向相反 */
         signColor: "auto",
         signCustomColor: "#000000",

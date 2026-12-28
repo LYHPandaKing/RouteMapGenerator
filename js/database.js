@@ -161,6 +161,10 @@ function sanitizeProjectData(input, options) {
             base.directionsSwapped),
         layout: cleanEnum(input.layout,
             ["dual", "single", "circular", "special"], base.layout),
+        mapStyle: cleanEnum(input.mapStyle,
+            (typeof ROUTE_MAP_STYLES !== "undefined"
+                ? ROUTE_MAP_STYLES.map(s => s.id) : ["classic"]),
+            base.mapStyle),
         signColor: cleanEnum(input.signColor,
             ["auto", "black", "red", "green", "premium", "custom"], base.signColor),
         signCustomColor: sanitizeHexColor(input.signCustomColor,
