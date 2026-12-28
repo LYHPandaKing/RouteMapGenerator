@@ -2786,6 +2786,8 @@ function renderDatabaseList() {
             projectToUI();
             generatePreview();
             updateStatus(`已由資料庫載入路線 ${route.routeNo}。`, "success");
+            const controlPanel = document.querySelector(".control-panel");
+            if (controlPanel) controlPanel.scrollTo({ top: 0, behavior: "smooth" });
             window.scrollTo({ top: 0, behavior: "smooth" });
         });
         const deleteBtn = document.createElement("button");

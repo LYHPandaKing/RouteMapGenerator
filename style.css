@@ -57,13 +57,30 @@ button:disabled { opacity: .5; cursor: wait; }
 .canvas-wrapper { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
 #routeCanvas { display: block; width: 100%; height: auto; }
 @media (min-width: 981px) {
-    /* 電腦版：右方路線圖一頁睇完，唔使上下滾 */
-    .canvas-wrapper { display: flex; justify-content: center; }
+    /* 電腦版：左欄獨立捲動，右方路線圖固定不動 */
+    html, body { height: 100%; overflow: hidden; }
+    .container { height: 100dvh; }
+    .main-layout { height: 100%; min-height: 0; }
+    .control-panel {
+        height: 100%; min-height: 0; overflow-y: auto;
+        overscroll-behavior: contain; scrollbar-gutter: stable;
+        padding-right: 4px;
+    }
+    .preview-panel {
+        position: static; height: 100%; min-height: 0;
+        display: flex; flex-direction: column; overflow: hidden;
+    }
+    .preview-header, .preview-panel .button-row, #etaInfo { flex: none; }
+    .canvas-wrapper {
+        flex: 1 1 auto; min-height: 0; overflow: hidden;
+        display: flex; justify-content: center; align-items: center;
+    }
     #routeCanvas {
         width: auto;
         max-width: 100%;
-        height: calc(100vh - 96px);
-        max-height: calc(100vh - 96px);
+        height: 100%;
+        max-height: 100%;
+        object-fit: contain;
     }
 }
 footer { color: var(--muted); font-size: 13px; margin-top: 18px; line-height: 1.6; }
