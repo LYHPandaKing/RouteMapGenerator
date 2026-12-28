@@ -94,7 +94,14 @@ function numZh(s) {
      字母照讀、數字讀中文，唔好成串原樣交俾中文聲線 */
   var m = String(s || "").match(/^([A-Za-z]*)(\d+)([A-Za-z]*)$/);
   if (!m) return String(s || "");
-  var d = "零一二三四五六七八九", n = +m[2], r = "";
+  var d = "零一二三四五六七八九";
+  /* 三位數字逐字讀（Lo 2026-12-28）：600 六零零、108 一零八，
+     唔讀六百／一百零八；連前後綴字母（如 N241、P960）一樣 */
+  if (m[2].length === 3)
+    return m[1].toUpperCase() +
+      m[2].split("").map(function (c) { return d[+c]; }).join("") +
+      m[3].toUpperCase();
+  var n = +m[2], r = "";
   if (n >= 1000) { r += d[Math.floor(n / 1000)] + "千"; n %= 1000; }
   if (n >= 100) { r += d[Math.floor(n / 100)] + "百"; n %= 100; }
   if (n >= 10) {
@@ -103,6 +110,19 @@ function numZh(s) {
   }
   if (n) r += d[n];
   return m[1].toUpperCase() + (r || "零") + m[3].toUpperCase();
+}
+function routeEn(s) {
+  /* 英文三位數字逐字讀，0 讀 O：600 Six O O、108 One O Eight；
+     一／兩位照舊交聲線讀（16 sixteen） */
+  var m = String(s || "").match(/^([A-Za-z]*)(\d+)([A-Za-z]*)$/);
+  if (!m || m[2].length !== 3) return String(s || "");
+  var w = ["O", "One", "Two", "Three", "Four",
+           "Five", "Six", "Seven", "Eight", "Nine"];
+  var parts = [];
+  if (m[1]) parts.push(m[1].toUpperCase().split("").join(" "));
+  m[2].split("").forEach(function (c) { parts.push(w[+c]); });
+  if (m[3]) parts.push(m[3].toUpperCase().split("").join(" "));
+  return parts.join(" ");
 }
 /* 地區名前綴（Lo 2026-12-27）：冠地區名嘅站名，地區名唔重要，
    必要站名係後面條街（新蒲崗四美街→四美街）。只喺餘下係
@@ -454,7 +474,7 @@ function welcomeTexts(autoOnly) {
       "。中途將有廣播，提示各位乘客落車。祝各位旅途愉快。"},
     {key: "en", text: (autoOnly ? "" : customSpeak("welcome", "en")) ||
       "Dear passengers, on behalf of " + comp[1] +
-      ", I would like to welcome you on board our route number " + route +
+      ", I would like to welcome you on board our route number " + routeEn(route) +
       ((autoOnly ? cleanEnReadable(t.to.en, t.to.tc)
         : cleanEn(t.to.en, t.to.tc))
         ? " to " + (autoOnly ? cleanEnReadable(t.to.en, t.to.tc)
@@ -494,7 +514,7 @@ function arrivedTexts(autoOnly) {
         ? cleanEnReadable(t.to.en, t.to.tc) : cleanEn(t.to.en, t.to.tc))
         || "the terminus") +
       ". All passengers please alight here. Thank you for travelling " +
-      "on our route number " + route + "."},
+      "on our route number " + routeEn(route) + "."},
     {key: "zh", text: (autoOnly ? "" : customSpeak("arrived", "zh")) ||
       "各位乘客，本班车已经到达" + cleanTc(t.to.tc) +
       "，请各位乘客下车，多谢乘坐" + rz + "线。"}
