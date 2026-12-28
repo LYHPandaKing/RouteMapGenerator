@@ -275,9 +275,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=372"></script>
-<script src="js/led.js?v=372"></script>
-<script src="js/tts.js?v=372"></script>
+<script src="js/eta.js?v=373"></script>
+<script src="js/led.js?v=373"></script>
+<script src="js/tts.js?v=373"></script>
 <script>
 "use strict";
 var project = null;
@@ -585,7 +585,7 @@ function groupMinMs(g) {
 var loopChimeAudio = null, loopChimeUnlocked = false;
 function loopChime() {
   if (!loopChimeAudio) {
-    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=372");
+    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=373");
     loopChimeAudio.preload = "auto";
   }
   return loopChimeAudio;
@@ -794,7 +794,8 @@ function finishWelcomeAnnouncement(manualTrigger) {
   if (manualTrigger || pending >= 0) {
     /* 手動推進／歡迎期間跟隨邏輯已真正觸發：先跳先播 */
     var target = pending >= 0 ? pending : nextStopIndex(idx);
-    idx = follow ? followIdx : idx;
+    /* 播首站同時推進索引，否則下一次推進會再播同一站 */
+    idx = follow ? followIdx : target;
     announceNext(target, true);
   } else {
     /* 歡迎播完唔自動加插下一站，等真正觸發 */
@@ -1709,7 +1710,8 @@ function step(d) {
   if (welcomeHold) {
     if (d > 0) { /* 手動推進＝真正觸發下一站 */
       welcomeHold = false;
-      announceNext(nextStopIndex(idx), true); render(); return;
+      idx = nextStopIndex(idx); /* 索引跟住首站，唔好下次重播 */
+      announceNext(idx, true); render(); return;
     }
     cancelWelcomeAnnouncement(); resetAnnounce();
     idx = -1; welcomeStage = false; setWelcomeStage(true);
@@ -1730,8 +1732,10 @@ function step(d) {
   if (d > 0 && idx < 0) {
     welcomeStage = false;
     idx = 0;
-    if (!startWelcomeAnnouncement())
-      announceNext(nextStopIndex(idx), true);
+    if (!startWelcomeAnnouncement()) {
+      idx = nextStopIndex(idx);
+      announceNext(idx, true);
+    }
     render(); return;
   }
   setWelcomeStage(false);
