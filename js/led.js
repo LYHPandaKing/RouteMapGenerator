@@ -207,6 +207,14 @@ function parenEn(name,mark,tcName){
   out=out.replace(new RegExp("^\\s*"+en+"\\b[\\s,]*","i"),"")
          .replace(new RegExp("[,\\s]*\\b"+en+"\\s*$","i"),"");
  }
+ /* 英文尾加地區名但中文站名冇（石埗路 Shek Po Road Tin
+    Shui Wai）屬補充資料，官方只顯示 SHEK PO ROAD，收起；
+    中文有地區名（元朗警署）就保留。 */
+ if(tcName) DISTRICTS.forEach(function(d){
+  if(tcName.indexOf(d[0])>=0) return;
+  var e2=d[1].replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  out=out.replace(new RegExp("[,\\s]+\\b"+e2+"\\s*$","i"),"");
+ });
  return out.replace(/ +/g," ").trim();
 }
 function tcLen(s){ return Array.from(s).length; }
@@ -309,16 +317,96 @@ function abbrEn(name,tcName){
   .replace(/\s+/g," ").trim();
  EN_DISPLAY_ABBR.forEach(function(r){
   t=t.split(r[0]).join(r[1]); });
- if(t.length<=34) return t;
- var reps=[["ESTATE","EST"],["HOUSE","HSE"],["STREET","ST"],
-  ["ROAD","RD"],["AVENUE","AVE"],["STATION","STN"],
+ return t;
+}
+/* 通用詞縮寫只喺全名分行放唔落／要斬開詞組時先用，
+   而且只縮性質詞（會 ASSOCIATION→ASSN.、邨 ESTATE→EST），
+   名稱本身（南山游泳 SOUTH MOUNTAIN SWIMMING）唔縮。 */
+function genericAbbrEn(t){
+ var reps=[["ASSOCIATION","ASSN."],["ESTATE","EST"],["HOUSE","HSE"],
+  ["STREET","ST"],["ROAD","RD"],["AVENUE","AVE"],["STATION","STN"],
   ["INTERNATIONAL","INTL"],["UNIVERSITY","UNIV"],["HOSPITAL","HOSP"],
   ["SECONDARY SCHOOL","SEC SCH"],["PRIMARY SCHOOL","PRI SCH"],
   ["GOVERNMENT","GOVT"],["TRANSPORT INTERCHANGE","TRANSPORT INT"],
   ["BUS TERMINUS","BUS TERM"],["HONG KONG","HK"]];
+ var n=0;
  reps.forEach(function(r){
-  t=t.replace(new RegExp("\\b"+r[0]+"\\b","g"),r[1]); });
- return t;
+  t=t.replace(new RegExp("\\b"+r[0]+"\\b","g"),
+   function(){ n++; return r[1]; }); });
+ return {text:t,count:n};
+}
+/* 英文分行按名稱性質分類（Lo 2026-12-28），唔係填滿 17 字元：
+   屯門公路轉車站 TUEN MUN ROAD^BBI（路名一類、轉車站一類，
+   即使一行啱啱放得落都要分行）；香港黃金海岸
+   HONG KONG^GOLD COAST（香港一類、黃金海岸一類）；
+   南山游泳會 SOUTH MOUNTAIN^SWIMMING ASSN.（名稱唔縮寫，
+   只縮「會」ASSOCIATION→ASSN.）。推廣：詞組（地區名、
+   HONG KONG、GOLD COAST、POLICE STATION 等）唔斬開，
+   分行優先落喺性質邊界（設施類別之前、HONG KONG 之後），
+   其次先求兩行平衡。街／道／邨等性質詞跟返名稱唔分行
+   （YAU SAN STREET 一行）；牛池灣轉車站 NGAU CHI WAN BBI
+   官方一行亦保留。 */
+var EN_PHRASES=["HONG KONG","GOLD COAST","POLICE STATION",
+ "FIRE STATION","RAILWAY STATION","BUS TERMINUS","FERRY PIER",
+ "SWIMMING POOL","SWIMMING ASSOCIATION","SWIMMING ASSN.",
+ "SPORTS CENTRE","SPORTS CENTER","COMMUNITY HALL","PUBLIC LIBRARY",
+ "SECONDARY SCHOOL","PRIMARY SCHOOL","TRANSPORT INTERCHANGE"];
+DISTRICTS.forEach(function(d){ EN_PHRASES.push(d[1].toUpperCase()); });
+function enBreakCost(words,i){
+ /* i = 第二行第一個詞 index；負數即係好嘅性質邊界 */
+ var before=words.slice(0,i).join(" "), after=words.slice(i).join(" ");
+ var cost=0, prev=words[i-1]||"", next=words[i]||"";
+ EN_PHRASES.forEach(function(p){
+  var whole=before+" "+after, pos=whole.indexOf(p);
+  while(pos>=0){
+   if(pos<before.length&&pos+p.length>before.length) cost+=160;
+   pos=whole.indexOf(p,pos+1);
+  }
+ });
+ if(/^(BBI|TERMINUS|INTERCHANGE)$/.test(next)&&
+    /^(ROAD|STREET|AVENUE|DRIVE)$/.test(prev)) cost-=90;
+ if(/^(POLICE|FIRE|RAILWAY|FERRY|SWIMMING|SPORTS|COMMUNITY|PUBLIC|SECONDARY|PRIMARY)$/.test(next)&&
+    /^(STATION|PIER|POOL|ASSOCIATION|ASSN\.|CENTRE|CENTER|HALL|LIBRARY|SCHOOL)$/.test(words[i+1]||""))
+  cost-=70;
+ if(before==="HONG KONG"||before.endsWith(" HONG KONG")) cost-=70;
+ if(after==="HONG KONG"||after.indexOf("HONG KONG ")===0) cost-=70;
+ if(/^(STREET|ROAD|AVENUE|LANE|DRIVE|CRESCENT|ESTATE|HOUSE|COURT|GARDEN|PLAZA|CENTRE|CENTER|STATION)$/.test(next))
+  cost+=45;
+ return cost;
+}
+function enLayout(t){
+ var words=[];
+ t.split(/\s+/).forEach(function(w){
+  while(w.length>17){ words.push(w.slice(0,17)); w=w.slice(17); }
+  if(w) words.push(w);
+ });
+ if(!words.length) return {lines:[],cost:0};
+ var forced=[];
+ for(var i=1;i<words.length;i++)
+  if(/^(BBI|TERMINUS|INTERCHANGE)$/.test(words[i])&&
+     /^(ROAD|STREET|AVENUE|DRIVE)$/.test(words[i-1])) forced.push(i);
+ if(t.length<=17&&!forced.length) return {lines:[t],cost:0,phraseBreak:0};
+ /* DP 分行：每行 ≤17，成本＝唔平衡＋斬開詞組－性質邊界 */
+ var n=words.length, dp=[], back=[];
+ for(var a=0;a<=n;a++){ dp.push(Infinity); back.push(-1); }
+ dp[0]=0;
+ for(var b=0;b<n;b++){
+  if(dp[b]===Infinity) continue;
+  var line="";
+  for(var c=b;c<n;c++){
+   line=line?line+" "+words[c]:words[c];
+   if(line.length>17) break;
+   if(forced.some(function(f){return f>b&&f<=c;})) continue;
+   var cost=dp[b]+Math.pow(17-line.length,2)+25;
+   if(c+1<n) cost+=enBreakCost(words,c+1);
+   if(cost<dp[c+1]){ dp[c+1]=cost; back[c+1]=b; }
+  }
+ }
+ var lines=[], at=n, phraseBreak=0;
+ while(at>0){ var from=back[at]; if(from<0) from=0;
+  if(from>0&&enBreakCost(words,from)>=100) phraseBreak++;
+  lines.unshift(words.slice(from,at).join(" ")); at=from; }
+ return {lines:lines,cost:dp[n],phraseBreak:phraseBreak};
 }
 function enPages(name,tcName){
  var t=abbrEn(name,tcName); if(!t) return [];
@@ -330,20 +418,18 @@ function enPages(name,tcName){
    return [parts[0]+"\n"+parts[1]];
   t=parts.join(" ");
  }
- var words=t.split(/\s+/);
- var lines=[], cur="";
- words.forEach(function(w){
-  while(w.length>17){
-   if(cur){ lines.push(cur); cur=""; }
-   lines.push(w.slice(0,17)); w=w.slice(17);
+ var best=enLayout(t);
+ if(t.length>17){
+  var ab=genericAbbrEn(t);
+  if(ab.count&&ab.text!==t){
+   var alt=enLayout(ab.text);
+   var bp=Math.ceil(best.lines.length/2), ap=Math.ceil(alt.lines.length/2);
+   if(ap<bp||(best.phraseBreak>0&&!alt.phraseBreak&&ap<=bp)) best=alt;
   }
-  if(cur&&(cur+" "+w).length>17){ lines.push(cur); cur=w; }
-  else cur=cur?cur+" "+w:w;
- });
- if(cur) lines.push(cur);
+ }
  var pages=[];
- for(var i=0;i<lines.length;i+=2)
-  pages.push(lines.slice(i,i+2).join("\n"));
+ for(var i=0;i<best.lines.length;i+=2)
+  pages.push(best.lines.slice(i,i+2).join("\n"));
  return pages;
 }
 function pageCols(page){
