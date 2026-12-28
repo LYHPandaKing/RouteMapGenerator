@@ -648,6 +648,8 @@ function loadDefaultLogo() {
         Promise.all([
             document.fonts.load('16px "Noto Serif TC"'),
             document.fonts.load('bold 16px "Noto Serif TC"'),
+            document.fonts.load('16px "Noto Sans TC"'),
+            document.fonts.load('bold 16px "Noto Sans TC"'),
             document.fonts.load('96px "FZZJ-XZJB"')
         ]).then(() => generatePreview()).catch(() => {});
     }
