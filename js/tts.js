@@ -152,6 +152,8 @@ function tcAnalyze(name){
    c=c.trim();
    var act;
    if(!c) act="drop";
+   /* 括號內只係地區名（形點（元朗））屬地區補充，收起 */
+   else if(DISTRICTS.some(function(d){return d[0]===c;})) act="drop";
    else if(/^(經|近|往|向)/.test(c)) act="drop";
    else if(/循環線/.test(c)||/[A-Za-z0-9]/.test(c)) act="keepParen";
    else{
@@ -187,6 +189,10 @@ function parenEn(name,mark,tcName){
  var out=String(name||"").replace(/\(([^)]*)\)/g,
   function(m,c,off,whole){
    c=c.trim(); var act=dec?dec.actions[idx]:null; idx++;
+   /* 英文括號只係地區名（YOHO MALL (YUEN LONG)）屬地區補充，
+      中文無對應括號都要同步收起，唔好中英唔統一 */
+   if(DISTRICTS.some(function(d){
+        return d[1].toLowerCase()===c.toLowerCase();})) return " ";
    if(act==="drop") return " ";
    if(act==="keep") return (mark?" \u0001":" ")+c+" ";
    if(act==="keepParen") return m;

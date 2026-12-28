@@ -145,6 +145,8 @@ function tcAnalyze(name,noDistrict){
    c=c.trim();
    var act;
    if(!c) act="drop";
+   /* 括號內只係地區名（形點（元朗））屬地區補充，收起 */
+   else if(DISTRICTS.some(function(d){return d[0]===c;})) act="drop";
    else if(/^(經|近|往|向)/.test(c)) act="drop";
    else if(/循環線/.test(c)||/[A-Za-z0-9]/.test(c)) act="keepParen";
    else{
@@ -180,6 +182,10 @@ function parenEn(name,mark,tcName){
  var out=String(name||"").replace(/\(([^)]*)\)/g,
   function(m,c,off,whole){
    c=c.trim(); var act=dec?dec.actions[idx]:null; idx++;
+   /* 英文括號只係地區名（YOHO MALL (YUEN LONG)）屬地區補充，
+      中文無對應括號都要同步收起，唔好中英唔統一 */
+   if(DISTRICTS.some(function(d){
+        return d[1].toLowerCase()===c.toLowerCase();})) return " ";
    if(act==="drop") return " ";
    if(act==="keep") return (mark?" \u0001":" ")+c+" ";
    if(act==="keepParen") return m;
@@ -486,17 +492,14 @@ function applySupplement(entry,opts){
   if(me) en=me[1].trim();
  }
  if(opts.paren){
-  var dec=tcAnalyze(tc,true);
+  var tcBefore=tc, dec=tcAnalyze(tc,true);
   tc=dec.text;
-  /* 英文括號按中文同一決定同步 */
-  var idx=0;
-  en=en.replace(/\(([^)]*)\)/g,function(mm,c){
-   var act=dec.actions[idx++]; c=c.trim();
-   if(act==="drop") return " ";
-   if(act==="keep") return " "+c+" ";
-   if(act==="keepParen") return mm;
-   return mm;
-  }).replace(/\s+/g," ").trim();
+  /* 英文跟中文同一分析同步：括號決定之外，中文收起地區
+     前綴（元朗又新街→又新街）時，英文地區前綴／後綴／
+     括號地區名（Yau San Street Yuen Long、YOHO MALL
+     (YUEN LONG)）一併收起，唔好先刪中文再分析英文而
+     失去地區決定。 */
+  en=parenEn(en,false,tcBefore);
  }
  if(opts.landmark){
   var before=tc;
