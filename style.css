@@ -247,6 +247,7 @@ header { position: relative; }
 @media (max-width:980px) {
     #stopCard > *:not(h2):not(#stopEditorMobile) { display:none !important; }
     #stopEditorMobile { display:block; }
+    #stopCard.collapsible:not(.open) > #stopEditorMobile { display:none !important; }
     .se-tabs { display:flex; gap:6px; margin:8px 0; }
     .se-tabs button { flex:1; min-height:44px; }
     .se-tabs button.active { background:#c0392b; color:#fff; border-color:#c0392b; font-weight:700; }
@@ -301,6 +302,7 @@ header { position: relative; }
 @media (max-width:980px) {
     #routeSettingsCard > *:not(h2):not(#routeSettingsMobile) { display:none !important; }
     #routeSettingsMobile { display:block; }
+    #routeSettingsCard.collapsible:not(.open) > #routeSettingsMobile { display:none !important; }
     .rs-label { font-size:13px; color:var(--label); font-weight:600; margin:12px 0 6px; }
     .rs-modes { display:flex; gap:6px; }
     .rs-modes button { flex:1; min-height:44px; padding:8px 2px; }
