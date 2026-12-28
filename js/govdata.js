@@ -29,7 +29,14 @@ const GovData = (() => {
                 const ts = Number(hit.headers.get("x-cached-at") || 0);
                 if (Date.now() - ts < CACHE_TTL) return await hit.text();
             }
-            const response = await fetch(url);
+            /* 車費檔 27MB，逾時要寬鬆（90 秒），但唔可以無限等 */
+            let response;
+            if (typeof AbortController !== "undefined") {
+                const ctl = new AbortController();
+                const timer = setTimeout(() => ctl.abort(), 90000);
+                try { response = await fetch(url, { signal: ctl.signal }); }
+                finally { clearTimeout(timer); }
+            } else response = await fetch(url);
             if (!response.ok) throw new Error(`下載失敗 (${response.status})`);
             const text = await response.text();
             const stored = new Response(text, {
@@ -39,7 +46,14 @@ const GovData = (() => {
             return text;
         } catch (err) {
             if (err.message && err.message.includes("下載失敗")) throw err;
-            const response = await fetch(url);
+            /* 車費檔 27MB，逾時要寬鬆（90 秒），但唔可以無限等 */
+            let response;
+            if (typeof AbortController !== "undefined") {
+                const ctl = new AbortController();
+                const timer = setTimeout(() => ctl.abort(), 90000);
+                try { response = await fetch(url, { signal: ctl.signal }); }
+                finally { clearTimeout(timer); }
+            } else response = await fetch(url);
             if (!response.ok) throw new Error(`下載失敗 (${response.status})`);
             return await response.text();
         }

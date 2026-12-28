@@ -28,7 +28,12 @@ const EtaApi = (() => {
        new Date(null) 會變 epoch，必須先擋 */
     const mins = iso => {
         if (!iso) return null;
-        const t = new Date(iso).getTime();
+        /* 嶼巴時間字串無時區（"2026-12-28 14:55:00"），
+           係香港時間；裝置時區唔係香港時直接 new Date 會
+           偏差成班次被清走，明確補 +08:00。 */
+        const norm = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(iso)
+            ? iso.replace(" ", "T") + "+08:00" : iso;
+        const t = new Date(norm).getTime();
         return isNaN(t) ? null : (t - Date.now()) / 60000;
     };
     const stopEntries = entries => (entries || []).filter(e =>

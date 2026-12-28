@@ -453,8 +453,10 @@ function welcomeTexts(autoOnly) {
     {key: "en", text: (autoOnly ? "" : customSpeak("welcome", "en")) ||
       "Dear passengers, on behalf of " + comp[1] +
       ", I would like to welcome you on board our route number " + route +
-      " to " + (autoOnly ? cleanEnReadable(t.to.en, t.to.tc)
-        : cleanEn(t.to.en, t.to.tc)) +
+      ((autoOnly ? cleanEnReadable(t.to.en, t.to.tc)
+        : cleanEn(t.to.en, t.to.tc))
+        ? " to " + (autoOnly ? cleanEnReadable(t.to.en, t.to.tc)
+            : cleanEn(t.to.en, t.to.tc)) : "") +
       ". Further announcements will be made as we approach various " +
       "midway bus stops. It is our pleasure to have you on board " +
       "and we wish you a pleasant journey."},
@@ -486,8 +488,9 @@ function arrivedTexts(autoOnly) {
       "各位乘客，本班車已經到達" + cleanTc(t.to.tc) +
       "，請各位乘客落車，多謝乘搭" + rz + "線。"},
     {key: "en", text: (autoOnly ? "" : customSpeak("arrived", "en")) ||
-      "We have now arrived at " + (autoOnly
-        ? cleanEnReadable(t.to.en, t.to.tc) : cleanEn(t.to.en, t.to.tc)) +
+      "We have now arrived at " + ((autoOnly
+        ? cleanEnReadable(t.to.en, t.to.tc) : cleanEn(t.to.en, t.to.tc))
+        || "the terminus") +
       ". All passengers please alight here. Thank you for travelling " +
       "on our route number " + route + "."},
     {key: "zh", text: (autoOnly ? "" : customSpeak("arrived", "zh")) ||

@@ -12,6 +12,18 @@ function normalizeStopCoord(lat, long) {
     return { lat: null, long: null };
 }
 
+/* 所有開放數據請求加逾時：來源偶爾極慢（實測小巴／港鐵
+   超過 120 秒），無逾時會令搜尋／載入無限卡住。 */
+async function fetchWithTimeout(url, timeoutMs, opts) {
+    if (typeof AbortController === "undefined")
+        return fetch(url, opts);
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeoutMs || 15000);
+    try {
+        return await fetch(url, { ...(opts || {}), signal: ctl.signal });
+    } finally { clearTimeout(timer); }
+}
+
 const KmbApi = (() => {
 
     const BASE = "https://data.etabus.gov.hk/v1/transport/kmb";
@@ -20,7 +32,7 @@ const KmbApi = (() => {
     const stopCache = new Map();
 
     async function fetchJson(url) {
-        const response = await fetch(url);
+        const response = await fetchWithTimeout(url, 15000);
         if (!response.ok) {
             throw new Error(`API 回應錯誤 (${response.status})`);
         }
@@ -113,7 +125,7 @@ const KmbApi = (() => {
 const BusApi = (() => {
     const caches = {};
     async function fetchRaw(url) {
-        const r = await fetch(url);
+        const r = await fetchWithTimeout(url, 15000);
         if (!r.ok) throw new Error(`API 回應錯誤 (${r.status})`);
         return r.json();
     }
@@ -207,9 +219,9 @@ const BusApi = (() => {
             };
             const loadCsv = async name => {
                 try { /* 先試官方直連（新路線即時） */
-                    const r = await fetch(
+                    const r = await fetchWithTimeout(
                         `https://opendata.mtr.com.hk/data/${name}`,
-                        { cache: "no-store" });
+                        8000, { cache: "no-store" });
                     if (r.ok) return await r.text();
                     throw new Error(r.status);
                 } catch (e) { /* 跨網站限制：用附帶快照 */
@@ -341,6 +353,7 @@ const BusApi = (() => {
             if (rec.raw.specialRoute) labels.push("特別班次");
             return {
                 bound,
+                specialDeparture: /[（(][^）)]*開[）)]/.test(rec.tc.orig),
                 service_type: String(rec.raw.routeId),
                 pairId: rec.pairId,
                 orig_tc: rec.tc.orig, orig_en: rec.en.orig,
@@ -443,7 +456,12 @@ const BusApi = (() => {
             const list = await nlbRoutes();
             const matches = list.filter(
                 r => String(r.routeNo).toUpperCase() === routeNo);
-            return nlbVariants(matches);
+            /* 常規班次排先：嶼巴 API 次序可能將特別開出
+               （大澳（沙咀開））排喺常規之前，用家一搜尋
+               就揀錯特別班次。 */
+            return nlbVariants(matches).sort((a, b) =>
+                (a.specialDeparture ? 1 : 0) -
+                (b.specialDeparture ? 1 : 0));
         }
         return KmbApi.getRouteVariants(routeNo);
     }
