@@ -503,6 +503,17 @@ const GovData = (() => {
         onStatus("向運輸署開放數據查詢路線中…");
         const routeDirs = await findRoutes(project.routeNo, project);
         if (!routeDirs.length) {
+            /* 賽馬日等特別路線運輸署 GTFS 並無收錄（872 實測），
+               但收費仍然存在：改由香港巴士大典現行收費章節載入，
+               時間表留空並講明，唔好成個載入失敗。 */
+            if (typeof HkbusImport !== "undefined" && HkbusImport.loadCurrentFare) {
+                onStatus("運輸署數據無此路線，改查香港巴士大典收費中…");
+                const fares = await HkbusImport.loadCurrentFare(project)
+                    .catch(() => null);
+                if (fares) return { route: null, timetableText: "",
+                    fixedOnly: false, fares, effectiveDate: "",
+                    warnings: [`運輸署數據無路線 ${project.routeNo}（賽馬日等特別路線並無收錄），時間表未有載入；收費已改由香港巴士大典載入，請核對。`] };
+            }
             throw new Error(`運輸署數據找不到路線 ${project.routeNo}。`);
         }
         const warnings = [];

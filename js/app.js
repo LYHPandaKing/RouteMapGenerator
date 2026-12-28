@@ -2747,7 +2747,12 @@ async function loadGovData() {
         }
         projectToUI();
         generatePreview();
-        govStatus(`已自動載入時間表${fareNote}，生效日期 ${APP.project.effectiveDate || "—"}，請檢查後再修訂。`, "success");
+        const warnNote = (result.warnings || []).length
+            ? " " + result.warnings.join(" ") : "";
+        govStatus(result.timetableText
+            ? `已自動載入時間表${fareNote}，生效日期 ${APP.project.effectiveDate || "—"}，請檢查後再修訂。${warnNote}`
+            : `已自動載入收費表${fareNote}，請檢查後再修訂。${warnNote}`,
+            warnNote ? "error" : "success");
     } catch (err) {
         govStatus(`載入失敗：${err.message}`, "error");
     } finally {

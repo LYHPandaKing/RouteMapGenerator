@@ -1552,7 +1552,53 @@ const HkbusImport = (() => {
             defaults: { route: defaultRoute, tt: defaultTt,
                 fare: defaultFare, interchange: defaultInterchange } };
     }
-    return { importFromUrl,
+    /* 運輸署 GTFS 無收錄嘅特別路線（賽馬日等）後備：
+       只讀條目現行收費章節，唔做全套匯入。 */
+    async function loadCurrentFare(project) {
+        const prefix = { KMB: "九巴", LWB: "龍運", CTB: "城巴",
+            NLB: "嶼巴", MTR: "港鐵巴士", DB: "愉景灣" }[project.company] || "九巴";
+        const title = `${prefix}${project.routeNo}線`;
+        const pages = await fetchWikitext([title]);
+        const txt = pages[title];
+        if (!txt) return null;
+        const main = splitSections(txt);
+        if (!main.sections.fare) return null;
+        const stops = dir => (project[dir] || [])
+            .filter(e => ["stop","bbi","hospital","hotel","mtr","kcr"].includes(e.type));
+        const out = stops("outbound"), inn = stops("inbound");
+        const context = {
+            outboundLast: out.length ? out[out.length-1].tc : "",
+            inboundLast: inn.length ? inn[inn.length-1].tc : (out[0]||{}).tc || "",
+            outboundStops: out.map(e=>e.tc), inboundStops: inn.map(e=>e.tc)
+        };
+        const warnings = [];
+        const versions = await parseFareVersions(main.sections.fare.body, context, warnings);
+        const v = versions.find(x => !/\d{4}年/.test(x.label)) || versions[0];
+        if (!v || (v.fullFare == null && !(v.sections||[]).length)) return null;
+        const enMap = new Map();
+        [...out, ...inn].forEach(e => { if (e.tc && e.en) enMap.set(e.tc, e.en); });
+        const lines = [];
+        if (v.fullFare === 0 && !(v.sections||[]).length)
+            lines.push("全程 | Full Fare | 免費");
+        else if (v.fullFare != null)
+            lines.push(`全程 | Full Fare | $${Number(v.fullFare).toFixed(1)}`);
+        const sectionSeqsByDir = { 1: [], 2: [] };
+        (v.sections || []).forEach(sec => {
+            const fromEn = enMap.get(sec.from) || "";
+            const toEn = sec.to ? enMap.get(sec.to) || "" : "";
+            const en = fromEn && toEn ? `${fromEn} to ${toEn}` : fromEn ? `From ${fromEn}` : "";
+            const label = sec.to ? `${sec.from}往${sec.to}` : `${sec.from}起`;
+            lines.push(`${label} | ${en} | $${Number(sec.fare).toFixed(1)}`);
+            [[out,1,"outbound"],[inn,2,"inbound"]].forEach(([list,num,dir]) => {
+                if (sec.direction && sec.direction !== dir) return;
+                const idx = list.findIndex(e => e.tc === sec.from);
+                if (idx > 0) sectionSeqsByDir[num].push(idx + 1);
+            });
+        });
+        return { fareText: lines.join("\n"),
+            sectionSeqs: sectionSeqsByDir[1], sectionSeqsByDir };
+    }
+    return { importFromUrl, loadCurrentFare,
         _internals: { clean, splitSections, subsectionSplit,
             parseRoutemapTables, parseRouteVersions,
             parseTimetableTable, parseBulletTimetable,
