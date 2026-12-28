@@ -275,9 +275,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=366"></script>
-<script src="js/led.js?v=366"></script>
-<script src="js/tts.js?v=366"></script>
+<script src="js/eta.js?v=367"></script>
+<script src="js/led.js?v=367"></script>
+<script src="js/tts.js?v=367"></script>
 <script>
 "use strict";
 var project = null;
@@ -585,7 +585,7 @@ function groupMinMs(g) {
 var loopChimeAudio = null, loopChimeUnlocked = false;
 function loopChime() {
   if (!loopChimeAudio) {
-    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=366");
+    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=367");
     loopChimeAudio.preload = "auto";
   }
   return loopChimeAudio;
@@ -1921,6 +1921,76 @@ function clockText(at) {
 function afterMinsText(mins, at) {
   return "約" + mins + "分鐘後" + clockText(at);
 }
+/* 無實時班次時按專案時間表推算下一班開出（標明時間表，
+   非實時）：方向感知（左欄頂開＝去程、右欄底開＝回程），
+   支援時段＋班次、固定班次、跨午夜時段（如通宵線
+   00:15-05:15）、星期一至五／六／日分段。公眾假期
+   無法由時間表文字判定，只按星期處理。 */
+function nextScheduledDeparture() {
+  var text = (project && project.timetableText) || "";
+  if (!text.trim()) return null;
+  var now = new Date();
+  var sections = [], cur = null;
+  text.split("\n").forEach(function (raw) {
+    var line = raw.trim(); if (!line) return;
+    if (line[0] === "[" && line[line.length - 1] === "]") {
+      cur = {title: line.slice(1, -1), rows: []}; sections.push(cur);
+    } else if (line[0] !== "!" && line[0] !== "*") {
+      if (!cur) { cur = {title: "", rows: []}; sections.push(cur); }
+      var halves = line.split("||");
+      cur.rows.push((dir === "outbound" ? halves[0] : halves[1]) || "");
+    }
+  });
+  function dayOk(title, dow) {
+    if (/暫停|No service/i.test(title)) return false;
+    if (/每日|Daily/i.test(title)) return true;
+    if (/星期一至(星期)?六|Mondays to Saturdays/i.test(title))
+      return dow >= 1 && dow <= 6;
+    if (/星期一至(星期)?五|Mondays to Fridays/i.test(title))
+      return dow >= 1 && dow <= 5;
+    if (/星期六|Saturdays/i.test(title)) return dow === 6;
+    if (/星期日|公眾假期|Sundays|Public Holidays/i.test(title))
+      return dow === 0;
+    return true;
+  }
+  var best = null;
+  for (var add = 0; add < 8; add++) {
+    var day = new Date(now.getFullYear(), now.getMonth(),
+      now.getDate() + add);
+    sections.forEach(function (sec) {
+      if (!dayOk(sec.title, day.getDay())) return;
+      sec.rows.forEach(function (half) {
+        var parts = half.split("|").map(function (s) {
+          return s.trim(); });
+        var times = (parts[0] || "").match(/\d{1,2}:\d{2}/g) || [];
+        var freq = parseInt(parts[1], 10) || 0;
+        var cand = [];
+        if (times.length >= 2 && /[-–—~]/.test(parts[0])) {
+          var a = times[0].split(":"), b = times[1].split(":");
+          var start = +a[0] * 60 + +a[1], end = +b[0] * 60 + +b[1];
+          if (end < start) end += 1440; /* 跨午夜 */
+          if (freq > 0) {
+            for (var m = start; m <= end; m += freq) cand.push(m);
+          } else cand.push(start);
+        } else times.forEach(function (x) {
+          var q = x.split(":"); cand.push(+q[0] * 60 + +q[1]);
+        });
+        cand.forEach(function (m) {
+          var at = new Date(day.getTime() + m * 60000);
+          if (at > now && (!best || at < best)) best = at;
+        });
+      });
+    });
+    if (best) break;
+  }
+  return best;
+}
+function noEtaText() {
+  var next = nextScheduledDeparture();
+  return "暫無實時班次" + (next
+    ? "；時間表下一班約 " + clockText(next.getTime()) +
+      " 從" + waitingDepName + "開出" : "");
+}
 
 /* 跟隨跳站判斷（跟用戶原邏輯）：
    本站 ETA 由 <=2 分鐘跌到 -／0 分鐘（minEta 只記本站，
@@ -2760,7 +2830,7 @@ async function calibrateOnce() {
         departAt = departEta == null ? 0
           : Date.now() + departEta * 60000;
       statusEl.textContent = departEta == null
-        ? "暫未有班次從" + waitingDepName + "開出"
+        ? noEtaText()
         : afterMinsText(Math.ceil(departEta),
             Date.now() + departEta * 60000) + "從" +
           waitingDepName + "開出";
@@ -2771,7 +2841,7 @@ async function calibrateOnce() {
     setBlackout(true);
     statusEl.textContent = departEta == null
       ? (depPartial ? "開出資料確認中"
-         : "暫未有班次從" + waitingDepName + "開出")
+         : noEtaText())
       : afterMinsText(Math.ceil(departEta),
           departAt || Date.now() + departEta * 60000) + "從" +
         waitingDepName + "開出";
@@ -2784,7 +2854,7 @@ async function calibrateOnce() {
       ? "未有班次識別資料，無法讀取實時到站"
       : lastUnknownStops[followIdx]
       ? "最近車站到站資料暫時未能載入"
-      : "最近車站暫無到站資料");
+      : noEtaText());
   schedule = buildSchedule(busEtas, followIdx, Date.now());
   /* 未開出（總站上客）顯示歡迎階段；一有開出／過首站證據
      followIdx 推進或 notDeparted 解除，即播報首站 */
@@ -3616,7 +3686,7 @@ function shiftBus(d) {
   resetFullToCurrent(); render();
   statusEl.textContent = waitingDepart
     ? (depEtaNow == null
-        ? "暫未有班次從" + waitingDepName + "開出"
+        ? noEtaText()
         : afterMinsText(Math.ceil(depEtaNow),
             departAt || Date.now() + depEtaNow * 60000) + "從" +
           waitingDepName + "開出")

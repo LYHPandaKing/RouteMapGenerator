@@ -368,8 +368,9 @@ const BusApi = (() => {
             return list.filter(r => r.route === routeNo).map(r => ({
                 bound: r.dir === "1" ? "O" : "I",
                 service_type: r.long, pairId: r.long,
-                orig_tc: r.stops[0].tc, orig_en: "",
-                dest_tc: r.stops[r.stops.length - 1].tc, dest_en: "",
+                orig_tc: r.stops[0].tc, orig_en: r.stops[0].en || "",
+                dest_tc: r.stops[r.stops.length - 1].tc,
+                dest_en: r.stops[r.stops.length - 1].en || "",
                 regionLabel: r.long
             }));
         }
@@ -544,7 +545,7 @@ const BusApi = (() => {
                 (x.dir === "1") === (bound === "O"));
             return r ? r.stops.map((s, i) => {
                 const coord = normalizeStopCoord(s.lat, s.long);
-                return { id: String(i), tc: s.tc, en: "",
+                return { id: String(i), tc: s.tc, en: s.en || "",
                     lat: coord.lat, long: coord.long };
             }) : [];
         }

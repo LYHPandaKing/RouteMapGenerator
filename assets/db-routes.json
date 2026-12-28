@@ -7,72 +7,86 @@
    {
     "tc": "愉景灣道碧濤軒28號外",
     "lat": "22.29422",
-    "long": "114.02571"
+    "long": "114.02571",
+    "en": "Discovery Bay Road outside No. 28 Coastline Villa"
    },
    {
     "tc": "愉景灣道碧濤軒8號外",
     "lat": "22.29506",
-    "long": "114.02364"
+    "long": "114.02364",
+    "en": "Discovery Bay Road outside No. 8 Coastline Villa"
    },
    {
     "tc": "愉景灣道近蘅暉徑",
     "lat": "22.29412",
-    "long": "114.02284"
+    "long": "114.02284",
+    "en": "Discovery Bay Road near Capevale Drive"
    },
    {
     "tc": "愉景灣道近遊艇徑",
     "lat": "22.29463",
-    "long": "114.01951"
+    "long": "114.01951",
+    "en": "Discovery Bay Road near Marina Drive"
    },
    {
     "tc": "愉景廣場巴士總站",
     "lat": "22.29526",
-    "long": "114.01748"
+    "long": "114.01748",
+    "en": "Discovery Bay DB Plaza Bus Terminus"
    },
    {
     "tc": "愉景灣道海燕徑第 15 座對面",
     "lat": "22.29702",
-    "long": "114.01345"
+    "long": "114.01345",
+    "en": "Discovery Bay Road opposite Block 15 of Seabird Lane"
    },
    {
     "tc": "愉景灣道愉景灣國際學校對面",
     "lat": "22.30010",
-    "long": "114.01195"
+    "long": "114.01195",
+    "en": "Discovery Bay Road opposite Discovery Bay International School"
    },
    {
     "tc": "愉景灣道翠山閣外",
     "lat": "22.30393",
-    "long": "114.01022"
+    "long": "114.01022",
+    "en": "Discovery Bay Road outside Greenfield Court"
    },
    {
     "tc": "愉景灣道時峰外",
     "lat": "22.30706",
-    "long": "114.00981"
+    "long": "114.00981",
+    "en": "Discovery Bay Road outside Neo Horizon"
    },
    {
     "tc": "愉景北商場外",
     "lat": "22.30776",
-    "long": "114.01630"
+    "long": "114.01630",
+    "en": "Discovery Bay Road outside Discovery Bay North Plaza"
    },
    {
     "tc": "愉景灣道尚堤公共運輸交匯處",
     "lat": "22.30838",
-    "long": "114.01268"
+    "long": "114.01268",
+    "en": "Discovery Bay Road Chianti Transport Interchange"
    },
    {
     "tc": "愉景灣隧道控制中心對面",
     "lat": "22.30965",
-    "long": "113.99043"
+    "long": "113.99043",
+    "en": "Discovery Bay Tunnel Link Road opposite Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "干諾道西中環(港澳碼頭)巴士總站外",
     "lat": "22.28810",
-    "long": "114.14997"
+    "long": "114.14997",
+    "en": "Connaught Road West outside Macau Ferry Bus Terminus"
    },
    {
     "tc": "民光街中環三號碼頭外",
     "lat": "22.28765",
-    "long": "114.15696"
+    "long": "114.15696",
+    "en": "Man Kwong Street outside Central Ferry Pier No. 3"
    }
   ]
  },
@@ -84,72 +98,86 @@
    {
     "tc": "民光街中環三號碼頭外",
     "lat": "22.28765",
-    "long": "114.15696"
+    "long": "114.15696",
+    "en": "Man Kwong Street outside Central Ferry Pier No. 3"
    },
    {
     "tc": "干諾道中香港中華總商會外",
     "lat": "22.28331",
-    "long": "114.15750"
+    "long": "114.15750",
+    "en": "Connaught Road Central outside Chinese General Chamber of Commerce Building"
    },
    {
     "tc": "愉景灣隧道連接路近愉景灣隧道控制大樓(只可作乘客上車之用)",
     "lat": "22.30972",
-    "long": "113.99067"
+    "long": "113.99067",
+    "en": "Discovery Bay Tunnel Link Road outside Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "愉景北商場外",
     "lat": "22.30776",
-    "long": "114.01630"
+    "long": "114.01630",
+    "en": "Discovery Bay Road outside Discovery Bay North Plaza"
    },
    {
     "tc": "愉景灣道安澄閣外",
     "lat": "22.30793",
-    "long": "114.01135"
+    "long": "114.01135",
+    "en": "Discovery Bay Road outside Joyful Mansion"
    },
    {
     "tc": "愉景灣道時峰對面",
     "lat": "22.30703",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Neo Horizon"
    },
    {
     "tc": "愉景灣道峻山閣對面",
     "lat": "22.30517",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Greenland Court"
    },
    {
     "tc": "愉景灣道明翠台外",
     "lat": "22.30231",
-    "long": "114.01098"
+    "long": "114.01098",
+    "en": "Discovery Bay Road outside Parkridge Village"
    },
    {
     "tc": "愉景灣道海燕徑 13 號外",
     "lat": "22.29699",
-    "long": "114.01367"
+    "long": "114.01367",
+    "en": "Discovery Bay Road outside Block 13 of Seabird Lane"
    },
    {
     "tc": "愉景廣場巴士總站",
     "lat": "22.29526",
-    "long": "114.01748"
+    "long": "114.01748",
+    "en": "Discovery Bay DB Plaza Bus Terminus"
    },
    {
     "tc": "愉景灣道近海堤徑",
     "lat": "22.29492",
-    "long": "114.01925"
+    "long": "114.01925",
+    "en": "Discovery Bay Road near Costa Avenue"
    },
    {
     "tc": "愉景灣道近蘅暉徑",
     "lat": "22.29420",
-    "long": "114.02281"
+    "long": "114.02281",
+    "en": "Discovery Bay Road near Capevale Drive"
    },
    {
     "tc": "愉景灣道碧濤軒8號對面",
     "lat": "22.29521",
-    "long": "114.02360"
+    "long": "114.02360",
+    "en": "Discovery Bay Road opposite No. 8 Coastline Villa"
    },
    {
     "tc": "愉景灣道碧濤軒28號外",
     "lat": "22.29422",
-    "long": "114.02571"
+    "long": "114.02571",
+    "en": "Discovery Bay Road outside No. 28 Coastline Villa"
    }
   ]
  },
@@ -161,47 +189,56 @@
    {
     "tc": "愉景灣北近社區會堂",
     "lat": "22.30845",
-    "long": "114.01597"
+    "long": "114.01597",
+    "en": "Discovery Bay North near Community Hall"
    },
    {
     "tc": "海澄湖畔路第 58 座外",
     "lat": "22.30567",
-    "long": "114.01412"
+    "long": "114.01412",
+    "en": "Siena Avenue outside Block 58"
    },
    {
     "tc": "海澄湖畔路第 22 座外",
     "lat": "22.30618",
-    "long": "114.01115"
+    "long": "114.01115",
+    "en": "Siena Avenue outside Block 22"
    },
    {
     "tc": "海澄湖畔路第 2 座外",
     "lat": "22.30476",
-    "long": "114.01091"
+    "long": "114.01091",
+    "en": "Siena Avenue outside Block 2"
    },
    {
     "tc": "愉景灣道翠山閣外",
     "lat": "22.30393",
-    "long": "114.01022"
+    "long": "114.01022",
+    "en": "Discovery Bay Road outside Greenfield Court"
    },
    {
     "tc": "愉景灣道時峰外",
     "lat": "22.30706",
-    "long": "114.00981"
+    "long": "114.00981",
+    "en": "Discovery Bay Road outside Neo Horizon"
    },
    {
     "tc": "愉景灣道尚堤公共運輸交匯處",
     "lat": "22.30838",
-    "long": "114.01268"
+    "long": "114.01268",
+    "en": "Discovery Bay Road Chianti Transport Interchange"
    },
    {
     "tc": "愉景灣隧道控制中心對面",
     "lat": "22.30965",
-    "long": "113.99043"
+    "long": "113.99043",
+    "en": "Discovery Bay Tunnel Link Road opposite Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "東涌站巴士總站非專營巴士落客區",
     "lat": "22.28994",
-    "long": "113.93963"
+    "long": "113.93963",
+    "en": "Non-Franchised Bus Loading and Unloading Area of Tung Chung Station Bus Terminus"
    }
   ]
  },
@@ -213,52 +250,62 @@
    {
     "tc": "東涌站巴士總站非專營巴士落客區",
     "lat": "22.28994",
-    "long": "113.93963"
+    "long": "113.93963",
+    "en": "Non-Franchised Bus Loading and Unloading Area of Tung Chung Station Bus Terminus"
    },
    {
     "tc": "愉景灣隧道連接路近愉景灣隧道控制大樓(只可作乘客上車之用)",
     "lat": "22.30972",
-    "long": "113.99067"
+    "long": "113.99067",
+    "en": "Discovery Bay Tunnel Link Road outside Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "愉景灣道安澄閣外",
     "lat": "22.30793",
-    "long": "114.01135"
+    "long": "114.01135",
+    "en": "Discovery Bay Road outside Joyful Mansion"
    },
    {
     "tc": "愉景灣道時峰對面",
     "lat": "22.30703",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Neo Horizon"
    },
    {
     "tc": "愉景灣道峻山閣對面",
     "lat": "22.30517",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Greenland Court"
    },
    {
     "tc": "愉景灣道翠山閣對面",
     "lat": "22.30413",
-    "long": "114.01029"
+    "long": "114.01029",
+    "en": "Discovery Bay Road opposite Greenfield Court"
    },
    {
     "tc": "海澄湖畔路海澄湖畔一段第 2 座對面",
     "lat": "22.30464",
-    "long": "114.01081"
+    "long": "114.01081",
+    "en": "Siena Avenue opposite Block 2"
    },
    {
     "tc": "海澄湖畔路海澄湖畔一段第 18 座對面",
     "lat": "22.30586",
-    "long": "114.01071"
+    "long": "114.01071",
+    "en": "Siena Avenue opposite Block 18"
    },
    {
     "tc": "海澄湖畔路會所對面",
     "lat": "22.30603",
-    "long": "114.01494"
+    "long": "114.01494",
+    "en": "Siena Avenue opposite Club Siena"
    },
    {
     "tc": "愉景灣北近社區會堂",
     "lat": "22.30845",
-    "long": "114.01597"
+    "long": "114.01597",
+    "en": "Discovery Bay North near Community Hall"
    }
   ]
  },
@@ -270,27 +317,32 @@
    {
     "tc": "愉景廣場巴士總站",
     "lat": "22.29526",
-    "long": "114.01748"
+    "long": "114.01748",
+    "en": "Discovery Bay DB Plaza Bus Terminus"
    },
    {
     "tc": "海澄湖畔路會所對面",
     "lat": "22.30603",
-    "long": "114.01494"
+    "long": "114.01494",
+    "en": "Siena Avenue opposite Club Siena"
    },
    {
     "tc": "愉景灣道尚堤公共運輸交匯處",
     "lat": "22.30838",
-    "long": "114.01268"
+    "long": "114.01268",
+    "en": "Discovery Bay Road Chianti Transport Interchange"
    },
    {
     "tc": "愉景灣隧道控制中心對面",
     "lat": "22.30965",
-    "long": "113.99043"
+    "long": "113.99043",
+    "en": "Discovery Bay Tunnel Link Road opposite Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "東涌站巴士總站非專營巴士落客區",
     "lat": "22.28994",
-    "long": "113.93963"
+    "long": "113.93963",
+    "en": "Non-Franchised Bus Loading and Unloading Area of Tung Chung Station Bus Terminus"
    }
   ]
  },
@@ -302,52 +354,62 @@
    {
     "tc": "東涌站巴士總站非專營巴士落客區",
     "lat": "22.28994",
-    "long": "113.93963"
+    "long": "113.93963",
+    "en": "Non-Franchised Bus Loading and Unloading Area of Tung Chung Station Bus Terminus"
    },
    {
     "tc": "愉景灣隧道連接路近愉景灣隧道控制大樓(只可作乘客上車之用)",
     "lat": "22.30972",
-    "long": "113.99067"
+    "long": "113.99067",
+    "en": "Discovery Bay Tunnel Link Road outside Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "愉景北商場外",
     "lat": "22.30776",
-    "long": "114.01630"
+    "long": "114.01630",
+    "en": "Discovery Bay Road outside Discovery Bay North Plaza"
    },
    {
     "tc": "海澄湖畔路第 58 座外",
     "lat": "22.30567",
-    "long": "114.01412"
+    "long": "114.01412",
+    "en": "Siena Avenue outside Block 58"
    },
    {
     "tc": "海澄湖畔路第 22 座外",
     "lat": "22.30618",
-    "long": "114.01115"
+    "long": "114.01115",
+    "en": "Siena Avenue outside Block 22"
    },
    {
     "tc": "海澄湖畔路第 2 座外",
     "lat": "22.30476",
-    "long": "114.01091"
+    "long": "114.01091",
+    "en": "Siena Avenue outside Block 2"
    },
    {
     "tc": "愉景灣道明翠台外",
     "lat": "22.30231",
-    "long": "114.01098"
+    "long": "114.01098",
+    "en": "Discovery Bay Road outside Parkridge Village"
    },
    {
     "tc": "愉景灣道海燕徑第41 座外",
     "lat": "22.29925",
-    "long": "114.01256"
+    "long": "114.01256",
+    "en": "Discovery Bay Road outside Block 41 of Seabird Lane"
    },
    {
     "tc": "愉景灣道海燕徑 13 號外",
     "lat": "22.29699",
-    "long": "114.01367"
+    "long": "114.01367",
+    "en": "Discovery Bay Road outside Block 13 of Seabird Lane"
    },
    {
     "tc": "愉景廣場巴士總站",
     "lat": "22.29526",
-    "long": "114.01748"
+    "long": "114.01748",
+    "en": "Discovery Bay DB Plaza Bus Terminus"
    }
   ]
  },
@@ -359,112 +421,134 @@
    {
     "tc": "愉景廣場巴士總站",
     "lat": "22.29526",
-    "long": "114.01748"
+    "long": "114.01748",
+    "en": "Discovery Bay DB Plaza Bus Terminus"
    },
    {
     "tc": "愉景灣道海燕徑第 15 座對面",
     "lat": "22.29702",
-    "long": "114.01345"
+    "long": "114.01345",
+    "en": "Discovery Bay Road opposite Block 15 of Seabird Lane"
    },
    {
     "tc": "愉景灣道愉景灣國際學校對面",
     "lat": "22.30010",
-    "long": "114.01195"
+    "long": "114.01195",
+    "en": "Discovery Bay Road opposite Discovery Bay International School"
    },
    {
     "tc": "愉景灣道翠山閣外",
     "lat": "22.30393",
-    "long": "114.01022"
+    "long": "114.01022",
+    "en": "Discovery Bay Road outside Greenfield Court"
    },
    {
     "tc": "愉景灣道時峰外",
     "lat": "22.30706",
-    "long": "114.00981"
+    "long": "114.00981",
+    "en": "Discovery Bay Road outside Neo Horizon"
    },
    {
     "tc": "愉景灣道尚堤公共運輸交匯處",
     "lat": "22.30838",
-    "long": "114.01268"
+    "long": "114.01268",
+    "en": "Discovery Bay Road Chianti Transport Interchange"
    },
    {
     "tc": "香港愉景灣酒店",
     "lat": "22.30749",
-    "long": "114.01678"
+    "long": "114.01678",
+    "en": "Auberge Discovery Bay Hong Kong"
    },
    {
     "tc": "愉景灣隧道控制中心對面",
     "lat": "22.30965",
-    "long": "113.99043"
+    "long": "113.99043",
+    "en": "Discovery Bay Tunnel Link Road opposite Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "達東路富東邨外(只可作乘客落車之用)",
     "lat": "22.28927",
-    "long": "113.94183"
+    "long": "113.94183",
+    "en": "Tat Tung Road outside Fu Tung Estate"
    },
    {
     "tc": "國泰城上落客站",
     "lat": "22.29768",
-    "long": "113.93336"
+    "long": "113.93336",
+    "en": "Cathay City Boarding and Alighting Stop"
    },
    {
     "tc": "香港國際機場一號客運大樓落客處(只可作乘客落車之用)",
     "lat": "22.31537",
-    "long": "113.93612"
+    "long": "113.93612",
+    "en": "Hong Kong International Airport Terminal 1"
    },
    {
     "tc": "香港國際機場二號客運大樓旅遊車總站第 8 號泊位",
     "lat": "22.31653",
-    "long": "113.93726"
+    "long": "113.93726",
+    "en": "Hong Kong International Airport Terminal 2 Coach Station"
    },
    {
     "tc": "東涌站巴士總站非專營巴士落客區",
     "lat": "22.28994",
-    "long": "113.93963"
+    "long": "113.93963",
+    "en": "Non-Franchised Bus Loading and Unloading Area of Tung Chung Station Bus Terminus"
    },
    {
     "tc": "愉景灣隧道連接路近愉景灣隧道控制大樓(只可作乘客上車之用)",
     "lat": "22.30972",
-    "long": "113.99067"
+    "long": "113.99067",
+    "en": "Discovery Bay Tunnel Link Road outside Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "香港愉景灣酒店",
     "lat": "22.30749",
-    "long": "114.01678"
+    "long": "114.01678",
+    "en": "Auberge Discovery Bay Hong Kong"
    },
    {
     "tc": "愉景灣道安澄閣外",
     "lat": "22.30793",
-    "long": "114.01135"
+    "long": "114.01135",
+    "en": "Discovery Bay Road outside Joyful Mansion"
    },
    {
     "tc": "愉景灣道時峰對面",
     "lat": "22.30703",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Neo Horizon"
    },
    {
     "tc": "愉景灣道峻山閣對面",
     "lat": "22.30517",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Greenland Court"
    },
    {
     "tc": "愉景灣道翠山閣對面",
     "lat": "22.30413",
-    "long": "114.01029"
+    "long": "114.01029",
+    "en": "Discovery Bay Road opposite Greenfield Court"
    },
    {
     "tc": "愉景灣道明翠台外",
     "lat": "22.30231",
-    "long": "114.01098"
+    "long": "114.01098",
+    "en": "Discovery Bay Road outside Parkridge Village"
    },
    {
     "tc": "愉景灣道海燕徑 13 號外",
     "lat": "22.29699",
-    "long": "114.01367"
+    "long": "114.01367",
+    "en": "Discovery Bay Road outside Block 13 of Seabird Lane"
    },
    {
     "tc": "愉景廣場巴士總站",
     "lat": "22.29526",
-    "long": "114.01748"
+    "long": "114.01748",
+    "en": "Discovery Bay DB Plaza Bus Terminus"
    }
   ]
  },
@@ -476,92 +560,110 @@
    {
     "tc": "愉景灣遊艇徑",
     "lat": "22.29281",
-    "long": "114.02256"
+    "long": "114.02256",
+    "en": "Discovery Bay Marina Drive"
    },
    {
     "tc": "愉景灣道近遊艇徑",
     "lat": "22.29463",
-    "long": "114.01951"
+    "long": "114.01951",
+    "en": "Discovery Bay Road near Marina Drive"
    },
    {
     "tc": "愉景廣場巴士總站",
     "lat": "22.29526",
-    "long": "114.01748"
+    "long": "114.01748",
+    "en": "Discovery Bay DB Plaza Bus Terminus"
    },
    {
     "tc": "愉景灣道海燕徑第 15 座對面",
     "lat": "22.29702",
-    "long": "114.01345"
+    "long": "114.01345",
+    "en": "Discovery Bay Road opposite Block 15 of Seabird Lane"
    },
    {
     "tc": "愉景灣道愉景灣國際學校對面",
     "lat": "22.30010",
-    "long": "114.01195"
+    "long": "114.01195",
+    "en": "Discovery Bay Road opposite Discovery Bay International School"
    },
    {
     "tc": "愉景灣北近社區會堂",
     "lat": "22.30845",
-    "long": "114.01597"
+    "long": "114.01597",
+    "en": "Discovery Bay North near Community Hall"
    },
    {
     "tc": "香港愉景灣酒店",
     "lat": "22.30749",
-    "long": "114.01678"
+    "long": "114.01678",
+    "en": "Auberge Discovery Bay Hong Kong"
    },
    {
     "tc": "海澄湖畔路第 58 座外",
     "lat": "22.30567",
-    "long": "114.01412"
+    "long": "114.01412",
+    "en": "Siena Avenue outside Block 58"
    },
    {
     "tc": "海澄湖畔路第 22 座外",
     "lat": "22.30618",
-    "long": "114.01115"
+    "long": "114.01115",
+    "en": "Siena Avenue outside Block 22"
    },
    {
     "tc": "海澄湖畔路第 2 座外",
     "lat": "22.30476",
-    "long": "114.01091"
+    "long": "114.01091",
+    "en": "Siena Avenue outside Block 2"
    },
    {
     "tc": "愉景灣道翠山閣外",
     "lat": "22.30393",
-    "long": "114.01022"
+    "long": "114.01022",
+    "en": "Discovery Bay Road outside Greenfield Court"
    },
    {
     "tc": "愉景灣道時峰外",
     "lat": "22.30706",
-    "long": "114.00981"
+    "long": "114.00981",
+    "en": "Discovery Bay Road outside Neo Horizon"
    },
    {
     "tc": "愉景灣道尚堤公共運輸交匯處",
     "lat": "22.30838",
-    "long": "114.01268"
+    "long": "114.01268",
+    "en": "Discovery Bay Road Chianti Transport Interchange"
    },
    {
     "tc": "愉景灣隧道控制中心對面",
     "lat": "22.30965",
-    "long": "113.99043"
+    "long": "113.99043",
+    "en": "Discovery Bay Tunnel Link Road opposite Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "國泰城上落客站",
     "lat": "22.29768",
-    "long": "113.93336"
+    "long": "113.93336",
+    "en": "Cathay City Boarding and Alighting Stop"
    },
    {
     "tc": "香港國際機場一號客運大樓落客處(只可作乘客落車之用)",
     "lat": "22.31537",
-    "long": "113.93612"
+    "long": "113.93612",
+    "en": "Hong Kong International Airport Terminal 1"
    },
    {
     "tc": "香港國際機場二號客運大樓落客處(只可作乘客落車之用)",
     "lat": "22.31562",
-    "long": "113.93779"
+    "long": "113.93779",
+    "en": "Hong Kong International Airport Terminal 2"
    },
    {
     "tc": "港珠澳大橋香港口岸公共運輸交匯處(離境層) (只可作乘客落車之用)",
     "lat": "22.31729",
-    "long": "113.95029"
+    "long": "113.95029",
+    "en": "Hong Kong-Zhuhai-Macao Bridge Hong Kong Port Public Transport Interchange"
    }
   ]
  },
@@ -573,92 +675,110 @@
    {
     "tc": "港珠澳大橋香港口岸公共運輸交匯處非專營巴士上客區 (只可作乘客上車之用)",
     "lat": "22.31614",
-    "long": "113.95062"
+    "long": "113.95062",
+    "en": "Hong Kong-Zhuhai-Macao Bridge Hong Kong Port Public Transport Interchange"
    },
    {
     "tc": "香港國際機場二號客運大樓旅遊車總站第 8 號泊位",
     "lat": "22.31653",
-    "long": "113.93726"
+    "long": "113.93726",
+    "en": "Hong Kong International Airport Terminal 2 Coach Station"
    },
    {
     "tc": "國泰城上落客站",
     "lat": "22.29768",
-    "long": "113.93336"
+    "long": "113.93336",
+    "en": "Cathay City Boarding and Alighting Stop"
    },
    {
     "tc": "愉景灣隧道連接路近愉景灣隧道控制大樓(只可作乘客上車之用)",
     "lat": "22.30972",
-    "long": "113.99067"
+    "long": "113.99067",
+    "en": "Discovery Bay Tunnel Link Road outside Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "愉景灣道安澄閣外",
     "lat": "22.30793",
-    "long": "114.01135"
+    "long": "114.01135",
+    "en": "Discovery Bay Road outside Joyful Mansion"
    },
    {
     "tc": "愉景灣道時峰對面",
     "lat": "22.30703",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Neo Horizon"
    },
    {
     "tc": "愉景灣道峻山閣對面",
     "lat": "22.30517",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Greenland Court"
    },
    {
     "tc": "愉景灣道翠山閣對面",
     "lat": "22.30413",
-    "long": "114.01029"
+    "long": "114.01029",
+    "en": "Discovery Bay Road opposite Greenfield Court"
    },
    {
     "tc": "海澄湖畔路海澄湖畔一段第 2 座對面",
     "lat": "22.30464",
-    "long": "114.01081"
+    "long": "114.01081",
+    "en": "Siena Avenue opposite Block 2"
    },
    {
     "tc": "海澄湖畔路海澄湖畔一段第 18 座對面",
     "lat": "22.30586",
-    "long": "114.01071"
+    "long": "114.01071",
+    "en": "Siena Avenue opposite Block 18"
    },
    {
     "tc": "海澄湖畔路會所對面",
     "lat": "22.30603",
-    "long": "114.01494"
+    "long": "114.01494",
+    "en": "Siena Avenue opposite Club Siena"
    },
    {
     "tc": "愉景灣北近社區會堂",
     "lat": "22.30845",
-    "long": "114.01597"
+    "long": "114.01597",
+    "en": "Discovery Bay North near Community Hall"
    },
    {
     "tc": "香港愉景灣酒店",
     "lat": "22.30749",
-    "long": "114.01678"
+    "long": "114.01678",
+    "en": "Auberge Discovery Bay Hong Kong"
    },
    {
     "tc": "愉景灣道明翠台外",
     "lat": "22.30231",
-    "long": "114.01098"
+    "long": "114.01098",
+    "en": "Discovery Bay Road outside Parkridge Village"
    },
    {
     "tc": "愉景灣道海燕徑 13 號外",
     "lat": "22.29699",
-    "long": "114.01367"
+    "long": "114.01367",
+    "en": "Discovery Bay Road outside Block 13 of Seabird Lane"
    },
    {
     "tc": "愉景廣場巴士總站",
     "lat": "22.29526",
-    "long": "114.01748"
+    "long": "114.01748",
+    "en": "Discovery Bay DB Plaza Bus Terminus"
    },
    {
     "tc": "愉景灣道近海堤徑",
     "lat": "22.29492",
-    "long": "114.01925"
+    "long": "114.01925",
+    "en": "Discovery Bay Road near Costa Avenue"
    },
    {
     "tc": "愉景灣遊艇徑",
     "lat": "22.29281",
-    "long": "114.02256"
+    "long": "114.02256",
+    "en": "Discovery Bay Marina Drive"
    }
   ]
  },
@@ -670,47 +790,56 @@
    {
     "tc": "愉景北商場外",
     "lat": "22.30776",
-    "long": "114.01630"
+    "long": "114.01630",
+    "en": "Discovery Bay Road outside Discovery Bay North Plaza"
    },
    {
     "tc": "海澄湖畔路第 58 座外",
     "lat": "22.30567",
-    "long": "114.01412"
+    "long": "114.01412",
+    "en": "Siena Avenue outside Block 58"
    },
    {
     "tc": "海澄湖畔路第 22 座外",
     "lat": "22.30618",
-    "long": "114.01115"
+    "long": "114.01115",
+    "en": "Siena Avenue outside Block 22"
    },
    {
     "tc": "海澄湖畔路第 2 座外",
     "lat": "22.30476",
-    "long": "114.01091"
+    "long": "114.01091",
+    "en": "Siena Avenue outside Block 2"
    },
    {
     "tc": "愉景灣道翠山閣外",
     "lat": "22.30393",
-    "long": "114.01022"
+    "long": "114.01022",
+    "en": "Discovery Bay Road outside Greenfield Court"
    },
    {
     "tc": "愉景灣道時峰外",
     "lat": "22.30706",
-    "long": "114.00981"
+    "long": "114.00981",
+    "en": "Discovery Bay Road outside Neo Horizon"
    },
    {
     "tc": "愉景灣道尚堤公共運輸交匯處",
     "lat": "22.30838",
-    "long": "114.01268"
+    "long": "114.01268",
+    "en": "Discovery Bay Road Chianti Transport Interchange"
    },
    {
     "tc": "愉景灣隧道控制中心對面",
     "lat": "22.30965",
-    "long": "113.99043"
+    "long": "113.99043",
+    "en": "Discovery Bay Tunnel Link Road opposite Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "欣澳公共運輸交匯處",
     "lat": "22.33285",
-    "long": "114.02848"
+    "long": "114.02848",
+    "en": "Sunny Bay Public Transport Interchange"
    }
   ]
  },
@@ -722,52 +851,62 @@
    {
     "tc": "欣澳公共運輸交匯處",
     "lat": "22.33285",
-    "long": "114.02848"
+    "long": "114.02848",
+    "en": "Sunny Bay Public Transport Interchange"
    },
    {
     "tc": "愉景灣隧道連接路近愉景灣隧道控制大樓(只可作乘客上車之用)",
     "lat": "22.30972",
-    "long": "113.99067"
+    "long": "113.99067",
+    "en": "Discovery Bay Tunnel Link Road outside Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "愉景灣道安澄閣外",
     "lat": "22.30793",
-    "long": "114.01135"
+    "long": "114.01135",
+    "en": "Discovery Bay Road outside Joyful Mansion"
    },
    {
     "tc": "愉景灣道時峰對面",
     "lat": "22.30703",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Neo Horizon"
    },
    {
     "tc": "愉景灣道峻山閣對面",
     "lat": "22.30517",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Greenland Court"
    },
    {
     "tc": "愉景灣道翠山閣對面",
     "lat": "22.30413",
-    "long": "114.01029"
+    "long": "114.01029",
+    "en": "Discovery Bay Road opposite Greenfield Court"
    },
    {
     "tc": "海澄湖畔路海澄湖畔一段第 2 座對面",
     "lat": "22.30464",
-    "long": "114.01081"
+    "long": "114.01081",
+    "en": "Siena Avenue opposite Block 2"
    },
    {
     "tc": "海澄湖畔路海澄湖畔一段第 18 座對面",
     "lat": "22.30586",
-    "long": "114.01071"
+    "long": "114.01071",
+    "en": "Siena Avenue opposite Block 18"
    },
    {
     "tc": "海澄湖畔路會所對面",
     "lat": "22.30603",
-    "long": "114.01494"
+    "long": "114.01494",
+    "en": "Siena Avenue opposite Club Siena"
    },
    {
     "tc": "愉景北商場外",
     "lat": "22.30776",
-    "long": "114.01630"
+    "long": "114.01630",
+    "en": "Discovery Bay Road outside Discovery Bay North Plaza"
    }
   ]
  },
@@ -779,42 +918,50 @@
    {
     "tc": "愉景廣場巴士總站",
     "lat": "22.29526",
-    "long": "114.01748"
+    "long": "114.01748",
+    "en": "Discovery Bay DB Plaza Bus Terminus"
    },
    {
     "tc": "愉景灣道海燕徑第 15 座對面",
     "lat": "22.29702",
-    "long": "114.01345"
+    "long": "114.01345",
+    "en": "Discovery Bay Road opposite Block 15 of Seabird Lane"
    },
    {
     "tc": "愉景灣道愉景灣國際學校對面",
     "lat": "22.30010",
-    "long": "114.01195"
+    "long": "114.01195",
+    "en": "Discovery Bay Road opposite Discovery Bay International School"
    },
    {
     "tc": "愉景灣道翠山閣外",
     "lat": "22.30393",
-    "long": "114.01022"
+    "long": "114.01022",
+    "en": "Discovery Bay Road outside Greenfield Court"
    },
    {
     "tc": "愉景灣道時峰外",
     "lat": "22.30706",
-    "long": "114.00981"
+    "long": "114.00981",
+    "en": "Discovery Bay Road outside Neo Horizon"
    },
    {
     "tc": "愉景灣道尚堤公共運輸交匯處",
     "lat": "22.30838",
-    "long": "114.01268"
+    "long": "114.01268",
+    "en": "Discovery Bay Road Chianti Transport Interchange"
    },
    {
     "tc": "愉景灣隧道控制中心對面",
     "lat": "22.30965",
-    "long": "113.99043"
+    "long": "113.99043",
+    "en": "Discovery Bay Tunnel Link Road opposite Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "東涌站巴士總站非專營巴士落客區",
     "lat": "22.28994",
-    "long": "113.93963"
+    "long": "113.93963",
+    "en": "Non-Franchised Bus Loading and Unloading Area of Tung Chung Station Bus Terminus"
    }
   ]
  },
@@ -826,47 +973,56 @@
    {
     "tc": "東涌站巴士總站非專營巴士落客區",
     "lat": "22.28994",
-    "long": "113.93963"
+    "long": "113.93963",
+    "en": "Non-Franchised Bus Loading and Unloading Area of Tung Chung Station Bus Terminus"
    },
    {
     "tc": "愉景灣隧道連接路近愉景灣隧道控制大樓(只可作乘客上車之用)",
     "lat": "22.30972",
-    "long": "113.99067"
+    "long": "113.99067",
+    "en": "Discovery Bay Tunnel Link Road outside Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "愉景灣道安澄閣外",
     "lat": "22.30793",
-    "long": "114.01135"
+    "long": "114.01135",
+    "en": "Discovery Bay Road outside Joyful Mansion"
    },
    {
     "tc": "愉景灣道時峰對面",
     "lat": "22.30703",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Neo Horizon"
    },
    {
     "tc": "愉景灣道峻山閣對面",
     "lat": "22.30517",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Greenland Court"
    },
    {
     "tc": "愉景灣道明翠台外",
     "lat": "22.30231",
-    "long": "114.01098"
+    "long": "114.01098",
+    "en": "Discovery Bay Road outside Parkridge Village"
    },
    {
     "tc": "愉景灣道海燕徑第41 座外",
     "lat": "22.29925",
-    "long": "114.01256"
+    "long": "114.01256",
+    "en": "Discovery Bay Road outside Block 41 of Seabird Lane"
    },
    {
     "tc": "愉景灣道海燕徑 13 號外",
     "lat": "22.29699",
-    "long": "114.01367"
+    "long": "114.01367",
+    "en": "Discovery Bay Road outside Block 13 of Seabird Lane"
    },
    {
     "tc": "愉景廣場巴士總站",
     "lat": "22.29526",
-    "long": "114.01748"
+    "long": "114.01748",
+    "en": "Discovery Bay DB Plaza Bus Terminus"
    }
   ]
  },
@@ -878,92 +1034,110 @@
    {
     "tc": "愉景廣場巴士總站",
     "lat": "22.29526",
-    "long": "114.01748"
+    "long": "114.01748",
+    "en": "Discovery Bay DB Plaza Bus Terminus"
    },
    {
     "tc": "愉景灣道海燕徑第 15 座對面",
     "lat": "22.29702",
-    "long": "114.01345"
+    "long": "114.01345",
+    "en": "Discovery Bay Road opposite Block 15 of Seabird Lane"
    },
    {
     "tc": "愉景灣道愉景灣國際學校對面",
     "lat": "22.30010",
-    "long": "114.01195"
+    "long": "114.01195",
+    "en": "Discovery Bay Road opposite Discovery Bay International School"
    },
    {
     "tc": "愉景灣道翠山閣外",
     "lat": "22.30393",
-    "long": "114.01022"
+    "long": "114.01022",
+    "en": "Discovery Bay Road outside Greenfield Court"
    },
    {
     "tc": "愉景灣道時峰外",
     "lat": "22.30706",
-    "long": "114.00981"
+    "long": "114.00981",
+    "en": "Discovery Bay Road outside Neo Horizon"
    },
    {
     "tc": "愉景灣道尚堤公共運輸交匯處",
     "lat": "22.30838",
-    "long": "114.01268"
+    "long": "114.01268",
+    "en": "Discovery Bay Road Chianti Transport Interchange"
    },
    {
     "tc": "愉景灣隧道控制中心對面",
     "lat": "22.30965",
-    "long": "113.99043"
+    "long": "113.99043",
+    "en": "Discovery Bay Tunnel Link Road opposite Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "國泰城上落客站",
     "lat": "22.29768",
-    "long": "113.93336"
+    "long": "113.93336",
+    "en": "Cathay City Boarding and Alighting Stop"
    },
    {
     "tc": "香港國際機場一號客運大樓落客處(只可作乘客落車之用)",
     "lat": "22.31537",
-    "long": "113.93612"
+    "long": "113.93612",
+    "en": "Hong Kong International Airport Terminal 1"
    },
    {
     "tc": "香港國際機場二號客運大樓旅遊車總站第 8 號泊位",
     "lat": "22.31653",
-    "long": "113.93726"
+    "long": "113.93726",
+    "en": "Hong Kong International Airport Terminal 2 Coach Station"
    },
    {
     "tc": "愉景灣隧道連接路近愉景灣隧道控制大樓(只可作乘客上車之用)",
     "lat": "22.30972",
-    "long": "113.99067"
+    "long": "113.99067",
+    "en": "Discovery Bay Tunnel Link Road outside Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "愉景灣道安澄閣外",
     "lat": "22.30793",
-    "long": "114.01135"
+    "long": "114.01135",
+    "en": "Discovery Bay Road outside Joyful Mansion"
    },
    {
     "tc": "愉景灣道時峰對面",
     "lat": "22.30703",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Neo Horizon"
    },
    {
     "tc": "愉景灣道峻山閣對面",
     "lat": "22.30517",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Greenland Court"
    },
    {
     "tc": "愉景灣道翠山閣對面",
     "lat": "22.30413",
-    "long": "114.01029"
+    "long": "114.01029",
+    "en": "Discovery Bay Road opposite Greenfield Court"
    },
    {
     "tc": "愉景灣道明翠台外",
     "lat": "22.30231",
-    "long": "114.01098"
+    "long": "114.01098",
+    "en": "Discovery Bay Road outside Parkridge Village"
    },
    {
     "tc": "愉景灣道海燕徑 13 號外",
     "lat": "22.29699",
-    "long": "114.01367"
+    "long": "114.01367",
+    "en": "Discovery Bay Road outside Block 13 of Seabird Lane"
    },
    {
     "tc": "愉景廣場巴士總站",
     "lat": "22.29526",
-    "long": "114.01748"
+    "long": "114.01748",
+    "en": "Discovery Bay DB Plaza Bus Terminus"
    }
   ]
  },
@@ -975,42 +1149,50 @@
    {
     "tc": "愉景廣場巴士總站",
     "lat": "22.29526",
-    "long": "114.01748"
+    "long": "114.01748",
+    "en": "Discovery Bay DB Plaza Bus Terminus"
    },
    {
     "tc": "愉景灣道海燕徑第 15 座對面",
     "lat": "22.29702",
-    "long": "114.01345"
+    "long": "114.01345",
+    "en": "Discovery Bay Road opposite Block 15 of Seabird Lane"
    },
    {
     "tc": "愉景灣道愉景灣國際學校對面",
     "lat": "22.30010",
-    "long": "114.01195"
+    "long": "114.01195",
+    "en": "Discovery Bay Road opposite Discovery Bay International School"
    },
    {
     "tc": "愉景灣道翠山閣外",
     "lat": "22.30393",
-    "long": "114.01022"
+    "long": "114.01022",
+    "en": "Discovery Bay Road outside Greenfield Court"
    },
    {
     "tc": "愉景灣道時峰外",
     "lat": "22.30706",
-    "long": "114.00981"
+    "long": "114.00981",
+    "en": "Discovery Bay Road outside Neo Horizon"
    },
    {
     "tc": "愉景灣道尚堤公共運輸交匯處",
     "lat": "22.30838",
-    "long": "114.01268"
+    "long": "114.01268",
+    "en": "Discovery Bay Road Chianti Transport Interchange"
    },
    {
     "tc": "愉景灣隧道控制中心對面",
     "lat": "22.30965",
-    "long": "113.99043"
+    "long": "113.99043",
+    "en": "Discovery Bay Tunnel Link Road opposite Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "欣澳公共運輸交匯處",
     "lat": "22.33285",
-    "long": "114.02848"
+    "long": "114.02848",
+    "en": "Sunny Bay Public Transport Interchange"
    }
   ]
  },
@@ -1022,47 +1204,56 @@
    {
     "tc": "欣澳公共運輸交匯處",
     "lat": "22.33285",
-    "long": "114.02848"
+    "long": "114.02848",
+    "en": "Sunny Bay Public Transport Interchange"
    },
    {
     "tc": "愉景灣隧道連接路近愉景灣隧道控制大樓(只可作乘客上車之用)",
     "lat": "22.30972",
-    "long": "113.99067"
+    "long": "113.99067",
+    "en": "Discovery Bay Tunnel Link Road outside Discovery Bay Tunnel Control Building"
    },
    {
     "tc": "愉景灣道安澄閣外",
     "lat": "22.30793",
-    "long": "114.01135"
+    "long": "114.01135",
+    "en": "Discovery Bay Road outside Joyful Mansion"
    },
    {
     "tc": "愉景灣道時峰對面",
     "lat": "22.30703",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Neo Horizon"
    },
    {
     "tc": "愉景灣道峻山閣對面",
     "lat": "22.30517",
-    "long": "114.00992"
+    "long": "114.00992",
+    "en": "Discovery Bay Road opposite Greenland Court"
    },
    {
     "tc": "愉景灣道明翠台外",
     "lat": "22.30231",
-    "long": "114.01098"
+    "long": "114.01098",
+    "en": "Discovery Bay Road outside Parkridge Village"
    },
    {
     "tc": "愉景灣道海燕徑第41 座外",
     "lat": "22.29925",
-    "long": "114.01256"
+    "long": "114.01256",
+    "en": "Discovery Bay Road outside Block 41 of Seabird Lane"
    },
    {
     "tc": "愉景灣道海燕徑 13 號外",
     "lat": "22.29699",
-    "long": "114.01367"
+    "long": "114.01367",
+    "en": "Discovery Bay Road outside Block 13 of Seabird Lane"
    },
    {
     "tc": "愉景廣場巴士總站",
     "lat": "22.29526",
-    "long": "114.01748"
+    "long": "114.01748",
+    "en": "Discovery Bay DB Plaza Bus Terminus"
    }
   ]
  }
