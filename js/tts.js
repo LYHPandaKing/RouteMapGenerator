@@ -277,12 +277,12 @@ function cleanTc(s) {
 /* 英文朗讀改寫（只改送入 TTS 嘅文字，顯示站名不變）：
    系統英文聲線遇到唔識嘅短羅馬拼音音節（Nga／Chi／Ho 等）
    會逐個字母拼讀。做法係將呢啲音節改寫成英文聲線識讀、
-   近似粵語讀音嘅拼法；真正縮寫（CLP／MTR／BBI 等）保留
+   近似粵語讀音嘅拼法；真正縮寫（CLP／MTR 等）保留；BBI 統一讀 Bus-bus Interchange
    大楷，照逐字母讀。全大楷總站名先還原成音節再改寫，
    唔好俾聲線當縮寫拼。 */
 var EN_ACRONYM = {
   clp: "CLP", mtr: "MTR", kmb: "KMB", ctb: "CTB", lwb: "LWB",
-  nlb: "NLB", gmb: "GMB", bbi: "BBI", ive: "IVE", hku: "HKU",
+  nlb: "NLB", gmb: "GMB", ive: "IVE", hku: "HKU",
   hkbu: "HKBU", hkust: "HKUST", cuhk: "CUHK", cityu: "CityU",
   polyu: "PolyU", hsbc: "HSBC", hzb: "HZMB", hzmb: "HZMB",
   lrt: "LRT", ltr: "LTR", lr: "LR", skh: "SKH", cad: "CAD",
@@ -371,9 +371,10 @@ function speakEnName(s) {
    限制用縮寫顯示（HZMB／KITEC），播報要讀完整站名。
    同 led.js 顯示詞典反向。分辨原則：縮寫係長設施名嘅
    官方簡稱先展開；本身係正式名稱、照字母讀嘅
-   （CLP／MTR／BBI／IFC）唔展開。未知縮寫唔亂估，
+   （CLP／MTR／IFC）唔展開；BBI 顯示保留、朗讀統一 Bus-bus Interchange（Lo 2026-12-28）。未知縮寫唔亂估，
    照字母讀。英文資料本身已係全名就直接讀全名。 */
 var EN_SPEECH_FULL = {
+  bbi: "Bus-bus Interchange",
   hzmb: "Hong Kong-Zhuhai-Macao Bridge",
   kitec: "Kowloon Bay International Trade and Exhibition Centre",
   ekcc: "East Kowloon Cultural Centre",

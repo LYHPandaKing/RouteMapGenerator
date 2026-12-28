@@ -380,7 +380,7 @@ function tcPagesCjk(t){
    KITEC），但播報讀完整站名。呢度只管顯示縮寫；播報展開
    喺 tts.js 同一詞典反向做。分辨原則：縮寫係長設施名嘅
    官方簡稱先入詞典；本身就係正式名稱、照字母讀嘅
-   （CLP／MTR／BBI）唔展開、唔縮寫。未知縮寫唔亂估。 */
+   （CLP／MTR）唔展開、唔縮寫；BBI 顯示保留 BBI，朗讀喺 tts.js 統一 Bus-bus Interchange。未知縮寫唔亂估。 */
 var EN_DISPLAY_ABBR=[
  ["HONG KONG-ZHUHAI-MACAO BRIDGE","HZMB"],
  ["HONG KONG ZHUHAI MACAO BRIDGE","HZMB"],
