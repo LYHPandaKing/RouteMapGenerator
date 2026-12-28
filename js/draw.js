@@ -2023,14 +2023,58 @@ function drawNightCrystalRouteMap(ctx, project) {
     }
 
     /* 左欄：開出時間（時鐘右方直接寫 xxx開出／From xxx，
-       無「服務時間」字眼；中文 regular，不用 bold） */
+       無「服務時間」字眼；中文 regular，不用 bold）。
+       時間表按實物圖：星期一至五／星期六／星期日及假期
+       各自一個白底格仔，標題中英文完整（Mondays to Fridays、
+       Sundays & Holidays），格內有小時鐘＋班次（分鐘）／
+       Freq. (minutes) 表頭。 */
     let ly = bodyY;
     const sections = parseTimetable(project.timetableText);
     const shownOrigin = displayEntry(origin);
+    const ttHalfKey = (!(project.outbound || []).length &&
+        (project.inbound || []).length &&
+        project.layout !== "circular") ? "right" : "left";
+    const ttHalf = r => (r[ttHalfKey] && r[ttHalfKey].time)
+        ? r[ttHalfKey] : r.left;
+    /* 標題拆中英：英文由第一個英文字母起整段保留，
+       不可逐字 split（舊版只剩 Mondays／Sundays） */
+    const splitTtTitle = title => {
+        const t = String(title || "").trim();
+        const i = t.search(/[A-Za-z]/);
+        if (i < 0) return { tc: t, en: "" };
+        return { tc: t.slice(0, i).trim(), en: t.slice(i).trim() };
+    };
+    const sectionItems = sections.map(sec => {
+        const items = [];
+        let lastEnd = "";
+        sec.rows.forEach(r => {
+            if (r.kind !== "row") { items.push(r); return; }
+            const half = ttHalf(r);
+            if (!half || !half.time) return;
+            items.push({ kind: "row", half });
+            const m = half.time.match(/-\s*(\d{1,2}:\d{2})\s*$/);
+            lastEnd = (half.freq && m) ? m[1] : "";
+        });
+        /* 時段尾時間獨立一行（如尾班 00:20 連月亮標記） */
+        if (lastEnd && !items.some(it => it.kind === "row" &&
+            it.half.time.replace(/\s*-.*$/, "").trim() === lastEnd))
+            items.push({ kind: "end", time: lastEnd });
+        return { sec, items,
+            hasFreq: items.some(it => it.kind === "row" && it.half.freq) };
+    });
+    const ttHeaderH = 34, ttSubH = 42, ttGap = 12;
+    let ttRowH = 32;
+    const calcTtH = () => 58 + sectionItems.reduce((n, s) =>
+        n + ttHeaderH + (s.hasFreq ? ttSubH : 6) +
+        s.items.reduce((m, it) => m + (it.kind === "remark" ? 34 : ttRowH), 0) +
+        10, 0) + Math.max(0, sectionItems.length - 1) * ttGap + 8;
+    while (calcTtH() > 1120 && ttRowH > 23) ttRowH -= 1;
+    const ttH = Math.min(1120, calcTtH());
+    ctx.fillStyle = "#ededed";
+    roundRect(ctx, leftX, ly, leftW, ttH, 8);
+    ctx.fill();
     ctx.strokeStyle = "#b9b9b9";
     ctx.lineWidth = 1.6;
-    const ttRows = sections.reduce((n, s) => n + s.rows.length + 1, 0);
-    const ttH = Math.min(650, 60 + ttRows * 34);
     roundRect(ctx, leftX, ly, leftW, ttH, 8);
     ctx.stroke();
     const originTc = `${shownOrigin.tc || ""}開出`;
@@ -2059,72 +2103,119 @@ function drawNightCrystalRouteMap(ctx, project) {
     const originEn = `From ${titleCaseEn(shownOrigin.en || "")}`;
     setNcFont(ctx, fitNcFontSize(ctx, originEn, leftW - 70, 14, "", 9));
     ctx.fillText(originEn, leftX + 58, ly + 43);
-    let ty = ly + 68;
+    let ty = ly + 58;
     const ttBottom = ly + ttH - 8;
-    sections.forEach(sec => {
-        if (ty > ttBottom - 30) return;
+    sectionItems.forEach(({ sec, items, hasFreq }, secIdx) => {
+        const boxX = leftX + 8, boxW = leftW - 16;
+        const boxH = ttHeaderH + (hasFreq ? ttSubH : 6) +
+            items.reduce((m, it) => m + (it.kind === "remark" ? 34 : ttRowH), 0) + 10;
+        if (ty + 40 > ttBottom) return;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(boxX, ty, boxW, Math.min(boxH, ttBottom - ty));
+        ctx.strokeStyle = "#a8a8a8";
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(boxX, ty, boxW, Math.min(boxH, ttBottom - ty));
+        let cy = ty;
         if (sec.title) {
+            const { tc, en } = splitTtTitle(sec.title);
             ctx.fillStyle = timetableTitleColor(sec.title);
             ctx.textAlign = "left";
-            const parts = sec.title.split(/\s+(?=[A-Za-z])/);
-            setNcFont(ctx, 17);
-            ctx.fillText(parts[0] || "", leftX + 12, ty + 12);
-            if (parts[1]) {
-                setNcFont(ctx, 13);
-                ctx.fillText(parts[1], leftX + 12 +
-                    ctx.measureText(parts[0] || "").width + 34, ty + 13);
+            setNcFont(ctx, fitNcFontSize(ctx, tc, boxW * 0.52, 20, "", 12));
+            ctx.fillText(tc, boxX + 10, cy + ttHeaderH / 2 + 1);
+            const tcW = ctx.measureText(tc).width;
+            if (en) {
+                setNcFont(ctx, fitNcFontSize(ctx, en,
+                    boxW - 24 - tcW, 17, "", 9));
+                ctx.fillText(en, boxX + 16 + tcW, cy + ttHeaderH / 2 + 1);
             }
-            ty += 26;
+            ctx.strokeStyle = "#c4c4c4";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(boxX, cy + ttHeaderH);
+            ctx.lineTo(boxX + boxW, cy + ttHeaderH);
+            ctx.stroke();
+        }
+        cy += ttHeaderH;
+        const freqX = boxX + 118, freqW = boxW - 130;
+        if (hasFreq) {
+            /* 小時鐘（9:00）＋班次（分鐘）／Freq. (minutes) */
+            ctx.strokeStyle = "#555";
+            ctx.lineWidth = 1.4;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.arc(boxX + 62, cy + ttSubH / 2, 11, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(boxX + 62, cy + ttSubH / 2);
+            ctx.lineTo(boxX + 62, cy + ttSubH / 2 - 8);
+            ctx.moveTo(boxX + 62, cy + ttSubH / 2);
+            ctx.lineTo(boxX + 56, cy + ttSubH / 2);
+            ctx.stroke();
+            ctx.lineCap = "butt";
+            ctx.fillStyle = "#000";
+            ctx.textAlign = "center";
+            setNcFont(ctx, 17);
+            ctx.fillText("班次（分鐘）", freqX + freqW / 2, cy + 13);
+            setNcFont(ctx, 12.5);
+            ctx.fillText("Freq. (minutes)", freqX + freqW / 2, cy + 31);
+            cy += ttSubH;
+        } else {
+            cy += 6;
         }
         let alt = false;
-        sec.rows.forEach(r => {
-            if (ty > ttBottom - 24) return;
-            if (r.kind === "notice") {
+        items.forEach(it => {
+            if (cy + ttRowH > ttBottom + 4) return;
+            if (it.kind === "notice") {
                 ctx.fillStyle = "#d40000";
                 ctx.textAlign = "left";
-                setNcFont(ctx, fitNcFontSize(ctx, r.text, leftW - 24, 16, "", 10));
-                ctx.fillText(r.text, leftX + 12, ty + 12);
-                ty += 28;
+                setNcFont(ctx, fitNcFontSize(ctx, it.text, boxW - 20, 16, "", 10));
+                ctx.fillText(it.text, boxX + 10, cy + ttRowH / 2);
+                cy += ttRowH;
                 return;
             }
-            if (r.kind === "remark") {
+            if (it.kind === "remark") {
                 ctx.fillStyle = "#444";
                 ctx.textAlign = "left";
                 setNcFont(ctx, 12.5);
-                wrapLines(ctx, r.text, leftW - 24).forEach(line => {
-                    if (ty <= ttBottom - 18) ctx.fillText(line, leftX + 12, ty + 9);
-                    ty += 17;
+                wrapLines(ctx, it.text, boxW - 20).slice(0, 2).forEach(line => {
+                    ctx.fillText(line, boxX + 10, cy + 10);
+                    cy += 17;
                 });
                 return;
             }
-            const half = r.left;
-            if (!half || !half.time) return;
-            if (alt) {
+            const half = it.kind === "end" ? { time: it.time, freq: "" } : it.half;
+            if (half.freq && alt) {
                 ctx.fillStyle = "#e3e3e3";
-                ctx.fillRect(leftX + 118, ty, leftW - 130, 30);
+                ctx.fillRect(freqX, cy + 1, freqW, ttRowH - 2);
             }
-            alt = !alt;
+            if (half.freq) alt = !alt;
+            const timeText = half.time.replace(/\s*-\s*.*$/, "").trim();
+            if (/^0[0-3]:/.test(timeText)) {
+                ctx.fillStyle = "#1b2a6b";
+                roundRect(ctx, boxX + 7, cy + ttRowH / 2 - 8, 16, 16, 3);
+                ctx.fill();
+                ctx.fillStyle = "#ffd400";
+                ctx.beginPath();
+                ctx.arc(boxX + 15, cy + ttRowH / 2, 5.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = "#1b2a6b";
+                ctx.beginPath();
+                ctx.arc(boxX + 18, cy + ttRowH / 2 - 1.5, 4.6, 0, Math.PI * 2);
+                ctx.fill();
+            }
             ctx.fillStyle = "#000";
             ctx.textAlign = "left";
-            setNcFont(ctx, 19);
-            const timeText = half.time.replace(/\s*-\s*.*$/, "");
-            ctx.fillText(timeText, leftX + 26, ty + 16);
-            if (/^0[0-3]:/.test(timeText)) {
-                ctx.fillStyle = "#f5c400";
-                ctx.beginPath();
-                ctx.arc(leftX + 15, ty + 15, 7, Math.PI * 0.35, Math.PI * 1.65);
-                ctx.fill();
-                ctx.fillStyle = "#000";
-            }
+            setNcFont(ctx, ttRowH < 28 ? 17 : 19);
+            ctx.fillText(timeText, boxX + 30, cy + ttRowH / 2 + 1);
             if (half.freq) {
                 ctx.textAlign = "center";
-                setNcFont(ctx, 25);
+                setNcFont(ctx, ttRowH < 28 ? 21 : 25);
                 ctx.fillText(half.freq.replace(/-/g, " - "),
-                    leftX + 118 + (leftW - 130) / 2, ty + 16);
+                    freqX + freqW / 2, cy + ttRowH / 2 + 1);
             }
-            ty += 32;
+            cy += ttRowH;
         });
-        ty += 8;
+        ty += boxH + ttGap;
     });
     ly += ttH + 14;
 
