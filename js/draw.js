@@ -2134,8 +2134,8 @@ function drawNightCrystalRouteMap(ctx, project) {
     const ttHeaderH = 34, ttSubH = 42, ttGap = 12;
     /* 星期標題幾何（跟原版）：中文首三字剛好去到格內小時鐘
        12 點分針（即時鐘中心），時鐘中心同時對正下方具體時間
-       xx:xx 的冒號；英文高度為中文三分之二，底線與中文對齊。
-       中文基準 18px、英文 12px；標題太長時整組按比例縮細，
+       xx:xx 的冒號；英文高度為中文四分之三，底線與中文對齊。
+       中文基準 18px、英文 13.5px；標題太長時整組按比例縮細，
        三者關係不變。 */
     const ttBoxX = leftX + 8, ttBoxW = leftW - 16;
     let ttTitleTcSize = 18;
@@ -2143,7 +2143,7 @@ function drawNightCrystalRouteMap(ctx, project) {
         const { tc, en } = splitTtTitle(title);
         setNcFont(ctx, 18);
         const tcW18 = ctx.measureText(tc).width;
-        setNcFont(ctx, 12);
+        setNcFont(ctx, 13.5);
         const enW12 = en ? ctx.measureText(en).width : 0;
         const total18 = tcW18 + (en ? 6 + enW12 : 0);
         if (total18 > ttBoxW - 20)
@@ -2151,7 +2151,7 @@ function drawNightCrystalRouteMap(ctx, project) {
                 18 * (ttBoxW - 20) / total18);
     }));
     ttTitleTcSize = Math.max(11, ttTitleTcSize);
-    const ttTitleEnSize = ttTitleTcSize * 2 / 3;
+    const ttTitleEnSize = ttTitleTcSize * 3 / 4;
     const ttClockCx = ttBoxX + 10 + ttTitleTcSize * 3;
     let ttRowH = 32;
     /* 時間表欄高跟隨動態高度：預留轉乘優惠與「您在此」，
@@ -2216,7 +2216,7 @@ function drawNightCrystalRouteMap(ctx, project) {
             ctx.fillText(tc, boxX + 10, cy + ttHeaderH / 2 + 1);
             const tcW = ctx.measureText(tc).width;
             if (en) {
-                /* 英文高度＝中文三分之二，底線與中文對齊 */
+                /* 英文高度＝中文四分之三，底線與中文對齊 */
                 setNcFont(ctx, ttTitleEnSize);
                 ctx.fillText(en, boxX + 16 + tcW,
                     cy + ttHeaderH / 2 + 1 +
