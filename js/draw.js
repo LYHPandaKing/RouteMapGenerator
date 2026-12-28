@@ -1339,6 +1339,80 @@ function drawTimetable(ctx, project, x, y, w, h) {
     }
 }
 
+
+/* 單向（回程不使用）收費表：只顯示去程資料。
+   回程分段行（由X往頂部總站／X往頂部總站）隱藏；
+   雙向 <-> 行若分段站屬去程，改寫成去程寫法保留，
+   只屬回程則隱藏；雙向分段提示框亦唔顯示。
+   原 fareText 唔改，恢復雙向即照舊顯示。 */
+function visibleFareRows(project) {
+    const fares = parseFares(project.fareText);
+    if (project.layout !== "single") return fares;
+    const norm = t => String(t || "").replace(/[\s　]/g, "");
+    const normEn = t => String(t || "").toUpperCase()
+        .replace(/[^A-Z0-9]/g, "");
+    const topTc = norm(project.terminusTop && project.terminusTop.tc);
+    const bottomTc = norm(project.terminusBottom &&
+        project.terminusBottom.tc);
+    const topEn = normEn(project.terminusTop && project.terminusTop.en);
+    const bottomEn = normEn(project.terminusBottom &&
+        project.terminusBottom.en);
+    if (!topTc || topTc === bottomTc) return fares;
+    const stopNames = entries => new Set((entries || [])
+        .filter(e => e && e.tc).map(e => norm(e.tc)));
+    const outStops = stopNames(project.outbound);
+    const inStops = stopNames(project.inbound);
+    const destIsTop = dest => {
+        const d = norm(dest);
+        return d && (d === topTc || topTc.includes(d) || d.includes(topTc));
+    };
+    const destIsBottom = dest => {
+        const d = norm(dest);
+        return d && bottomTc &&
+            (d === bottomTc || bottomTc.includes(d) || d.includes(bottomTc));
+    };
+    const out = [];
+    fares.forEach(fare => {
+        const tc = String(fare.tc || "").trim();
+        if (tc.includes("<->")) {
+            const from = tc.split("<->")[0].trim();
+            if (inStops.has(norm(from)) && !outStops.has(norm(from)))
+                return;
+            const enFrom = String(fare.en || "").split("<->")[0].trim();
+            out.push({ ...fare,
+                tc: `由${from}往${project.terminusBottom.tc || ""}`,
+                en: enFrom
+                    ? `From ${enFrom} to ${project.terminusBottom.en || ""}`
+                    : fare.en });
+            return;
+        }
+        const m = tc.match(/^(?:由)?(.+?)往(.+)$/);
+        if (m) {
+            if (destIsTop(m[2]) && !destIsBottom(m[2])) return;
+            out.push(fare);
+            return;
+        }
+        const enM = String(fare.en || "").match(/^From\s+(.+?)\s+to\s+(.+)$/i);
+        if (enM) {
+            const d = normEn(enM[2]);
+            if (d && topEn && (d === topEn || topEn.includes(d) ||
+                d.includes(topEn)) &&
+                !(bottomEn && (d === bottomEn || bottomEn.includes(d))))
+                return;
+            out.push(fare);
+            return;
+        }
+        const startM = tc.match(/^(.+?)起$/);
+        if (startM && inStops.has(norm(startM[1])) &&
+            !outStops.has(norm(startM[1]))) return;
+        out.push(fare);
+    });
+    return out;
+}
+function fareDualNoticeShown(project) {
+    return project.fareMode === "dual" && project.layout !== "single";
+}
+
 function drawFareTable(ctx, project, x, y, w, h) {
     if (ctx.setGroup) ctx.setGroup("收費表");
     ctx.fillStyle = "#f9e784";
@@ -1371,7 +1445,7 @@ function drawFareTable(ctx, project, x, y, w, h) {
         ctx.fillText(line, x + 124, y + 13 + i * 14);
     });
 
-    const fares = parseFares(project.fareText);
+    const fares = visibleFareRows(project);
     let cy = y + 54;
     /* 收費表上方白框備註：留空唔顯示，白底只到文字所及 */
     let fareNoteH = 0;
@@ -1393,7 +1467,7 @@ function drawFareTable(ctx, project, x, y, w, h) {
     }
     /* 雙向分段收費提示白框 */
     let noticeH = 0;
-    if (project.fareMode === "dual") {
+    if (fareDualNoticeShown(project)) {
         noticeH = 66;
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(x + 14, cy + 8, w - 28, noticeH - 14);
@@ -1554,7 +1628,7 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
        熱線／網址底與左方綠色說明齊底（bottomY+40） */
     const bottomFixed = (hasDate ? 62 + 6 : 0) + 6 + 34;
     const avail = bottomY - cy - bottomFixed;
-    const fareRows = parseFares(project.fareText).length;
+    const fareRows = visibleFareRows(project).length;
     /* 收費表上方備註高度亦須計入，否則備註會擠走收費行 */
     let fareNoteNeeded = 0;
     if (project.fareNoteText && project.fareNoteText.trim()) {
@@ -1563,7 +1637,7 @@ function drawRightColumn(ctx, project, x, y, w, bottomY) {
             wrapLines(ctx, project.fareNoteText.trim(), w - 64).length * 20 + 22;
     }
     const fareNeeded = 54 + fareNoteNeeded +
-        (project.fareMode === "dual" ? 66 : 0) + fareRows * 44 +
+        (fareDualNoticeShown(project) ? 66 : 0) + fareRows * 44 +
         (project.interchangeText && project.interchangeText.trim() ? 90 : 8);
     const timetableH = Math.min(measureTimetable(project, ctx, w),
         Math.max(240, avail - Math.max(220, fareNeeded)));

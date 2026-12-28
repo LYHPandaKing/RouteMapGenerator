@@ -1825,9 +1825,18 @@ function bindEvents() {
     });
     $("outboundSelect").addEventListener("change", async () => {
         const generation = ++APP.loadGeneration;
+        const returnUnused = Number($("returnSelect").value) < 0 &&
+            APP.project.layout === "single";
         APP.loading = true;
         try {
             syncInboundSelection();
+            /* 用家已揀回程不使用：換去程班次唔好擅自恢復雙向 */
+            if (returnUnused && APP.project.layout !== "circular") {
+                $("returnSelect").value = "-1";
+                APP.project.layout = "single";
+                $("layoutMode").value = "single";
+                APP.project.inbound = [];
+            }
             await loadOutbound(generation);
             if (generation !== APP.loadGeneration) return;
             if (APP.project.layout === "dual")
@@ -1848,7 +1857,26 @@ function bindEvents() {
         const generation = ++APP.loadGeneration;
         APP.loading = true;
         try {
-            await loadInbound(generation);
+            uiToProject();
+            if (Number($("returnSelect").value) < 0) {
+                /* 回程不使用即右方單向：模式同步轉 single，
+                   路線圖左方綠箭嘴／回程收費底色、時間表及
+                   收費表回程資料一併唔顯示（文字資料保留，
+                   重新揀回程即恢復雙向顯示）。循環線除外。 */
+                if (APP.project.layout !== "circular") {
+                    APP.project.layout = "single";
+                    APP.project.inbound = [];
+                    if (APP.editTarget === "inbound") {
+                        APP.editTarget = "outbound";
+                        $("editTarget").value = "outbound";
+                    }
+                }
+            } else if (APP.project.layout !== "circular") {
+                APP.project.layout = "dual";
+                await loadInbound(generation);
+            } else {
+                await loadInbound(generation);
+            }
             if (generation !== APP.loadGeneration) return;
         } catch (err) {
             if (generation === APP.loadGeneration)

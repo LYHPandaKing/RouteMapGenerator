@@ -407,7 +407,8 @@ const GovData = (() => {
         const sectionSeqs = [];
         const sectionSeqsByDir = { 1: [], 2: [] };
 
-        [1, 2].forEach(direction => {
+        /* 單向只載入去程收費，唔生成回程分段行／界線 */
+        (project.layout === "single" ? [1] : [1, 2]).forEach(direction => {
             const entries = stopEntries(direction === 1 ? "outbound" : "inbound");
             const destTerminus = direction === 1
                 ? project.terminusBottom : project.terminusTop;
@@ -430,7 +431,8 @@ const GovData = (() => {
                     }
                 } else if (price < prevPrice) {
                     const stop = entries[seq - 1];
-                    if (project.fareMode === "dual") {
+                    if (project.fareMode === "dual" &&
+                        project.layout !== "single") {
                         rows.push({
                             tc: `${stop ? stop.tc : ""} <-> ${destTerminus.tc}`,
                             en: `${stop ? stop.en : ""} <-> ${destTerminus.en}`,
