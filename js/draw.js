@@ -2190,7 +2190,9 @@ function ncParseCustomLabels(project, warnings) {
 }
 /* 站序行：地區標籤在進入地區的首站之前（行車次序），
    反轉顯示後標籤在該地區站群下方；終點站不在站序重複；
-   經過但不停站的地區按座標走廊推斷，亦可自訂標籤補上。 */
+   經過但不停站的地區按座標走廊推斷，亦可自訂標籤補上。
+   開出總站本身不顯示所屬地區標籤，直至駛入新區才出現
+   （原圖如 58X 良景邨總站下方無「屯門」標籤）。 */
 function ncRows(project, warnings) {
     const info = ncEntries(project);
     const travelAll = [];
@@ -2259,7 +2261,11 @@ function ncRows(project, warnings) {
     stops.forEach((s, i) => {
         const d = custom.get(i) || districts[i];
         if (custom.has(i)) labelAt.set(i, [custom.get(i)]);
-        else if (d && (!lastDistrict || d.tc !== lastDistrict.tc))
+        /* i === 0 是開出總站：不顯示其地區標籤，但仍記下
+           lastDistrict，令同一地區的下一站亦不補出標籤；
+           之後地區改變（駛入新區）才出現標籤。用家自訂
+           標籤屬明確指示，照常顯示。 */
+        else if (i > 0 && d && (!lastDistrict || d.tc !== lastDistrict.tc))
             labelAt.set(i, [d]);
         if (passing.has(i) && !custom.has(i)) {
             const list = labelAt.get(i) || [];
