@@ -139,18 +139,28 @@
             var lw = 66 * MM, lh = lw * 71 / 177;
             ctx.drawImage(logo, cx - lw / 2, cy - 88 * MM, lw, lh);
         }
-        /* 白格區：已知組合只有一大格、2×2、3×3、4×4。
-           一大格供總站只有一條路線；超過 16 條不靜默截走，
-           顯示警告要分拆或等特別總站款式。 */
-        var cols = parseInt(val("signCols"), 10) ||
-            (list.length <= 1 ? 1 : list.length <= 4 ? 2 :
-             list.length <= 9 ? 3 : 4);
-        var rows = cols;
+        /* 白格區欄數按路線數目判定（Lo 2026-12-29 提供可見例子）：
+           總站 1 條一大格；中途站 1 條及 2–4 條 2×2；
+           5–7 條 3×3；8 條橫 4×直 3；10、12 條 4×4；
+           11 條兩種都見過，自動用 4×4，手動可揀橫 4×直 3。
+           未有例子的 9 條暫跟 8 條用橫 4×直 3，
+           13–16 條用 4×4；超過 16 條不靜默截走，顯示警告。 */
+        function autoGrid(count) {
+            if (count <= 1) return terminus ? [1, 1] : [2, 2];
+            if (count <= 4) return [2, 2];
+            if (count <= 7) return [3, 3];
+            if (count <= 9) return [4, 3];
+            return [4, 4];
+        }
+        var manual = /^(\d+)x(\d+)$/.exec(val("signCols"));
+        var grid = manual ? [parseInt(manual[1], 10), parseInt(manual[2], 10)]
+            : autoGrid(list.length);
+        var cols = grid[0], rows = grid[1];
         var status = document.getElementById("signGridStatus");
         if (status) {
             var capacity = cols * rows;
             if (list.length > capacity) {
-                status.textContent = "警告：" + cols + "×" + rows + " 只可顯示 " +
+                status.textContent = "警告：橫" + cols + "×直" + rows + " 只可顯示 " +
                     capacity + " 條路線，現有 " + list.length +
                     " 條，未顯示 " + (list.length - capacity) +
                     " 條。請分拆成多張站牌，或改用較大格數組合。";
@@ -172,8 +182,8 @@
         ctx.fillText("ROUTE  NOS.  路線號", cx, gy + titleH / 2 + 1);
         var cellW = gw / cols, cellH = (gh - titleH) / rows;
         var fillRatio = cols <= 2 ? 0.82 : cols === 3 ? 0.90 : 0.96;
-        var hRatio = cols === 1 ? 0.62 : cols === 2 ? 0.58 :
-            cols === 3 ? 0.66 : 0.72;
+        var hRatio = rows === 1 ? 0.62 : rows === 2 ? 0.58 :
+            rows === 3 ? 0.66 : 0.72;
         for (var i = 0; i < cols * rows; i++) {
             var x = gx + (i % cols) * cellW, y = gy + titleH + Math.floor(i / cols) * cellH;
             var route = list[i];
