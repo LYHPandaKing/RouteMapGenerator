@@ -2352,14 +2352,10 @@ function ncEntries(project) {
              ncNameMatches(top.tc, stops[stops.length - 1]?.tc))
             ? top : first ? { tc: first.tc || top.tc || "",
                 en: first.en || top.en || "" } : top;
-        /* 循環線面板目的地係循環點（底部總站欄），唔係起點：
-           例如 5M 往九龍灣站（循環線）、德福花園開出。
-           舊寫法 dest＝origin，標題同起點重複、循環點消失，
-           成張圖睇落似普通去程。底部欄同起點相同（手動循環
-           未填循環點）先退回起點。 */
-        const loopDest = bottom && bottom.tc &&
-            ncNorm(bottom.tc) !== ncNorm(origin.tc) ? bottom : origin;
-        return { entries, origin, dest: loopDest, direction: "circular",
+        /* 循環線面板頂部只顯示清客總站（起點總站），不顯示
+           循環點：例如 10 號頂部為彩雲（循環線），大角咀
+           循環點只在站序中出現。主色亦跟清客總站地區。 */
+        return { entries, origin, dest: origin, direction: "circular",
             ttSide: "left", warning };
     }
     const pick = dir => {
