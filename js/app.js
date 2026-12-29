@@ -215,15 +215,17 @@ window.addEventListener("DOMContentLoaded", async () => {
     renderDatabaseList();
 });
 
-/* 預覽顯示方式：符合高度（預設，全圖入框）／符合寬度
-   （按欄寬放大，捲動睇細字）；電腦手機共用，選擇記住。 */
+/* 預覽顯示方式：符合高度（全圖入框）／符合寬度
+   （按欄寬放大，捲動睇細字）。預設電腦符合高度、
+   手機（≤980px，同版面斷點）符合寬度；用家揀過就記住，
+   之後跟返用家選擇，唔再跟裝置預設。 */
 function initPreviewFit() {
     const panel = document.querySelector(".preview-panel");
     if (!panel) return;
-    let mode = "height";
+    let mode = window.innerWidth <= 980 ? "width" : "height";
     try {
-        if (localStorage.getItem("rmg-preview-fit") === "width")
-            mode = "width";
+        const saved = localStorage.getItem("rmg-preview-fit");
+        if (saved === "width" || saved === "height") mode = saved;
     } catch (e) {}
     const apply = m => {
         panel.dataset.previewFit = m;
