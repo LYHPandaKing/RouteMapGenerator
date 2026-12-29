@@ -38,22 +38,26 @@
         }
         return size;
     }
-    /* 路線號：數字後字母約六成高、貼底線；整體貼下格線 */
-    function drawRoute(route, cx, bottom, maxW, maxH, color) {
+    /* 路線號：數字後字母約六成高、貼底線；整體貼下格線。
+       數字大小只按前置字母＋數字本身決定，不因尾字母縮細：
+       如 101R 的 101 與 101 同大，整體左移留位給細 R。
+       連同尾字母超出格仔實闊時只橫向壓窄入格，數字高度不變。 */
+    function drawRoute(route, cx, bottom, cellW, maxH, color, fillRatio) {
         var m = /^([A-Z]*)(\d+)([A-Z]*)$/.exec(route);
         var fam = "'Archivo Narrow','Arial Narrow',sans-serif";
         var size = maxH;
-        function widths(s) {
-            if (!m) {
-                ctx.font = "700 " + s + "px " + fam;
-                return ctx.measureText(route).width;
-            }
+        var maxW = cellW * fillRatio;
+        function mainWidth(s) {
             ctx.font = "700 " + s + "px " + fam;
-            var w = ctx.measureText(m[1] + m[2]).width;
-            ctx.font = "700 " + Math.round(s * 0.6) + "px " + fam;
-            return w + ctx.measureText(m[3]).width;
+            return ctx.measureText(m ? m[1] + m[2] : route).width;
         }
-        while (size > 12 && widths(size) > maxW) size -= 2;
+        function suffixWidth(s) {
+            if (!m || !m[3]) return 0;
+            ctx.font = "700 " + Math.round(s * 0.6) + "px " + fam;
+            return ctx.measureText(m[3]).width;
+        }
+        while (size > 12 && mainWidth(size) > maxW) size -= 2;
+        var pad = Math.max(2, cellW * 0.015);
         ctx.fillStyle = color;
         ctx.textBaseline = "alphabetic";
         if (!m) {
@@ -62,13 +66,22 @@
             ctx.fillText(route, cx, bottom);
             return;
         }
-        var total = widths(size), x = cx - total / 2;
+        var mainW = mainWidth(size);
+        var total = mainW + suffixWidth(size);
+        var scaleX = Math.min(1, (cellW - pad * 2) / total);
+        var placed = total * scaleX;
+        var x = cx - placed / 2;
+        x = Math.max(cx - cellW / 2 + pad,
+            Math.min(x, cx + cellW / 2 - pad - placed));
+        ctx.save();
+        ctx.translate(x, bottom);
+        ctx.scale(scaleX, 1);
         ctx.textAlign = "left";
         ctx.font = "700 " + size + "px " + fam;
-        ctx.fillText(m[1] + m[2], x, bottom);
-        x += ctx.measureText(m[1] + m[2]).width;
+        ctx.fillText(m[1] + m[2], 0, 0);
         ctx.font = "700 " + Math.round(size * 0.6) + "px " + fam;
-        ctx.fillText(m[3], x, bottom);
+        ctx.fillText(m[3], mainW, 0);
+        ctx.restore();
     }
     function cellStyle(route) {
         if (/^N\d/.test(route)) return { bg: "#111111", fg: "#ffffff" };
@@ -120,7 +133,7 @@
                 ctx.fillStyle = st.bg;
                 ctx.fillRect(x, y, cellW, cellH);
                 drawRoute(route, x + cellW / 2, y + cellH - cellH * 0.06,
-                    cellW * fillRatio, cellH * hRatio, st.fg);
+                    cellW, cellH * hRatio, st.fg, fillRatio);
             }
             ctx.strokeStyle = "#333333"; ctx.lineWidth = 2;
             ctx.strokeRect(x, y, cellW, cellH);
