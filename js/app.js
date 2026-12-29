@@ -180,6 +180,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     APP.canvas.height = PAGE.height;
     APP.ctx = APP.canvas.getContext("2d");
     bindEvents();
+    initPreviewFit();
     APP.loading = true;
     let restoreWarning = "";
     try {
@@ -208,6 +209,35 @@ window.addEventListener("DOMContentLoaded", async () => {
     generatePreview();
     renderDatabaseList();
 });
+
+/* 預覽顯示方式：符合高度（預設，全圖入框）／符合寬度
+   （按欄寬放大，捲動睇細字）；電腦手機共用，選擇記住。 */
+function initPreviewFit() {
+    const panel = document.querySelector(".preview-panel");
+    if (!panel) return;
+    let mode = "height";
+    try {
+        if (localStorage.getItem("rmg-preview-fit") === "width")
+            mode = "width";
+    } catch (e) {}
+    const apply = m => {
+        panel.dataset.previewFit = m;
+        panel.querySelectorAll("[data-preview-fit]").forEach(b =>
+            b.setAttribute("aria-pressed",
+                String(b.dataset.previewFit === m)));
+        const wrap = panel.querySelector(".canvas-wrapper");
+        if (wrap) wrap.scrollTop = 0;
+    };
+    panel.querySelectorAll("[data-preview-fit]").forEach(b =>
+        b.addEventListener("click", () => {
+            apply(b.dataset.previewFit);
+            try {
+                localStorage.setItem("rmg-preview-fit",
+                    b.dataset.previewFit);
+            } catch (e) {}
+        }));
+    apply(mode);
+}
 
 let previewTimer = null;
 function schedulePreview() {

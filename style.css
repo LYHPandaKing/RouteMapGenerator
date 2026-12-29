@@ -51,7 +51,10 @@ button:disabled { opacity: .5; cursor: wait; }
 .db-item .db-route { font-weight: 700; font-size: 16px; }
 .db-item .db-desc { flex: 1; color: var(--label); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .db-item button { padding: 3px 9px; font-size: 13px; }
-.preview-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.preview-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.preview-fit { display:inline-flex; border:1px solid var(--input-border); border-radius:6px; overflow:hidden; }
+.preview-fit button { border:0; border-radius:0; padding:5px 10px; font-size:13px; color:var(--muted); background:var(--btn-bg); min-height:0; }
+.preview-fit button[aria-pressed="true"] { background:#b02a2a; color:#fff; }
 .preview-header h2 { margin: 0; font-size: 18px; }
 .preview-header span { color: var(--muted); font-size: 13px; }
 .map-style-picker { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); }
@@ -92,6 +95,14 @@ button:disabled { opacity: .5; cursor: wait; }
         max-height: 100%;
         object-fit: contain;
     }
+    /* 符合寬度：路線圖按欄寬顯示，預覽框內上下捲動睇細字 */
+    .preview-panel[data-preview-fit="width"] .canvas-wrapper {
+        overflow-y: auto; align-items: flex-start;
+        overscroll-behavior: contain; scrollbar-gutter: stable;
+    }
+    .preview-panel[data-preview-fit="width"] #routeCanvas {
+        width: 100%; height: auto; max-height: none; flex: none;
+    }
 }
 footer { color: var(--muted); font-size: 13px; margin-top: 18px; line-height: 1.6; }
 @media (max-width: 980px) {
@@ -100,6 +111,18 @@ footer { color: var(--muted); font-size: 13px; margin-top: 18px; line-height: 1.
     .control-panel > * { width: 100%; }
     .preview-panel { position: static; width: 100%; order: 50; }
     .control-panel footer { order: 99; }
+    /* 手機符合高度：全圖縮入一屏高；符合寬度：按屏寬顯示、頁面捲動 */
+    .preview-panel[data-preview-fit="height"] .canvas-wrapper {
+        display:flex; justify-content:center;
+    }
+    .preview-panel[data-preview-fit="height"] #routeCanvas {
+        width:auto; max-width:100%;
+        max-height:calc(100dvh - 170px);
+        object-fit:contain;
+    }
+    .preview-panel[data-preview-fit="width"] #routeCanvas {
+        width:100%; height:auto; max-height:none;
+    }
 }
 
 .color-row {
