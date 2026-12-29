@@ -324,8 +324,10 @@ function batchFileName(project, index, suffix, used) {
     const routeNo = clean(project.routeNo, "route");
     const layout = clean(project.layout, "dual").toLowerCase();
     const ncDir = project.mapStyle === "night-crystal"
-        ? "-" + clean(project.nightCrystal &&
-            project.nightCrystal.direction, "outbound").toLowerCase() : "";
+        ? "-" + (project.layout === "circular" ? "circular" :
+            clean(project.nightCrystal &&
+                project.nightCrystal.direction, "outbound").toLowerCase())
+        : "";
     const seq = String(index + 1).padStart(3, "0");
     let name = `${company}-${routeNo}-${layout}${ncDir}-${seq}${suffix}`;
     let extra = 2;

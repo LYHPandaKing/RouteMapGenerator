@@ -60,7 +60,7 @@ button:disabled { opacity: .5; cursor: wait; }
 .map-style-picker { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); }
 .map-style-picker select { width:auto; margin:0; padding:4px 6px; font-size:13px; }
 .nc-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:0 0 8px; padding:8px; border:1px solid var(--border); border-radius:8px; background:var(--card); }
-.nc-controls[hidden] { display:none; }
+.nc-controls[hidden], .nc-controls label[hidden] { display:none; }
 .nc-controls label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--muted); flex:1 1 110px; min-width:0; }
 .nc-controls .nc-wide { flex:1 1 220px; }
 .nc-controls select, .nc-controls input, .nc-controls textarea { width:100%; margin:0; padding:6px; font-size:13px; box-sizing:border-box; }

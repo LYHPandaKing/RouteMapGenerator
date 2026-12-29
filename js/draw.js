@@ -2176,17 +2176,88 @@ function ncEntries(project) {
     let direction = settings.direction;
     let warning = "";
     if (project.layout === "circular") {
-        let entries = (project.outbound || []).slice();
-        if ((project.inbound || []).length)
-            entries = entries.concat(project.inbound.slice(1));
-        /* 尾站重複起點時剔除，終點即起點總站 */
-        const stops = entries.filter(e => NC_STOP_TYPES.includes(e.type));
-        if (stops.length > 2 &&
-            ncNameMatches(stops[stops.length - 1].tc, stops[0].tc)) {
-            const last = stops[stops.length - 1];
-            entries = entries.filter(e => e !== last);
+        /* 循環線在不同來源有不同存法，夜水晶必須全部生成
+           同一張全程面板：
+           1. 搜尋／分欄：outbound＝總站至循環點，
+              inbound＝循環點至總站（首站重複循環點）；
+           2. hkbus／手動：inbound 首站未必重複循環點；
+           3. 全程只存 outbound（尾站或未有尾站重複總站）；
+           4. 全程只存 inbound，或去／回兩欄各存全程反向。
+           舊寫法一律 inbound.slice(1)：第 2 種會刪走一站，
+           第 4 種會把反向全程再接一次，令站序重複甚至
+           看似無法生成。以下按站序關係合併，不按方向設定。 */
+        const clean = list => (Array.isArray(list) ? list : [])
+            .filter(e => e && typeof e === "object");
+        const out = clean(project.outbound);
+        const inn = clean(project.inbound);
+        const stopList = list => list.filter(e =>
+            NC_STOP_TYPES.includes(e.type));
+        const sameStop = (a, b) => !!a && !!b &&
+            ((a.stopId && b.stopId &&
+              String(a.stopId) === String(b.stopId)) ||
+             ncNameMatches(a.tc, b.tc));
+        const outStops = stopList(out), inStops = stopList(inn);
+        const outFullLoop = outStops.length > 2 &&
+            sameStop(outStops[0], outStops[outStops.length - 1]);
+        const inFullLoop = inStops.length > 2 &&
+            sameStop(inStops[0], inStops[inStops.length - 1]);
+        let entries;
+        if (!outStops.length) entries = inn.slice();
+        else if (!inStops.length || outFullLoop) entries = out.slice();
+        else if (inFullLoop && !sameStop(outStops[outStops.length - 1],
+            inStops[0])) {
+            /* outbound 只是前半段、inbound 才是全程時用 inbound；
+               兩欄同為全程反向時上面的 outFullLoop 已先取 outbound。 */
+            entries = inn.slice();
+        } else {
+            entries = out.slice();
+            let rest = inn.slice();
+            if (sameStop(outStops[outStops.length - 1], inStops[0])) {
+                /* 只刪重複的循環點本身，保留它前後的街道／
+                   分段／地區標籤條目。 */
+                let removed = false;
+                rest = rest.filter(e => {
+                    if (!removed && NC_STOP_TYPES.includes(e.type) &&
+                        sameStop(e, inStops[0])) {
+                        removed = true;
+                        return false;
+                    }
+                    return true;
+                });
+            }
+            entries = entries.concat(rest);
         }
-        return { entries, origin: top, dest: top, direction: "circular",
+        /* 尾站重複起點時剔除該站，終點即起點總站；同時
+           清除合併接駁位可能出現的連續重複站。 */
+        const deduped = [];
+        let lastStop = null;
+        entries.forEach(e => {
+            if (NC_STOP_TYPES.includes(e.type)) {
+                if (lastStop && sameStop(lastStop, e)) return;
+                lastStop = e;
+            }
+            deduped.push(e);
+        });
+        entries = deduped;
+        const stops = stopList(entries);
+        if (stops.length > 2 &&
+            sameStop(stops[stops.length - 1], stops[0])) {
+            /* 按位置刪尾站，不按物件參照：同一條目物件被
+               同時用作起點及尾站時，參照刪除會連起點一併刪走。 */
+            let seen = 0;
+            entries = entries.filter(e => {
+                if (!NC_STOP_TYPES.includes(e.type)) return true;
+                seen++;
+                return seen < stops.length;
+            });
+        }
+        const first = stopList(entries)[0];
+        const origin = first && top.tc &&
+            (ncNameMatches(top.tc, first.tc) ||
+             ncNameMatches(top.tc, stops[stops.length - 1]?.tc))
+            ? top : first ? { tc: first.tc || top.tc || "",
+                en: first.en || top.en || "" } : top;
+        return { entries, origin, dest: origin, direction: "circular",
             ttSide: "left", warning };
     }
     const pick = dir => dir === "inbound"
@@ -2570,9 +2641,16 @@ function ncFareModel(project, data) {
     if (!boundaries.length && derived.length) boundaries = derived;
     const segCount = boundaries.length + 1;
     const full = relevant.find(f => f.full);
-    const sectional = relevant.filter(f => !f.full)
+    const sectionalAll = relevant.filter(f => !f.full)
         .sort((a, b) => (a.boundary < 0 ? 999 : a.boundary) -
             (b.boundary < 0 ? 999 : b.boundary));
+    /* 循環線收費表可能同時有去／回兩欄的分段行；同一界線
+       同一金額只計一次，避免誤報車資段不一致。 */
+    const sectional = info.direction === "circular"
+        ? sectionalAll.filter((f, i) => !sectionalAll.slice(0, i)
+            .some(x => x.boundary === f.boundary &&
+                x.amount === f.amount))
+        : sectionalAll;
     const amounts = [];
     amounts.push(full ? full.amount :
         (sectional.length && boundaries.length === 0
@@ -2619,7 +2697,9 @@ function drawNightCrystalRouteMap(ctx, project) {
     if (info.warning) warnings.push(info.warning);
     const isKmb = ["kmb", "lwb"].includes(project.companyPreset);
     const destDistrict = ncDistrictOfEntry(
-        stops.length ? stops[stops.length - 1].entry : dest) ||
+        info.direction === "circular"
+            ? (stops.length ? stops[0].entry : dest)
+            : (stops.length ? stops[stops.length - 1].entry : dest)) ||
         ncDistrictOfName(dest.tc);
     let mainColor = settings.mainColor ||
         (destDistrict ? destDistrict.color : "#555555");

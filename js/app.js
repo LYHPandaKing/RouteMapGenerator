@@ -306,12 +306,30 @@ function syncNightCrystalUI() {
         }
         return el;
     };
+    const circular = APP.project.layout === "circular";
+    const dirWrap = $("ncDirectionWrap");
+    const circWrap = $("ncCircularWrap");
+    if (dirWrap) dirWrap.hidden = circular;
+    if (circWrap) circWrap.hidden = !circular;
+    /* 循環線夜水晶只生成一張全程面板，無去／回程可切換；
+       內部方向固定 outbound，避免舊草稿存了 inbound 時
+       「您在此」或批次檔名仍按半程方向處理。 */
+    if (circular) nc.direction = "outbound";
     const dir = bind("ncDirection", "change", e => {
+        if (APP.project.layout === "circular") {
+            nc.direction = "outbound";
+            e.target.value = "outbound";
+            return;
+        }
         nc.direction = e.target.value;
         generatePreview();
     });
-    if (dir && document.activeElement !== dir)
-        dir.value = nc.direction === "inbound" ? "inbound" : "outbound";
+    if (dir) {
+        dir.disabled = circular;
+        if (document.activeElement !== dir)
+            dir.value = circular ? "outbound" :
+                nc.direction === "inbound" ? "inbound" : "outbound";
+    }
     const here = bind("ncHereStop", "change", e => {
         const opt = e.target.selectedOptions[0];
         nc.hereStopKey = e.target.value;
@@ -2106,9 +2124,10 @@ function bindEvents() {
             } else if (APP.project.layout !== "circular") {
                 APP.project.layout = "dual";
                 await loadInbound(generation);
-            } else {
-                await loadInbound(generation);
             }
+            /* 循環線的 inbound 欄是全程後半段（循環點至總站），
+               不是獨立回程；切換回程選單不得以 API 回程站序
+               覆寫它，否則舊款分欄及夜水晶全程都會被破壞。 */
             if (generation !== APP.loadGeneration) return;
         } catch (err) {
             if (generation === APP.loadGeneration)
@@ -2642,7 +2661,16 @@ async function searchRoute() {
         $("outboundSelect").value = outbound.length ? "0" : "-1";
 
         const annSnap = annSnapshot(APP.project, routeNo, company);
+        /* 搜尋新路線保留已選路線圖款式：用家揀了夜水晶再搜尋
+           循環線，不應被重置回舊款而看似無法生成水晶圖。
+           「您在此」屬舊路線站點，必須清除。 */
+        const keepMapStyle = APP.project.mapStyle;
+        const keepNightCrystal = APP.project.nightCrystal ?
+            { ...APP.project.nightCrystal, hereStopKey: "", hereIndex: 0 } :
+            null;
         APP.project = defaultProject();
+        if (keepMapStyle) APP.project.mapStyle = keepMapStyle;
+        if (keepNightCrystal) APP.project.nightCrystal = keepNightCrystal;
         APP.project.routeNo = routeNo;
         APP.project.company = company;
         /* 公司資料跟 open data 來源公司自動套用：九巴數據合併
