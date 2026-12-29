@@ -22,14 +22,14 @@ UA = "RouteMapGenerator-Fares/1.0 (+https://lyhpandaking.github.io/RouteMapGener
 NOW = datetime.now(timezone.utc).isoformat(timespec="seconds")
 STOP = {"flag": False}
 
-def fetch(url, timeout=60):
+def fetch(url, timeout=60, attempts=8):
     if STOP["flag"]:
         raise RuntimeError("stopped after 429")
     import subprocess, tempfile
     fd, path = tempfile.mkstemp()
     os.close(fd); os.unlink(path)
     try:
-        for attempt in range(8):
+        for attempt in range(attempts):
             r = subprocess.run(["curl", "-sS", "-L", "-C", "-", "--max-time", str(timeout),
                                 "-A", UA, "-o", path, "-w", "%{http_code}", url],
                                capture_output=True)
@@ -101,8 +101,11 @@ class TextGrab(HTMLParser):
 
 def kmb_section_notices(routes):
     """Per route/bound announcement scan; returns {route: [notices]}."""
-    out, seen_docs = {}, {}
+    out, seen_docs, failed, consecutive_failures = {}, {}, set(), 0
     for route in routes:
+        if consecutive_failures >= 10:
+            print("notice scan circuit breaker after 10 consecutive failures", file=sys.stderr)
+            failed.update(routes[routes.index(route):]); break
         if STOP["flag"]:
             break
         for bound in (1, 2):
@@ -111,9 +114,11 @@ def kmb_section_notices(routes):
             url = ("https://search.kmb.hk/KMBWebSite/Function/FunctionRequest.ashx"
                    f"?action=getAnnounce&route={route}&bound={bound}")
             try:
-                raw = fetch(url).decode("utf-8", "replace")
+                raw = fetch(url, timeout=15, attempts=2).decode("utf-8", "replace")
+                consecutive_failures = 0
             except Exception as e:
-                print("notice list fail", route, bound, e, file=sys.stderr); continue
+                print("notice list fail", route, bound, e, file=sys.stderr)
+                failed.add(route); consecutive_failures += 1; continue
             time.sleep(0.6)
             for m in re.finditer(r"AnnouncementPicture\.ashx\?url=([\w.\-]+)", raw):
                 fname = m.group(1)
@@ -123,7 +128,7 @@ def kmb_section_notices(routes):
                 if fname not in seen_docs:
                     doc_url = f"https://search.kmb.hk/kmbwebsite/AnnouncementPicture.ashx?url={fname}"
                     try:
-                        body = fetch(doc_url)
+                        body = fetch(doc_url, timeout=20, attempts=2)
                     except Exception as e:
                         print("notice doc fail", fname, e, file=sys.stderr); continue
                     time.sleep(0.6)
@@ -147,7 +152,7 @@ def kmb_section_notices(routes):
                     "from": None, "to": None,  # notice does not structure the boundary; do not infer
                     "readerLocations": readers, "sourceUrl": doc_url,
                 })
-    return out
+    return out, failed
 
 def citybus(routes):
     inter, section = {}, {}
@@ -191,31 +196,35 @@ def citybus(routes):
 
 def main():
     only = os.environ.get("FARES_ONLY", "")  # comma list for testing, e.g. kmb:58X,ctb:1
-    index = {"retrievedAt": NOW, "operators": {}}
+    operators = {x.strip() for x in os.environ.get("FARES_OPERATORS", "kmb").split(",") if x.strip()}
+    index = {"retrievedAt": NOW, "operators": sorted(operators)}
     kmb_routes, ctb_routes = [], []
-    try:
-        data = fetch_json("https://data.etabus.gov.hk/v1/transport/kmb/route/")
-        kmb_routes = sorted({r["route"] for r in data.get("data", [])})
-    except Exception as e:
-        print("kmb route list fail", e, file=sys.stderr)
-    try:
-        data = fetch_json("https://rt.data.gov.hk/v2/transport/citybus/route/CTB")
-        ctb_routes = sorted({r["route"] for r in data.get("data", [])})
-    except Exception as e:
-        print("ctb route list fail", e, file=sys.stderr)
+    if "kmb" in operators:
+        try:
+            data = fetch_json("https://data.etabus.gov.hk/v1/transport/kmb/route/")
+            kmb_routes = sorted({r["route"] for r in data.get("data", [])})
+        except Exception as e:
+            print("kmb route list fail", e, file=sys.stderr)
+    if "ctb" in operators:
+        try:
+            data = fetch_json("https://rt.data.gov.hk/v2/transport/citybus/route/CTB")
+            ctb_routes = sorted({r["route"] for r in data.get("data", [])})
+        except Exception as e:
+            print("ctb route list fail", e, file=sys.stderr)
     if only:
         want = {}
         for item in only.split(","):
             op, rt = item.split(":"); want.setdefault(op, []).append(rt)
         kmb_routes = want.get("kmb", []); ctb_routes = want.get("ctb", [])
 
-    kmb_inter = {}
+    kmb_inter, kmb_bbi_ok = {}, False
     try:
-        if not only or kmb_routes:
-            kmb_inter = kmb_interchanges()
+        if "kmb" in operators and (not only or kmb_routes):
+            kmb_inter = kmb_interchanges(); kmb_bbi_ok = bool(kmb_inter)
     except Exception as e:
         print("kmb BBI fail, keeping stale", e, file=sys.stderr)
-    kmb_section = kmb_section_notices(kmb_routes) if kmb_routes else {}
+    kmb_section, kmb_section_failed = kmb_section_notices(kmb_routes) if kmb_routes else ({}, set())
+    kmb_section_complete = bool(kmb_routes) and not STOP["flag"] and not kmb_section_failed
 
     written = {"kmb": 0, "ctb": 0, "joint": 0, "nlb": 0}
     stale = []
@@ -223,12 +232,18 @@ def main():
     for route in all_kmb:
         if only and route not in kmb_routes:
             continue
+        prev = old_file("kmb", route)
+        interchanges = kmb_inter.get(route, [])
+        section_fares = kmb_section.get(route, [])
+        if prev and not kmb_bbi_ok:
+            interchanges = prev.get("interchanges", [])
+        if prev and (route in kmb_section_failed or not kmb_section_complete) and not section_fares:
+            section_fares = prev.get("sectionFares", [])
         obj = {"route": route, "operator": "kmb", "retrievedAt": NOW,
-               "interchanges": kmb_inter.get(route, []),
-               "sectionFares": kmb_section.get(route, []),
+               "interchanges": interchanges,
+               "sectionFares": section_fares,
                "source": "九巴官網轉乘資料及路線通告（本網站每日整理）"}
         if not obj["interchanges"] and not obj["sectionFares"]:
-            prev = old_file("kmb", route)
             if prev and (prev.get("interchanges") or prev.get("sectionFares")):
                 prev["stale"] = {"attemptedAt": NOW}
                 write_json(os.path.join(OUT, "kmb", safe(route) + ".json"), prev)
@@ -250,7 +265,7 @@ def main():
                 stale.append("ctb/" + route); continue
         write_json(os.path.join(OUT, "ctb", safe(route) + ".json"), obj)
         written["ctb"] += 1
-        if route in kmb_inter or route in all_kmb:
+        if "kmb" in operators and (route in kmb_inter or route in all_kmb):
             joint = {"route": route, "operator": "joint", "retrievedAt": NOW,
                      "reports": [
                          {"operator": "kmb", "interchanges": kmb_inter.get(route, []),
@@ -268,6 +283,8 @@ def main():
         nlb_ids = [l.strip() for l in open(notices_file, encoding="utf-8")
                    if l.strip() and not l.startswith("#")]
     index["nlbManualNotices"] = nlb_ids
+    index["kmbBbiOk"] = kmb_bbi_ok
+    index["kmbSectionFailedRoutes"] = sorted(kmb_section_failed)
     index["written"] = written
     index["stale"] = stale
     index["stoppedAfter429"] = STOP["flag"]

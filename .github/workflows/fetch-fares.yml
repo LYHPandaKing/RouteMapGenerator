@@ -1,4 +1,4 @@
-name: Fetch interchange and section fares
+name: Fetch KMB interchange and section fares
 on:
   schedule:
     - cron: "0 20 * * *" # 04:00 HKT daily
@@ -14,7 +14,9 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch fares (throttled, 429 stops, stale kept)
+      - name: Fetch KMB fares (throttled, 429 stops, stale kept)
+        env:
+          FARES_OPERATORS: kmb
         run: python3 tools/fetch_fares.py
       - name: Commit snapshot if changed
         run: |
