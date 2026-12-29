@@ -22,7 +22,7 @@ Output: assets/stop-poles.json
      loc: street location, hex: open-data stop id or "",
      r: [[route, bound, serviceType, seq, totalStops, destTc, fare], ...]}}}
 
-Safety: throttled (4 workers), HTTP 429 stops the whole run, and the
+Safety: throttled (2 workers, spaced requests), HTTP 429 stops the whole run, and the
 previous snapshot is kept (not overwritten) unless at least 90% of
 variants and 6000 poles were fetched successfully.
 """
@@ -72,6 +72,7 @@ def split_platform(name):
 
 def fetch_variant(variant):
     route, bound, st = variant
+    time.sleep(0.25)  # space requests; parallel bursts trigger 429
     url = (f"{SEARCH}?action=getstops&route={urllib.parse.quote(route)}"
            f"&bound={1 if bound == 'O' else 2}&serviceType={st}")
     data = (fetch_json(url).get("data") or {})
@@ -102,7 +103,7 @@ def main():
             "_tc_count": Counter(),
         })
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         futures = {pool.submit(fetch_variant, v): v for v in variants}
         done = 0
         for fut in as_completed(futures):
@@ -177,6 +178,8 @@ def main():
 
     ok_ratio = stats["variant_ok"] / max(1, len(variants))
     print(json.dumps(dict(stats), ensure_ascii=False, indent=1))
+    if failed:
+        print("failed sample:", failed[:5], file=sys.stderr)
     if STOP["flag"] or ok_ratio < 0.9 or len(poles) < 6000:
         print(f"Refusing to overwrite snapshot: ok_ratio={ok_ratio:.3f} "
               f"poles={len(poles)} stopped429={STOP['flag']}", file=sys.stderr)
