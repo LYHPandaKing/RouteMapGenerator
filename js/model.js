@@ -121,6 +121,16 @@ function defaultProject() {
         /* 早晚特別班：左欄自己嘅頂／底總站同標籤 */
         terminusTopLeft: { tc: "", en: "" },
         terminusBottomLeft: { tc: "", en: "" },
+        /* 去／回程各自起訖總站（搜尋 variant 原文）：特別班次
+           去程起點可同回程終點不同（11 去程特別班鑽石山站開、
+           回程往慈雲山（中）），夜水晶單向面板必須按方向用，
+           不可共用頂／底總站欄。空＝退回頂／底欄。 */
+        directionTermini: {
+            outbound: { origin: { tc: "", en: "" },
+                dest: { tc: "", en: "" } },
+            inbound: { origin: { tc: "", en: "" },
+                dest: { tc: "", en: "" } }
+        },
         specialLabelTop: "早上特別班（Morning）",
         specialLabelBottom: "下午特別班（Evening）",
         leftSign: "",

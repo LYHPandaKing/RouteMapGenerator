@@ -225,33 +225,115 @@ const GovData = (() => {
             });
     }
 
-    /* 部分公司（城巴）去回程係兩個 route_id，要一併處理 */
+    /* 部分公司（城巴）去回程係兩個 route_id，要一併處理。
+       全九巴審計（2026-12-29）：舊寫法只按總站 prefix 篩選，
+       249/1008 個去程選擇保留多條 GTFS route、196 個同方向
+       多條，正常班次同繁忙特別班次時間表／車費被靜默合併
+       （2F、3X、11、110 實例），車費矩陣後寫覆蓋先寫。
+       改為逐方向評分、每方向只選一條：起訖兩端、括號地名、
+       經／不經備註對站序、特別班次標示對 service_type；
+       同分多條出警告，唔靜默合併。 */
     async function findRoutes(routeNo, project) {
         const routes = parseCsv(await fetchText(GTFS + "routes.txt"));
         let candidates = routes.filter(r =>
             r.route_short_name.toUpperCase() === routeNo &&
             agencyIdsFor(project).includes(r.agency_id));
-        /* 變體配對：循環線只用標示循環線嘅變體時間表／車費，
-           雙向只用非循環變體（例如 720 永和街循環班次同
-           港澳碼頭雙向班次唔可以撈埋）；無對應變體先退回全部。 */
         const circ = candidates.filter(r =>
             /[（(]循環線[）)]/.test(r.route_long_name || ""));
         const nonCirc = candidates.filter(r =>
             !/[（(]循環線[）)]/.test(r.route_long_name || ""));
         if (project && project.layout === "circular" && circ.length)
             candidates = circ;
-        else if (project && project.layout === "dual" && nonCirc.length)
+        else if (project && project.layout !== "circular" && nonCirc.length)
             candidates = nonCirc;
-        const norm = s => (s || "").replace(/[（）()\s]/g, "");
-        const top = norm(project.terminusTop.tc);
-        const bottom = norm(project.terminusBottom.tc);
-        return candidates.map(r => {
-            const name = norm(r.route_long_name);
-            let dir = null;
-            if (top && name.startsWith(top)) dir = 1;
-            else if (bottom && name.startsWith(bottom)) dir = 2;
-            return { route: r, dir };
-        }).filter(x => x.dir !== null || candidates.length === 1);
+        const norm = s => (s || "")
+            .replace(/巿/g, "市").replace(/恆/g, "恒")
+            .replace(/祟/g, "崇").replace(/褔/g, "福")
+            .replace(/^只往/, "")
+            .replace(/[（）()\s・·\-－—,，/／]/g, "");
+        const tokens = s => {
+            const out = [norm(s)];
+            [...String(s || "").matchAll(/[（(]([^）)]+)[）)]/g)]
+                .forEach(m => out.push(norm(m[1])));
+            out.push(norm(String(s || "").replace(/[（(][^）)]*[）)]/g, "")));
+            return [...new Set(out.filter(t => t.length >= 2))];
+        };
+        const matchScore = (a, b) => {
+            if (!a || !b) return 0;
+            let best = 0;
+            tokens(a).forEach(x => tokens(b).forEach(y => {
+                if (x === y) best = Math.max(best, 4);
+                else if (x.startsWith(y) || y.startsWith(x))
+                    best = Math.max(best, 3);
+                else if (x.includes(y) || y.includes(x))
+                    best = Math.max(best, 2);
+            }));
+            return best;
+        };
+        const dt = (project && project.directionTermini) || {};
+        const ends = {
+            1: [(dt.outbound && dt.outbound.origin.tc) ||
+                    project.terminusTop.tc,
+                (dt.outbound && dt.outbound.dest.tc) ||
+                    project.terminusBottom.tc],
+            2: [(dt.inbound && dt.inbound.origin.tc) ||
+                    project.terminusBottom.tc,
+                (dt.inbound && dt.inbound.dest.tc) ||
+                    project.terminusTop.tc]
+        };
+        const stopNames = dir => (project[dir] || [])
+            .map(e => norm(e.tc)).join(" ");
+        const scored = candidates.map(r => {
+            const longName = r.route_long_name || "";
+            const parts = longName
+                .replace(/[（(]循環線[）)]/g, "")
+                .split(/\s+-\s+/).map(x => x.trim()).filter(Boolean);
+            const first = parts[0] || longName;
+            const last = parts[parts.length - 1] || "";
+            const remark = [...longName.matchAll(
+                /[（(](經|不經)([^）)]+)[）)]/g)];
+            const specialMark = /特別|繁忙|早上|傍晚|深夜/.test(longName);
+            const scoreFor = dir => {
+                let score = matchScore(first, ends[dir][0]) * 2 +
+                    matchScore(last, ends[dir][1]) * 2;
+                const stops = stopNames(dir === 1 ? "outbound" : "inbound");
+                remark.forEach(m => {
+                    const place = norm(m[2]);
+                    const present = place && stops.includes(place);
+                    if (m[1] === "經") score += present ? 3 : -3;
+                    else score += present ? -3 : 1;
+                });
+                const st = Number(dir === 1
+                    ? (project.serviceType || project.outboundServiceType)
+                    : (project.serviceTypeInbound ||
+                        project.inboundServiceType)) || 1;
+                if (specialMark) score += st > 1 ? 2 : -2;
+                return score;
+            };
+            const s1 = scoreFor(1), s2 = scoreFor(2);
+            return { route: r, dir: s1 >= s2 ? 1 : 2,
+                score: Math.max(s1, s2), s1, s2 };
+        }).filter(x => x.score > 0 || candidates.length === 1);
+        const chosen = [];
+        const warnings = [];
+        [1, 2].forEach(dir => {
+            const pool = scored.filter(x => x.dir === dir)
+                .sort((a, b) => b.score - a.score);
+            if (!pool.length) return;
+            if (pool.length > 1 && pool[0].score - pool[1].score <= 1)
+                warnings.push(
+                    `運輸署數據有多條相近走線（${pool.slice(0, 3)
+                        .map(x => x.route.route_long_name).join("；")}），` +
+                    "已按起訖總站及站序選最接近一條，請核對時間表／車費。");
+            chosen.push(pool[0]);
+        });
+        /* 單向／循環只用方向 1，唔畀回程走線污染 */
+        const result = project && project.layout !== "dual" &&
+                project.layout !== "special"
+            ? chosen.filter(x => x.dir === 1).slice(0, 1)
+            : chosen;
+        result.warnings = warnings;
+        return result;
     }
 
     /* 回傳 { timetableText } */
@@ -430,10 +512,28 @@ const GovData = (() => {
         const sectionSeqs = [];
         const sectionSeqsByDir = { 1: [], 2: [] };
 
-        /* 單向只載入去程收費，唔生成回程分段行／界線 */
-        (project.layout === "single" ? [1] : [1, 2]).forEach(direction => {
-            const entries = stopEntries(direction === 1 ? "outbound" : "inbound");
-            const destTerminus = direction === 1
+        /* 單向只載入去程收費，唔生成回程分段行／界線。
+           循環線 GTFS 只有全程方向 1，站序編號係全程編號；
+           專案去／回欄係分欄存（總站至循環點／循環點至總站），
+           必須先合併全程站序查分段站名，再把界線編號換算回
+           分欄編號畀 app 插入，否則後半程界線會錯位或消失。 */
+        const circular = project.layout === "circular";
+        const outStops = stopEntries("outbound");
+        const inStops = stopEntries("inbound");
+        const fullStops = circular
+            ? outStops.concat(inStops.length && outStops.length &&
+                ((inStops[0].stopId && outStops[outStops.length - 1].stopId &&
+                  String(inStops[0].stopId) ===
+                      String(outStops[outStops.length - 1].stopId)) ||
+                 inStops[0].tc === outStops[outStops.length - 1].tc)
+                ? inStops.slice(1) : inStops)
+            : null;
+        (circular || project.layout === "single" ? [1] : [1, 2])
+            .forEach(direction => {
+            const entries = circular ? fullStops
+                : stopEntries(direction === 1 ? "outbound" : "inbound");
+            const destTerminus = circular ? project.terminusTop
+                : direction === 1
                 ? project.terminusBottom : project.terminusTop;
             let maxSeq = 0;
             Object.keys(matrix).forEach(k => {
@@ -470,7 +570,13 @@ const GovData = (() => {
                             sort: direction * 100 + seq
                         });
                     }
-                    sectionSeqsByDir[direction].push(seq);
+                    if (circular) {
+                        if (seq <= outStops.length)
+                            sectionSeqsByDir[1].push(seq);
+                        else
+                            sectionSeqsByDir[2].push(
+                                seq - outStops.length + 1);
+                    } else sectionSeqsByDir[direction].push(seq);
                     if (direction === 1) sectionSeqs.push(seq);
                 }
                 prevPrice = price;
@@ -527,7 +633,7 @@ const GovData = (() => {
                 ? `運輸署數據無路線 ${project.routeNo}（賽馬日等特別路線並無收錄），未能載入時間表。`
                 : `運輸署數據找不到路線 ${project.routeNo}。`);
         }
-        const warnings = [];
+        const warnings = [...(routeDirs.warnings || [])];
         let tt = { text: "", fixedOnly: false };
         if (wantTt) {
             onStatus("下載班次數據（GTFS）中…");

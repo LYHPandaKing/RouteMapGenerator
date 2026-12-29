@@ -2740,7 +2740,17 @@ function syncInboundSelection() {
     if (!out) return;
     const pairKey = v => v.pairId || v.service_type;
     let idx = inbound.findIndex(v => pairKey(v) === pairKey(out));
-    if (idx < 0 && !out.pairId && inbound.length) idx = 0;
+    /* 特別班次去程起點同正常回程終點唔同（58M 特別起點等）
+       唔好亂配第一條回程，否則夜水晶回程面板用錯站序同
+       時間表；只有起訖互相對應先自動配對，其餘轉單向，
+       用家可自行揀回程。 */
+    if (idx < 0 && !out.pairId && inbound.length) {
+        const norm = t => String(t || "").replace(/[（）()\s]/g, "");
+        idx = inbound.findIndex(v =>
+            norm(v.dest_tc) === norm(out.orig_tc) &&
+            norm(v.orig_tc) === norm(out.dest_tc));
+        if (idx < 0 && Number(out.service_type) === 1) idx = 0;
+    }
     $("returnSelect").value = String(idx);
     const isCircular = !!out.circular ||
         (idx < 0 && (out.dest_tc || "").includes("循環線"));
@@ -2775,6 +2785,12 @@ async function loadOutbound(generation) {
     }
     APP.project.terminusTop = { tc: variant.orig_tc,
         en: variant.orig_en || (stops[0] && stops[0].en) || "" };
+    if (!APP.project.directionTermini) APP.project.directionTermini = {};
+    APP.project.directionTermini.outbound = {
+        origin: { ...APP.project.terminusTop },
+        dest: { tc: (variant.dest_tc || "").replace(/[（(]循環線[）)]/g, "").trim(),
+            en: (variant.dest_en || "").replace(/\(CIRCULAR\)/i, "").trim() }
+    };
     if (APP.project.layout === "circular") {
         APP.circularStops = stops;
         const loopName = (variant.loop_tc || variant.dest_tc || "")
@@ -2824,6 +2840,11 @@ async function loadInbound(generation) {
         company, routeNo, "I", variant.service_type);
     if (generation != null && generation !== APP.loadGeneration) return;
     APP.project.inbound = stops.map(stopToEntry);
+    if (!APP.project.directionTermini) APP.project.directionTermini = {};
+    APP.project.directionTermini.inbound = {
+        origin: { tc: variant.orig_tc, en: variant.orig_en || "" },
+        dest: { tc: variant.dest_tc, en: variant.dest_en || "" }
+    };
     if (APP.editTarget === "inbound") {
         $("entryList").value = serializeEntries(APP.project.inbound);
     }
@@ -3449,8 +3470,15 @@ function swapTopBottomDirections() {
     if (p.layout === "single") {
         /* 單向只有一邊站序：逆序即新方向站序 */
         p.outbound = [...(p.outbound || [])].reverse();
+        if (p.directionTermini && p.directionTermini.outbound)
+            p.directionTermini.outbound = {
+                origin: p.directionTermini.outbound.dest,
+                dest: p.directionTermini.outbound.origin };
     } else {
         [p.outbound, p.inbound] = [p.inbound || [], p.outbound || []];
+        if (p.directionTermini)
+            [p.directionTermini.outbound, p.directionTermini.inbound] =
+                [p.directionTermini.inbound, p.directionTermini.outbound];
         [["variantId", "variantIdInbound"],
          ["serviceType", "serviceTypeInbound"],
          ["outboundVariantId", "inboundVariantId"],

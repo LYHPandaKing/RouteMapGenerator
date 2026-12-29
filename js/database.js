@@ -202,6 +202,28 @@ function sanitizeProjectData(input, options) {
         terminusTopLeft: cleanTerminus(input.terminusTopLeft, base.terminusTopLeft),
         terminusBottomLeft: cleanTerminus(input.terminusBottomLeft,
             base.terminusBottomLeft),
+        directionTermini: {
+            outbound: {
+                origin: cleanTerminus(input.directionTermini &&
+                    input.directionTermini.outbound &&
+                    input.directionTermini.outbound.origin,
+                    base.directionTermini.outbound.origin),
+                dest: cleanTerminus(input.directionTermini &&
+                    input.directionTermini.outbound &&
+                    input.directionTermini.outbound.dest,
+                    base.directionTermini.outbound.dest)
+            },
+            inbound: {
+                origin: cleanTerminus(input.directionTermini &&
+                    input.directionTermini.inbound &&
+                    input.directionTermini.inbound.origin,
+                    base.directionTermini.inbound.origin),
+                dest: cleanTerminus(input.directionTermini &&
+                    input.directionTermini.inbound &&
+                    input.directionTermini.inbound.dest,
+                    base.directionTermini.inbound.dest)
+            }
+        },
         specialLabelTop: cleanString(input.specialLabelTop,
             base.specialLabelTop, 200),
         specialLabelBottom: cleanString(input.specialLabelBottom,

@@ -1716,14 +1716,14 @@ function drawClassicRouteMap(ctx, project) {
    新界東橙、港島紅。方向、「您在此」、地區標籤、QR、
    備註及品牌款式存於 project.nightCrystal，不影響 1–10 部份。 */
 const NC_DISTRICTS = [
-    { color: "#009a44", names: { "荃灣":"Tsuen Wan","葵涌":"Kwai Chung","青衣":"Tsing Yi","屯門":"Tuen Mun","元朗":"Yuen Long","天水圍":"Tin Shui Wai","深井":"Sham Tseng","汀九":"Ting Kau","小欖":"Siu Lam","大欖":"Tai Lam","掃管笏":"So Kwun Wat","洪水橋":"Hung Shui Kiu","錦田":"Kam Tin","石崗":"Shek Kong","黃金海岸":"Gold Coast" },
-      centres: { "荃灣":[22.37171,114.11598],"葵涌":[22.36631,114.13101],"青衣":[22.35374,114.10672],"屯門":[22.3906,113.97536],"元朗":[22.44519,114.02776],"天水圍":[22.452,114.00299],"深井":[22.36693,114.0592],"汀九":[22.3703,114.07937],"小欖":[22.36628,114.01126],"大欖":[22.42013,114.06342],"掃管笏":[22.37334,114.00224],"洪水橋":[22.43421,113.99779],"錦田":[22.44029,114.06189],"石崗":[22.42643,114.10889],"黃金海岸":[22.3705,113.9925] } },
+    { color: "#009a44", names: { "荃灣":"Tsuen Wan","葵涌":"Kwai Chung","青衣":"Tsing Yi","屯門":"Tuen Mun","元朗":"Yuen Long","天水圍":"Tin Shui Wai","深井":"Sham Tseng","汀九":"Ting Kau","小欖":"Siu Lam","大欖":"Tai Lam","掃管笏":"So Kwun Wat","洪水橋":"Hung Shui Kiu","錦田":"Kam Tin","石崗":"Shek Kong","黃金海岸":"Gold Coast","機場":"Airport","東涌":"Tung Chung","迪士尼":"Disneyland","港珠澳大橋":"HZMB","落馬洲":"Lok Ma Chau","皇崗":"Huanggang","古洞":"Kwu Tung","錦上路":"Kam Sheung Road","八鄉":"Pat Heung","青龍頭":"Tsing Lung Tau","馬灣":"Ma Wan" },
+      centres: { "荃灣":[22.37171,114.11598],"葵涌":[22.36631,114.13101],"青衣":[22.35374,114.10672],"屯門":[22.3906,113.97536],"元朗":[22.44519,114.02776],"天水圍":[22.452,114.00299],"深井":[22.36693,114.0592],"汀九":[22.3703,114.07937],"小欖":[22.36628,114.01126],"大欖":[22.42013,114.06342],"掃管笏":[22.37334,114.00224],"洪水橋":[22.43421,113.99779],"錦田":[22.44029,114.06189],"石崗":[22.42643,114.10889],"黃金海岸":[22.3705,113.9925],"機場":[22.31337,113.93779],"東涌":[22.28932,113.93882],"迪士尼":[22.31639,114.04572],"港珠澳大橋":[22.31576,113.95040],"落馬洲":[22.51500,114.06692],"皇崗":[22.52318,114.06833],"古洞":[22.50192,114.10245],"錦上路":[22.43387,114.06377],"八鄉":[22.44054,114.07760],"青龍頭":[22.36094,114.04747],"馬灣":[22.36534,114.05671] } },
     { color: "#7d3c98", names: { "深水埗":"Sham Shui Po","長沙灣":"Cheung Sha Wan","荔枝角":"Lai Chi Kok","美孚":"Mei Foo","旺角":"Mong Kok","太子":"Prince Edward","油麻地":"Yau Ma Tei","佐敦":"Jordan","尖沙咀":"Tsim Sha Tsui","大角咀":"Tai Kok Tsui","石硤尾":"Shek Kip Mei","奧運":"Olympic","南昌":"Nam Cheong","柯士甸":"Austin","西九龍":"West Kowloon","九龍塘":"Kowloon Tong","蘇屋":"So Uk","白田":"Pak Tin" },
       centres: { "深水埗":[22.32987,114.16127],"長沙灣":[22.33673,114.15298],"荔枝角":[22.33731,114.14837],"美孚":[22.33709,114.14037],"旺角":[22.3198,114.16955],"油麻地":[22.31192,114.17099],"佐敦":[22.30583,114.16884],"尖沙咀":[22.29712,114.17395],"大角咀":[22.32179,114.16195],"石硤尾":[22.33243,114.16676],"奧運":[22.31855,114.16054],"南昌":[22.32752,114.15688],"柯士甸":[22.30334,114.16879],"九龍塘":[22.33571,114.17878],"太子":[22.3243,114.1685],"西九龍":[22.3048,114.1605],"蘇屋":[22.33978,114.15702],"白田":[22.33627,114.16594] } },
     { color: "#2e6fb7", names: { "觀塘":"Kwun Tong","九龍灣":"Kowloon Bay","牛頭角":"Ngau Tau Kok","藍田":"Lam Tin","油塘":"Yau Tong","鑽石山":"Diamond Hill","黃大仙":"Wong Tai Sin","秀茂坪":"Sau Mau Ping","順利":"Shun Lee","彩虹":"Choi Hung","樂富":"Lok Fu","九龍城":"Kowloon City","土瓜灣":"To Kwa Wan","紅磡":"Hung Hom","何文田":"Ho Man Tin","啟德":"Kai Tak","新蒲崗":"San Po Kong","慈雲山":"Tsz Wan Shan","竹園":"Chuk Yuen","橫頭磡":"Wang Tau Hom","將軍澳":"Tseung Kwan O","坑口":"Hang Hau","寶琳":"Po Lam","調景嶺":"Tiu Keng Leng","康城":"LOHAS Park" },
       centres: { "觀塘":[22.31373,114.22218],"九龍灣":[22.32365,114.2086],"牛頭角":[22.32001,114.21634],"藍田":[22.30756,114.23388],"油塘":[22.29696,114.23845],"鑽石山":[22.34078,114.20226],"黃大仙":[22.34157,114.19462],"秀茂坪":[22.31911,114.23328],"順利":[22.33153,114.22499],"彩虹":[22.33597,114.20413],"樂富":[22.33846,114.1874],"九龍城":[22.32628,114.19101],"土瓜灣":[22.31749,114.18773],"紅磡":[22.30755,114.18724],"何文田":[22.31632,114.18096],"啟德":[22.32888,114.20388],"新蒲崗":[22.33805,114.20049],"慈雲山":[22.34955,114.1998],"竹園":[22.3451,114.19029],"橫頭磡":[22.33971,114.18714],"將軍澳":[22.31016,114.26014],"坑口":[22.31773,114.26916],"寶琳":[22.32123,114.25233],"調景嶺":[22.30512,114.25294],"康城":[22.29642,114.26843] } },
-    { color: "#f28c28", names: { "沙田":"Sha Tin","馬鞍山":"Ma On Shan","大埔":"Tai Po","粉嶺":"Fanling","上水":"Sheung Shui","大圍":"Tai Wai","火炭":"Fo Tan","烏溪沙":"Wu Kai Sha","西貢":"Sai Kung","太和":"Tai Wo" },
-      centres: { "沙田":[22.38216,114.19584],"馬鞍山":[22.42248,114.23153],"大埔":[22.45134,114.16935],"粉嶺":[22.49292,114.1397],"上水":[22.50213,114.1275],"大圍":[22.37301,114.17802],"火炭":[22.39575,114.19666],"烏溪沙":[22.42828,114.24062],"西貢":[22.38073,114.26872],"太和":[22.45087,114.161] } },
+    { color: "#f28c28", names: { "沙田":"Sha Tin","馬鞍山":"Ma On Shan","大埔":"Tai Po","粉嶺":"Fanling","上水":"Sheung Shui","大圍":"Tai Wai","火炭":"Fo Tan","烏溪沙":"Wu Kai Sha","西貢":"Sai Kung","太和":"Tai Wo","北潭涌":"Pak Tam Chung","黃石碼頭":"Wong Shek Pier","沙頭角":"Sha Tau Kok","打鼓嶺":"Ta Kwu Ling","文錦渡":"Man Kam To","大美督":"Tai Mei Tuk","烏蛟騰":"Wu Kau Tang","白石角":"Pak Shek Kok","科學園":"Science Park","馬料水":"Ma Liu Shui","西沙灣":"Sai Sha","皇后山":"Queen's Hill","聯和墟":"Luen Wo Hui","香園圍":"Heung Yuen Wai","船灣":"Shuen Wan","汀角":"Ting Kok","林村":"Lam Tsuen" },
+      centres: { "沙田":[22.38216,114.19584],"馬鞍山":[22.42248,114.23153],"大埔":[22.45134,114.16935],"粉嶺":[22.49292,114.1397],"上水":[22.50213,114.1275],"大圍":[22.37301,114.17802],"火炭":[22.39575,114.19666],"烏溪沙":[22.42828,114.24062],"西貢":[22.38073,114.26872],"太和":[22.45087,114.161],"北潭涌":[22.39719,114.31927],"黃石碼頭":[22.43475,114.33674],"沙頭角":[22.54555,114.22333],"打鼓嶺":[22.55308,114.15556],"文錦渡":[22.53464,114.13175],"大美督":[22.47236,114.23287],"烏蛟騰":[22.50591,114.24179],"白石角":[22.43149,114.20151],"科學園":[22.42466,114.21240],"馬料水":[22.41591,114.21378],"西沙灣":[22.42639,114.26704],"皇后山":[22.50425,114.15647],"聯和墟":[22.50035,114.14363],"香園圍":[22.55159,114.15391],"船灣":[22.46351,114.20738],"汀角":[22.47036,114.21958],"林村":[22.45766,114.14293] } },
     { color: "#e60012", names: { "中環":"Central","上環":"Sheung Wan","西環":"Sai Wan","堅尼地城":"Kennedy Town","灣仔":"Wan Chai","銅鑼灣":"Causeway Bay","天后":"Tin Hau","北角":"North Point","鰂魚涌":"Quarry Bay","太古":"Tai Koo","筲箕灣":"Shau Kei Wan","柴灣":"Chai Wan","杏花邨":"Heng Fa Chuen","金鐘":"Admiralty","香港仔":"Aberdeen","鴨脷洲":"Ap Lei Chau","黃竹坑":"Wong Chuk Hang","西營盤":"Sai Ying Pun","會展":"Exhibition Centre","跑馬地":"Happy Valley","薄扶林":"Pok Fu Lam","置富":"Chi Fu","華富":"Wah Fu","田灣":"Tin Wan","赤柱":"Stanley","淺水灣":"Repulse Bay","小西灣":"Siu Sai Wan","西灣河":"Sai Wan Ho","炮台山":"Fortress Hill","寶馬山":"Braemar Hill" },
       centres: { "中環":[22.28601,114.15696],"上環":[22.28598,114.1491],"西環":[22.2868,114.1320],"堅尼地城":[22.2851,114.13109],"灣仔":[22.27965,114.17635],"銅鑼灣":[22.28012,114.18606],"天后":[22.28798,114.19185],"北角":[22.28902,114.2015],"鰂魚涌":[22.28473,114.21199],"太古":[22.28467,114.21029],"筲箕灣":[22.27903,114.22622],"柴灣":[22.26619,114.23466],"杏花邨":[22.27526,114.24123],"金鐘":[22.27864,114.16469],"香港仔":[22.24808,114.15573],"鴨脷洲":[22.24363,114.15329],"黃竹坑":[22.24949,114.1702],"西營盤":[22.28602,114.13993],"會展":[22.28161,114.17548],"跑馬地":[22.27141,114.18068],"薄扶林":[22.26926,114.13449],"置富":[22.25841,114.13956],"華富":[22.25227,114.13652],"田灣":[22.25059,114.14953],"赤柱":[22.21983,114.21297],"淺水灣":[22.23798,114.19799],"小西灣":[22.26444,114.24915],"西灣河":[22.28235,114.2224],"炮台山":[22.28817,114.19365],"寶馬山":[22.28356,114.19886] } }
 ];
@@ -1746,14 +1746,79 @@ function ncSettings(project) {
     };
 }
 function ncNorm(t) {
-    return String(t || "").replace(/[\s　（）()・·\-－—,，]/g, "");
+    return String(t || "").replace(/巿/g, "市")
+        .replace(/[\s　（）()・·\-－—,，]/g, "");
 }
-function ncNameMatches(a, b) {
+function ncNameMatches(a, b, depth) {
+    depth = depth || 0;
     const x = ncNorm(a), y = ncNorm(b);
     if (!x || !y) return false;
     if (x === y) return true;
+    /* 兩字總站名（美孚／樂華／彩福／寶達等）與站名
+       「美孚巴士總站／樂華總站／彩福邨」必須配對，否則
+       終點會在站序頂部重複（全九巴審計 466 個方向）。
+       只接受總站類尾綴，避免短名誤配其他站。 */
+    const short = x.length <= y.length ? x : y;
+    const long = x.length <= y.length ? y : x;
+    if (short.length >= 2 && long.startsWith(short) &&
+        /^(巴士總站|總站|轉車站|轉乘站|邨|苑|站|碼頭|中心)/.test(
+            long.slice(short.length)))
+        return true;
+    /* 地區（屋苑）式目的地：荃灣（荃威花園）對荃威花園總站、
+       青衣（長亨邨）對長亨巴士總站、屯門（良景邨）對良景邨
+       總站，括號內地名先係總站本體。 */
+    const parenTokens = t => [...String(t || "")
+        .matchAll(/[（(]([^）)]+)[）)]/g)]
+        .map(m => ncNorm(m[1])).filter(tok => tok.length >= 2);
+    for (const tok of [...parenTokens(a), ...parenTokens(b)]) {
+        const other = parenTokens(a).includes(tok) ? y : x;
+        if (other.startsWith(tok) &&
+            /^(巴士總站|總站|轉車站|轉乘站|邨|苑|站|碼頭|中心|$)/.test(
+                other.slice(tok.length)))
+            return true;
+        const stripped = tok.replace(/(邨|苑)$/, "");
+        if (stripped.length >= 2 && other.startsWith(stripped) &&
+            /^(巴士總站|總站|邨|苑|站|$)/.test(other.slice(stripped.length)))
+            return true;
+    }
+    /* 坪石／彩虹站式雙名目的地，任一部分同總站名脗合即算 */
+    const slashTokens = t => String(t || "").split(/[/／]/)
+        .map(ncNorm).filter(tok => tok.length >= 2);
+    if (slashTokens(a).length > 1 || slashTokens(b).length > 1) {
+        for (const tok of slashTokens(a))
+            if (depth < 2 && ncNameMatches(tok, b, depth + 1)) return true;
+        for (const tok of slashTokens(b))
+            if (depth < 2 && ncNameMatches(a, tok, depth + 1)) return true;
+    }
+    /* 青衣轉車站－長安總站：括號地名在站名尾段 */
+    for (const tok of [...parenTokens(a), ...parenTokens(b)]) {
+        const other = parenTokens(a).includes(tok) ? y : x;
+        const stripped = tok.replace(/(邨|苑)$/, "");
+        if (stripped.length >= 2 &&
+            new RegExp(stripped + "(巴士總站|總站|轉車站)$").test(other))
+            return true;
+    }
+    /* 金鐘站（東）對金鐘（東）總站 */
+    const noStation = t => t.replace(/站(?=[（(])/, "");
+    if (noStation(String(a || "")) !== String(a || "") ||
+        noStation(String(b || "")) !== String(b || ""))
+        return depth < 2 && ncNameMatches(noStation(a), noStation(b), depth + 1);
+    const stripPrefix = t => t.replace(/^只往/, "");
+    if (stripPrefix(x) !== x || stripPrefix(y) !== y)
+        return depth < 2 && ncNameMatches(stripPrefix(a), stripPrefix(b), depth + 1);
     return Math.min(x.length, y.length) >= 3 &&
         (x.includes(y) || y.includes(x));
+}
+/* 主色地區後備：鄉郊／邊境／機場目的地未入 TPU 對照時，
+   按座標大區判定，唔好成張圖變灰色（審計 132 個方向）。
+   只決定主色，不生成地區標籤。 */
+function ncRegionColorOfCoord(lat, lng) {
+    if (lat == null || lng == null) return "";
+    if (lat < 22.30 && lng > 114.05) return "#e60012"; /* 港島 */
+    if (lat >= 22.35) return lng >= 114.12 ? "#f28c28" : "#009a44";
+    if (lng < 114.10) return "#009a44"; /* 新界西／機場／東涌 */
+    if (lng >= 114.19) return "#2e6fb7"; /* 九龍東／將軍澳 */
+    return "#7d3c98"; /* 九龍西 */
 }
 /* 地區判定：座標就近地區中心優先；無座標才用嚴格站名規則
    （站名以地區名開頭，或地區名＋站／總站／碼頭等），
@@ -2257,16 +2322,30 @@ function ncEntries(project) {
              ncNameMatches(top.tc, stops[stops.length - 1]?.tc))
             ? top : first ? { tc: first.tc || top.tc || "",
                 en: first.en || top.en || "" } : top;
-        return { entries, origin, dest: origin, direction: "circular",
+        /* 循環線面板目的地係循環點（底部總站欄），唔係起點：
+           例如 5M 往九龍灣站（循環線）、德福花園開出。
+           舊寫法 dest＝origin，標題同起點重複、循環點消失，
+           成張圖睇落似普通去程。底部欄同起點相同（手動循環
+           未填循環點）先退回起點。 */
+        const loopDest = bottom && bottom.tc &&
+            !ncNameMatches(bottom.tc, origin.tc) ? bottom : origin;
+        return { entries, origin, dest: loopDest, direction: "circular",
             ttSide: "left", warning };
     }
-    const pick = dir => dir === "inbound"
+    const pick = dir => {
+        const dt = (project.directionTermini || {})[dir] || {};
+        const hasDt = dt.origin && dt.origin.tc && dt.dest && dt.dest.tc;
+        return dir === "inbound"
         ? { entries: (project.inbound || []).slice(),
-            origin: project.layout === "special" ? bottomLeft : bottom,
-            dest: project.layout === "special" ? topLeft : top,
+            origin: hasDt ? dt.origin
+                : project.layout === "special" ? bottomLeft : bottom,
+            dest: hasDt ? dt.dest
+                : project.layout === "special" ? topLeft : top,
             ttSide: "right" }
         : { entries: (project.outbound || []).slice(),
-            origin: top, dest: bottom, ttSide: "left" };
+            origin: hasDt ? dt.origin : top,
+            dest: hasDt ? dt.dest : bottom, ttSide: "left" };
+    };
     let chosen = pick(direction);
     if (!chosen.entries.length) {
         const other = direction === "inbound" ? "outbound" : "inbound";
@@ -2361,12 +2440,23 @@ function ncRows(project, warnings) {
             Math.max(0, stops.length - 1));
     const custom = ncParseCustomLabels(project, warnings);
     const districts = stops.map(s => ncDistrictOfEntry(s.entry));
-    /* 序列平滑：單一站 A→B→A 視為邊界噪音，唔好跳標籤 */
-    for (let i = 1; i + 1 < districts.length; i++) {
-        if (districts[i - 1] && districts[i] && districts[i + 1] &&
-            districts[i - 1].tc === districts[i + 1].tc &&
-            districts[i].tc !== districts[i - 1].tc)
-            districts[i] = districts[i - 1];
+    /* 序列平滑：A→B→A 短段視為邊界／子區噪音，唔好跳標籤
+       （全九巴審計 202 個方向出現 A-B-A，如長沙灣→蘇屋→
+       長沙灣、尖沙咀→柯士甸→尖沙咀）。B 段最多 3 站而且
+       同色先平滑；真正離開再返入（長段／換色）保留。 */
+    for (let i = 1; i < districts.length; i++) {
+        if (!districts[i - 1] || !districts[i] ||
+            districts[i].tc === districts[i - 1].tc) continue;
+        let j = i;
+        while (j < districts.length && districts[j] &&
+            districts[j].tc === districts[i].tc) j++;
+        if (j < districts.length && districts[j] &&
+            districts[j].tc === districts[i - 1].tc &&
+            districts[i].color === districts[i - 1].color &&
+            j - i <= 3) {
+            for (let k = i; k < j; k++) districts[k] = districts[i - 1];
+            i = j - 1;
+        }
     }
     /* 經過地區：相鄰兩站座標連線近地區中心而兩端皆非該區 */
     const passing = new Map();
@@ -2455,6 +2545,26 @@ function ncRows(project, warnings) {
         }
         if (d) lastDistrict = d;
     });
+    /* 連續重複標籤去重：經過地區推斷同下一站地區標籤
+       可以同名連續出現兩次（110 西灣河×2 等），只留一個；
+       自訂標籤屬明確指示，不刪。 */
+    {
+        let prevLabelTc = "";
+        [...labelAt.entries()].sort((a, b) => a[0] - b[0])
+            .forEach(([idx, labels]) => {
+                const seenHere = new Set();
+                const kept = labels.filter(d => {
+                    if (!d.custom && (d.tc === prevLabelTc ||
+                        seenHere.has(d.tc))) return false;
+                    seenHere.add(d.tc);
+                    return true;
+                });
+                if (kept.length) {
+                    labelAt.set(idx, kept);
+                    prevLabelTc = kept[kept.length - 1].tc;
+                } else labelAt.delete(idx);
+            });
+    }
     /* 長路線逐步省略次要標籤（短段、同色），不一刀切全刪。
        刪除前先快照全部標籤：逐個刪走時再讀前一個標籤，
        前一個可能已被刪，labelAt.get() 回 undefined 再讀 [0]
@@ -2472,6 +2582,21 @@ function ncRows(project, warnings) {
                  labels[0].color !== prev[0].color);
             if (!keep) labelAt.delete(idx);
         });
+    }
+    /* 長路線省略中間標籤後，原本被其他地區分隔嘅同名標籤
+       可能變成連續重複（N290 將軍澳…調景嶺…將軍澳，省略
+       調景嶺後兩次將軍澳相連），再去重一次。 */
+    {
+        let prevLabelTc = "";
+        [...labelAt.entries()].sort((a, b) => a[0] - b[0])
+            .forEach(([idx, labels]) => {
+                const kept = labels.filter(d =>
+                    d.custom || d.tc !== prevLabelTc);
+                if (kept.length) {
+                    labelAt.set(idx, kept);
+                    prevLabelTc = kept[kept.length - 1].tc;
+                } else labelAt.delete(idx);
+            });
     }
     travelAll.forEach(item => {
         if (item.isStop && labelAt.has(item.stopIndex) &&
@@ -2509,7 +2634,15 @@ function ncTimetableGroups(project) {
     const otherSide = info.ttSide === "left" ? "right" : "left";
     const hasPrimary = sections.some(sec => sec.rows.some(r =>
         r.kind === "row" && r[info.ttSide] && r[info.ttSide].time));
-    const ttSide = hasPrimary ? info.ttSide : otherSide;
+    /* 全九巴審計：85 個 dual 選擇只有一個方向有 GTFS 時間表，
+       舊寫法靜默改用另一欄，83 個回程面板顯示去程時間但
+       標題寫回程總站開出。雙向／早晚特別唔准換欄，空方向
+       要警告；單向／循環資料只填另一欄先可整體後備。 */
+    const canFallback = !["dual", "special"].includes(project.layout);
+    const ttSide = hasPrimary || !canFallback ? info.ttSide : otherSide;
+    const ttWarning = !hasPrimary && !canFallback
+        ? "夜水晶所選方向未有時間表資料（另一方向資料不會冒充本方向）；請檢查自動載入結果或手填本方向時間表。"
+        : "";
     const ttHalf = r => r[ttSide];
     const sectionItems = sections.map(sec => {
         const items = [];
@@ -2551,6 +2684,47 @@ function ncTimetableGroups(project) {
         }
         mergedItems.push({ ...s, titles: title ? [title] : [] });
     });
+    /* 逐班時間模式：全九巴 39% 方向面板行數超過固定高度
+       （58M 回程 444 行），官方夜水晶用班次時段寫法；行數
+       過多時將固定時刻按間隔變化摘要成時段＋班次，唔截走
+       星期六／日組別。 */
+    const totalRows = mergedItems.reduce((n, s) =>
+        n + s.items.filter(it => it.kind === "row").length, 0);
+    if (totalRows > 60) {
+        const toMin = t => {
+            const m = String(t).match(/^(\d{1,2}):(\d{2})$/);
+            return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+        };
+        const fmt = min => String(Math.floor(min / 60) % 24)
+            .padStart(2, "0") + ":" + String(min % 60).padStart(2, "0");
+        mergedItems.forEach(sec => {
+            const times = sec.items
+                .filter(it => it.kind === "row" && !it.half.freq)
+                .map(it => toMin(it.half.time))
+                .filter(v => v !== null).sort((a, b) => a - b);
+            if (times.length < 20) return;
+            const bands = [];
+            for (let i = 0; i + 1 < times.length; i++) {
+                const gap = times[i + 1] - times[i];
+                if (gap <= 0 || gap > 120) continue;
+                const last = bands[bands.length - 1];
+                if (last && times[i] <= last.end &&
+                    Math.max(last.max, gap) - Math.min(last.min, gap) <= 2) {
+                    last.end = times[i + 1];
+                    last.min = Math.min(last.min, gap);
+                    last.max = Math.max(last.max, gap);
+                } else bands.push({ start: times[i], end: times[i + 1],
+                    min: gap, max: gap });
+            }
+            if (!bands.length) return;
+            sec.items = bands.map(b => ({ kind: "row", half: {
+                time: `${fmt(b.start)} - ${fmt(b.end)}`,
+                freq: b.min === b.max ? `${b.min}` : `${b.min}-${b.max}`
+            } }));
+            sec.hasFreq = true;
+        });
+    }
+    mergedItems.warning = ttWarning;
     return mergedItems;
 }
 function ncNoteText(project) {
@@ -2699,15 +2873,33 @@ function drawNightCrystalRouteMap(ctx, project) {
     const { info, stops, rows, hereIndex, destHiddenIndex } = data;
     const { origin, dest } = info;
     if (info.warning) warnings.push(info.warning);
+    if (!String(project.timetableText || "").split("\n")
+            .some(l => l.includes("|")))
+        warnings.push("夜水晶時間表尚未載入：請按「自動載入時間表」，或在時間表欄填寫。");
+    if (!String(project.fareText || "").trim())
+        warnings.push("夜水晶車費尚未載入：請按「自動載入車費」，或在收費欄填寫。");
     const isKmb = ["kmb", "lwb"].includes(project.companyPreset);
-    const destDistrict = ncDistrictOfEntry(
-        info.direction === "circular"
-            ? (stops.length ? stops[0].entry : dest)
-            : (stops.length ? stops[stops.length - 1].entry : dest)) ||
+    const destEntry = info.direction === "circular"
+        ? (stops.find(s => ncNameMatches(s.entry.tc, dest.tc)) || {}).entry ||
+          (stops.length ? stops[0].entry : dest)
+        : (stops.length ? stops[stops.length - 1].entry : dest);
+    const destDistrict = ncDistrictOfEntry(destEntry) ||
         ncDistrictOfName(dest.tc);
+    const destCoord = typeof normalizeLatLong === "function"
+        ? normalizeLatLong(destEntry && destEntry.lat,
+            destEntry && destEntry.long)
+        : { lat: destEntry && destEntry.lat,
+            long: destEntry && destEntry.long };
+    /* 星級尊線 P960／P968 用尊線底色，同舊款路線牌一致 */
+    const premium = settings.brand === "auto" &&
+        ["P960", "P968"].includes(String(project.routeNo || "").toUpperCase());
     let mainColor = settings.mainColor ||
-        (destDistrict ? destDistrict.color : "#555555");
-    if (!settings.mainColor && !destDistrict)
+        (premium ? COL.signPremium
+            : destDistrict ? destDistrict.color
+            : ncRegionColorOfCoord(destCoord.lat, destCoord.long) ||
+                "#555555");
+    if (!settings.mainColor && !destDistrict && !premium &&
+        !ncRegionColorOfCoord(destCoord.lat, destCoord.long))
         warnings.push("夜水晶未能判定目的地地區，主色暫用灰色；請在預覽上方選擇主色。");
     const brand = settings.brand;
     const overnight = brand === "overnight";
@@ -2807,7 +2999,12 @@ function drawNightCrystalRouteMap(ctx, project) {
         setNcFont(ctx, 15, "bold");
         ctx.fillText("特快 Express", M + 134, titleY + titleH - 14);
     }
-    const shownDest = displayEntry(dest);
+    const shownDestRaw = displayEntry(dest);
+    const shownDest = info.direction === "circular" &&
+        !/循環線/.test(shownDestRaw.tc || "")
+        ? { tc: `${shownDestRaw.tc || ""}（循環線）`,
+            en: `${shownDestRaw.en || ""} (Circular)` }
+        : shownDestRaw;
     const destAreaX = M + 268, destAreaW = W - M - 104 - destAreaX;
     ctx.fillStyle = "#ffffff";
     ncDrawTextFit(ctx, shownDest.tc || "", destAreaX + destAreaW / 2,
@@ -3032,6 +3229,7 @@ function drawNightCrystalRouteMap(ctx, project) {
         return { tc: t.slice(0, i).trim(), en: t.slice(i).trim() };
     };
     const mergedItems = ncTimetableGroups(project);
+    if (mergedItems.warning) warnings.push(mergedItems.warning);
     const ttHeaderH = 34, ttSubH = 42, ttGap = 12;
     const ttBoxX = leftX + 8, ttBoxW = leftW - 16;
     let ttTitleTcSize = 18;
@@ -3375,12 +3573,13 @@ function drawNightCrystalRouteMap(ctx, project) {
     ctx.fillStyle = overnight ? "#cccccc" : "#444";
     ctx.textAlign = "left";
     setNcFont(ctx, 12);
-    ctx.fillText("十二歲以下小童及六十五歲或以上長者可獲半價乘車優惠  Half fare for persons aged below 12 or aged 65 or above",
-        M, H - 46);
-    ctx.fillText("編定班次將因交通情況或車務調動而作適當調整，恕不另行通知  Scheduled departures may be adjusted subject to traffic conditions without prior notice",
-        M, H - 28);
-    ctx.fillText("請預先準備車資，不設找續  Please tender exact fare, no change will be given",
-        M, H - 10);
+    /* 底部小字必須入框：第二行原文闊過版面，右端會被裁走 */
+    ncDrawTextFit(ctx, "十二歲以下小童及六十五歲或以上長者可獲半價乘車優惠  Half fare for persons aged below 12 or aged 65 or above",
+        M, H - 46, W - M * 2, 12, "", "left");
+    ncDrawTextFit(ctx, "編定班次將因交通情況或車務調動而作適當調整，恕不另行通知  Scheduled departures may be adjusted subject to traffic conditions without prior notice",
+        M, H - 28, W - M * 2, 12, "", "left");
+    ncDrawTextFit(ctx, "請預先準備車資，不設找續  Please tender exact fare, no change will be given",
+        M, H - 10, W - M * 2, 12, "", "left");
 
     [...new Set(warnings)].forEach(message =>
         reportDrawWarning(ctx, { type: "night-crystal", message }));
