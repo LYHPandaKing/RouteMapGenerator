@@ -55,6 +55,9 @@ def fetch_json(url, attempts=3):
                 print("HTTP 429, stopping all further requests:", url, file=sys.stderr)
                 raise RuntimeError("429")
             last = e
+            if e.code == 403:
+                time.sleep(15 * (attempt + 1))
+                continue
         except Exception as e:  # network / JSON errors: retry with backoff
             last = e
         time.sleep(2 * (attempt + 1))
@@ -83,8 +86,31 @@ def fetch_variant(variant):
 
 def main():
     routes = fetch_json(f"{OPEN}/route")["data"]
-    route_stops = fetch_json(f"{OPEN}/route-stop")["data"]
-    open_stops = {s["stop"]: s for s in fetch_json(f"{OPEN}/stop")["data"]}
+    # route-stop/stop sometimes return 403 to datacenter IPs while
+    # /route works. Hex alignment is then skipped for this run and
+    # hex IDs are carried over from the previous snapshot by pole
+    # code (pole identity is stable); routes/platform codes still
+    # refresh from the KMB website. Never fail the whole update.
+    alignment_available = True
+    try:
+        time.sleep(3)
+        route_stops = fetch_json(f"{OPEN}/route-stop")["data"]
+        time.sleep(3)
+        open_stops = {s["stop"]: s for s in fetch_json(f"{OPEN}/stop")["data"]}
+    except Exception as e:
+        print("open-data alignment unavailable, carrying hex over:", e,
+              file=sys.stderr)
+        alignment_available = False
+        route_stops, open_stops = [], {}
+    prev_hex = {}
+    if os.path.exists(OUT):
+        try:
+            prev = json.load(open(OUT, encoding="utf-8"))
+            prev_hex = {code: e.get("hex", "")
+                        for code, e in prev.get("poles", {}).items()
+                        if e.get("hex")}
+        except Exception:
+            prev_hex = {}
 
     variants = [(r["route"], r["bound"], str(r["service_type"])) for r in routes]
     seq_by_variant = defaultdict(list)
@@ -163,7 +189,9 @@ def main():
                     fare = ""
                 entry["r"].append([route, bound, st, i + 1, total, dest_tc, fare])
 
-    for entry in poles.values():
+    for code, entry in poles.items():
+        if not entry["hex"] and prev_hex.get(code):
+            entry["hex"] = prev_hex[code]
         entry["tc"] = [name for name, _ in entry.pop("_tc_count").most_common()]
         entry["r"].sort(key=lambda r: (r[0], r[1], r[2], r[3]))
 
@@ -174,6 +202,7 @@ def main():
     stats["hex_conflicts"] = len(hex_conflicts)
     stats["route_records"] = sum(len(e["r"]) for e in poles.values())
     stats["open_stops"] = len(open_stops)
+    stats["alignment_available"] = 1 if alignment_available else 0
     stats["open_stops_covered"] = len({e["hex"] for e in poles.values() if e["hex"]})
 
     ok_ratio = stats["variant_ok"] / max(1, len(variants))

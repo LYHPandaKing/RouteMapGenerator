@@ -14,12 +14,6 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: Probe sources
-        run: |
-          for u in "https://data.etabus.gov.hk/v1/transport/kmb/route" "https://data.etabus.gov.hk/v1/transport/kmb/route-stop" "https://data.etabus.gov.hk/v1/transport/kmb/stop" "http://search.kmb.hk/KMBWebSite/Function/FunctionRequest.ashx?action=getstops&route=28B&bound=1&serviceType=1"; do
-            out=$(curl -sS -o /dev/null -w "%{http_code} %{size_download} %{time_total}" --max-time 60 -A "RouteMapGenerator-StopPoles/1.0" "$u" 2>&1) || out="curl failed $? $out"
-            echo "::notice title=probe::$u -> $out"
-          done
       - name: Fetch KMB stop poles (throttled, 429 stops, stale kept)
         run: python3 tools/fetch_stop_poles.py
       - name: Commit snapshot if changed
