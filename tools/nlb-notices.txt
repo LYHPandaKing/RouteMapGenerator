@@ -1,0 +1,2 @@
+# NLB interchange notice ids, maintained manually (one per line).
+# Check expiry before adding; empty = no NLB interchange data published.

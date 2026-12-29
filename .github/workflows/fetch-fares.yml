@@ -1,0 +1,29 @@
+name: Fetch interchange and section fares
+on:
+  schedule:
+    - cron: "0 20 * * *" # 04:00 HKT daily
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: fetch-fares
+  cancel-in-progress: false
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch fares (throttled, 429 stops, stale kept)
+        run: python3 tools/fetch_fares.py
+      - name: Commit snapshot if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add assets/fares
+          if git diff --cached --quiet; then
+            echo "no change"
+          else
+            git commit -m "Update interchange and section fare snapshot"
+            git push
+          fi
