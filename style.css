@@ -141,7 +141,8 @@ footer { color: var(--muted); font-size: 13px; margin-top: 18px; line-height: 1.
 .color-details summary { cursor: pointer; font-weight: bold; font-size: 14px; padding: 6px 0; }
 
 header { position: relative; }
-#themeToggle { position: absolute; right: 0; top: 4px; }
+.page-topbar { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:34px; margin:0 0 6px; }
+.page-topbar .back-home { margin:0; }
 
 /* 精簡介面：灰字備註收埋做 i 圖標 hover 顯示；卡片預設摺疊 */
 .info-i { font-weight:400; display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; margin-left:6px; border-radius:50%; border:1px solid var(--muted); color:var(--muted); font-size:11px; font-style:italic; font-family:Georgia,serif; cursor:help; position:relative; vertical-align:middle; }
@@ -190,7 +191,7 @@ header { position: relative; }
 
 .entry-icon-btn { min-width: 40px; padding: 6px 0; font-size: 16px; line-height: 1; }
 
-#themeToggle { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; }
+.theme-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; flex: none; margin-left: auto; }
 .theme-icon { display: inline-flex; opacity: .45; }
 .theme-icon.active { opacity: 1; }
 .theme-track { width: 34px; height: 18px; border: 1px solid var(--input-border); border-radius: 9px; position: relative; background: var(--input-bg); }
@@ -396,7 +397,7 @@ header { position: relative; }
 .back-home { margin:0 0 6px; font-size:14px; }
 .back-home a { color:#b02a2a; text-decoration:none; font-weight:700; }
 .home-container,.credits-container { max-width:1100px; }
-.home-header { margin:18px 0 16px; }
+.home-header { margin:0 0 16px; }
 .home-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
 .home-card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px; color:var(--text); text-decoration:none; box-shadow:0 1px 3px rgba(0,0,0,.06); display:flex; flex-direction:column; }
 .home-card:hover { border-color:#b02a2a; }

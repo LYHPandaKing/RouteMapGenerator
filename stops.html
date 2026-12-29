@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>站牌（非官方）</title>
 <meta name="description" content="以站名、月台編號或站柱編號整合停靠路線，手動調整後列印圓形站牌。非官方工具。">
-<link rel="stylesheet" href="style.css?v=421">
+<link rel="stylesheet" href="style.css?v=422">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;700&family=Oswald:wght@500&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -18,7 +18,7 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 <body>
 <div class="container">
 <header>
-<p class="back-home"><a href="index.html">← 主頁</a></p>
+<div class="page-topbar"><p class="back-home"><a href="index.html">← 主頁</a></p><button class="theme-toggle" type="button" title="深色模式" aria-label="深色模式">深色模式</button></div>
 <h1>站牌</h1>
 <p class="subtitle">搜尋站柱整合路線，或手動填入，調整佈局及顏色後列印。舊款圓形站牌只顯示站柱編號，不顯示月台編號。</p>
 </header>
@@ -71,7 +71,8 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 </div>
 <footer><p>非官方工具。站牌款式按用家提供的參考相片復刻，只供參考。</p></footer>
 </div>
-<script src="js/stoppoles.js?v=421"></script>
-<script src="js/stopsign.js?v=421"></script>
+<script src="js/stoppoles.js?v=422"></script>
+<script src="js/stopsign.js?v=422"></script>
+<script src="js/theme.js?v=422"></script>
 </body>
 </html>

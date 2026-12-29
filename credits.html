@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>鳴謝（非官方巴士工具）</title>
-<link rel="stylesheet" href="style.css?v=421">
+<link rel="stylesheet" href="style.css?v=422">
 <script>
 (function(){var s=null;try{s=localStorage.getItem("rmg-theme")}catch(e){}
 var d=s?s==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -14,7 +14,7 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 <body>
 <div class="container credits-container">
 <header>
-<p class="back-home"><a href="index.html">← 主頁</a></p>
+<div class="page-topbar"><p class="back-home"><a href="index.html">← 主頁</a></p><button class="theme-toggle" type="button" title="深色模式" aria-label="深色模式">深色模式</button></div>
 <h1>鳴謝</h1>
 <p class="subtitle">本網站使用的資料及參考來源。子頁面眾多者只列主要來源名稱及總網址；資料版權屬原提供者所有，本網站只作整理及復刻顯示，並非官方網站。</p>
 </header>
@@ -49,5 +49,6 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 </section>
 <footer><p>非官方工具，與各巴士公司無關。資料只供參考，以官方公布為準。</p></footer>
 </div>
+<script src="js/theme.js?v=422"></script>
 </body>
 </html>

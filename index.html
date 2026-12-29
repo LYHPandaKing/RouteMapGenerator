@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>巴士工具（非官方）：路線圖・站牌・報站</title>
 <meta name="description" content="非官方巴士工具：復刻路線圖、列印站牌、乘車報站顯示。">
-<link rel="stylesheet" href="style.css?v=421">
+<link rel="stylesheet" href="style.css?v=422">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
 <script>
@@ -17,8 +17,8 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 <body>
 <div class="container home-container">
 <header class="home-header">
-<div class="header-row"><h1>巴士工具</h1>
-<button id="themeToggleHome" type="button">深色模式</button></div>
+<div class="page-topbar"><span></span><button class="theme-toggle" type="button" title="深色模式" aria-label="深色模式">深色模式</button></div>
+<h1>巴士工具</h1>
 <p class="subtitle">非官方工具。請選擇功能：</p>
 <p id="shareNotice" class="status status-success" hidden>已載入分享連結的路線資料，可直接進入「路線圖」或「報站」。</p>
 </header>
@@ -66,12 +66,8 @@ if(d.showModal)d.showModal();else if(confirm("未有路線資料。請先到「�
 });
 document.getElementById("gateToRoutemap").addEventListener("click",function(){location.href="routemap.html";});
 document.getElementById("gateClose").addEventListener("click",function(){document.getElementById("displayGate").close();});
-var t=document.getElementById("themeToggleHome");
-function label(){t.textContent=document.documentElement.dataset.theme==="dark"?"淺色模式":"深色模式";}
-label();
-t.addEventListener("click",function(){var n=document.documentElement.dataset.theme==="dark"?"light":"dark";
-document.documentElement.dataset.theme=n;try{localStorage.setItem("rmg-theme",n);}catch(e){}label();});
 })();
 </script>
+<script src="js/theme.js?v=422"></script>
 </body>
 </html>
