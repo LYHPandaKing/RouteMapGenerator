@@ -18,6 +18,28 @@
             return s.trim().toUpperCase();
         }).filter(Boolean);
     }
+    /* 路線排序（Lo 2026-12-29）：先按數字大小，數字相同按尾字母順序
+       （無尾字母在先，如 26 先於 26X；87D 先於 87E）；
+       通宵 N 車放常規路線之後，N 車之間同樣按數字及尾字母排。
+       前置字母（A／E／P 等）不另分組，按其數字排，數字及尾字母
+       相同時無前置字母在先、其後按前置字母順序。 */
+    function routeSortKey(route) {
+        var m = /^([A-Z]*)(\d+)([A-Z]*)$/.exec(route);
+        if (!m) return [2, 0, route, ""];
+        var overnight = /^N[A-Z]?\d/.test(route) ? 1 : 0;
+        return [overnight, parseInt(m[2], 10), m[3], m[1]];
+    }
+    function sortRoutes(list) {
+        return list.map(function (route, i) {
+            return { route: route, i: i, key: routeSortKey(route) };
+        }).sort(function (a, b) {
+            for (var k = 0; k < a.key.length; k++) {
+                if (a.key[k] < b.key[k]) return -1;
+                if (a.key[k] > b.key[k]) return 1;
+            }
+            return a.i - b.i;
+        }).map(function (x) { return x.route; });
+    }
     function loadLogo() {
         return fetch("assets/kmb-logo.svg").then(function (r) { return r.text(); })
             .then(function (svg) {
@@ -45,7 +67,7 @@
        數字大小只按前置字母＋數字本身決定，不因尾字母縮細：
        如 101R 的 101 與 101 同大，整體左移留位給細 R。
        連同尾字母超出格仔實闊時只橫向壓窄入格，數字高度不變。 */
-    function drawRoute(route, cx, bottom, cellW, maxH, color, fillRatio) {
+    function drawRoute(route, cx, bottom, cellW, maxH, color, fillRatio, uniformSize) {
         var m = /^([A-Z]*)(\d+)([A-Z]*)$/.exec(route);
         var fam = "'Oswald','Archivo Narrow','Arial Narrow',sans-serif";
         var size = maxH;
@@ -59,7 +81,8 @@
             ctx.font = "500 " + Math.round(s * 0.6) + "px " + fam;
             return ctx.measureText(m[3]).width;
         }
-        while (size > 12 && mainWidth(size) > maxW) size -= 2;
+        if (uniformSize) size = uniformSize;
+        else while (size > 12 && mainWidth(size) > maxW) size -= 2;
         var pad = Math.max(2, cellW * 0.015);
         ctx.fillStyle = color;
         ctx.textBaseline = "alphabetic";
@@ -144,16 +167,20 @@
            5–7 條 3×3；8 條見過 3×3 及橫 4×直 3，自動用 3×3，
            手動可揀橫 4×直 3；10、12 條 4×4；
            11 條兩種都見過，自動用 4×4，手動可揀橫 4×直 3；
-           16、18、20 條橫 4×直 5。
+           16、18、20 條橫 4×直 5；
+           昔日栢麗購物大道 30 條曾用橫 6×直 5，其後分拆為
+           18 條橫 4×直 5 及 12 條 4×4 兩塊站牌。
            未有例子的 9 條跟 5–8 條用 3×3，
-           13–15、17、19 條跟 16、18、20 條用橫 4×直 5；
-           超過 20 條不靜默截走，顯示警告要分拆。 */
+           13–15、17、19 條跟 16、18、20 條用橫 4×直 5，
+           21–29 條跟 30 條例子用橫 6×直 5；
+           超過 30 條不靜默截走，顯示警告要分拆。 */
         function autoGrid(count) {
             if (count <= 1) return terminus ? [1, 1] : [2, 2];
             if (count <= 4) return [2, 2];
             if (count <= 9) return [3, 3];
             if (count <= 12) return [4, 4];
-            return [4, 5];
+            if (count <= 20) return [4, 5];
+            return [6, 5];
         }
         var manual = /^(\d+)x(\d+)$/.exec(val("signCols"));
         var grid = manual ? [parseInt(manual[1], 10), parseInt(manual[2], 10)]
@@ -187,6 +214,25 @@
         var fillRatio = cols <= 2 ? 0.82 : cols === 3 ? 0.90 : 0.96;
         var hRatio = rows === 1 ? 0.62 : rows === 2 ? 0.58 :
             rows === 3 ? 0.66 : 0.72;
+        /* 同一張站牌路線號大小統一（Lo 2026-12-29）：
+           以全牌最闊的主體（前置字母＋數字）定一個字級，
+           尾字母不影響數字大小，超出格闊只橫向壓窄。 */
+        var uniformSize = cellH * hRatio;
+        (function () {
+            var fam = "'Oswald','Archivo Narrow','Arial Narrow',sans-serif";
+            function widest(size) {
+                ctx.font = "500 " + size + "px " + fam;
+                var w = 0;
+                list.slice(0, cols * rows).forEach(function (route) {
+                    var m = /^([A-Z]*)(\d+)([A-Z]*)$/.exec(route);
+                    w = Math.max(w, ctx.measureText(m ? m[1] + m[2] : route).width);
+                });
+                return w;
+            }
+            while (uniformSize > 12 && widest(uniformSize) > cellW * fillRatio) {
+                uniformSize -= 2;
+            }
+        })();
         for (var i = 0; i < cols * rows; i++) {
             var x = gx + (i % cols) * cellW, y = gy + titleH + Math.floor(i / cols) * cellH;
             var route = list[i];
@@ -195,7 +241,7 @@
                 ctx.fillStyle = st.bg;
                 ctx.fillRect(x, y, cellW, cellH);
                 drawRoute(route, x + cellW / 2, y + cellH - cellH * 0.06,
-                    cellW, cellH * hRatio, st.fg, fillRatio);
+                    cellW, cellH * hRatio, st.fg, fillRatio, uniformSize);
             }
             ctx.strokeStyle = "#333333"; ctx.lineWidth = 2;
             ctx.strokeRect(x, y, cellW, cellH);
@@ -249,6 +295,12 @@
     ].forEach(function (id) {
         document.getElementById(id).addEventListener("input", draw);
         document.getElementById(id).addEventListener("change", draw);
+    });
+    var sortBtn = document.getElementById("signSortRoutes");
+    if (sortBtn) sortBtn.addEventListener("click", function () {
+        document.getElementById("signRoutes").value =
+            sortRoutes(routes()).join("\n");
+        draw();
     });
     document.addEventListener("pole-selected", function (ev) {
         var d = ev.detail;
