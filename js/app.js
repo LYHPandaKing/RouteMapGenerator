@@ -15,7 +15,11 @@ const APP = {
     hkbusGeneration: 0,
     loadGeneration: 0,
     canvas: null,
-    ctx: null
+    ctx: null,
+    /* 用家今次開頁揀過的路線圖款式：未重新整理頁面前，
+       搜尋新路線（以至其他換路線操作）都保留，不跳回現行款；
+       重新整理後回復草稿／分享連結所存款式。 */
+    sessionMapStyle: null
 };
 
 const $ = id => document.getElementById(id);
@@ -407,10 +411,13 @@ function syncMapStyleUI() {
             sel.appendChild(opt);
         });
         sel.addEventListener("change", () => {
+            APP.sessionMapStyle = sel.value;
             APP.project.mapStyle = sel.value;
             generatePreview();
         });
     }
+    if (APP.sessionMapStyle)
+        APP.project.mapStyle = APP.sessionMapStyle;
     sel.value = routeMapStyle(APP.project).id;
     const page = routeMapPage(APP.project);
     if (APP.canvas &&
@@ -2619,6 +2626,10 @@ async function searchRoute() {
         return;
     }
     const company = $("companySelect").value;
+    const keepMapStyle = APP.sessionMapStyle || APP.project.mapStyle;
+    const keepNightCrystal = APP.project.nightCrystal ?
+        { ...APP.project.nightCrystal, hereStopKey: "", hereIndex: 0 } :
+        null;
     if (!SUPPORTED_COMPANIES.includes(company)) {
         updateStatus("目前公司不支援搜尋，請先選擇支援的巴士公司。", "error");
         return;
@@ -2664,10 +2675,6 @@ async function searchRoute() {
         /* 搜尋新路線保留已選路線圖款式：用家揀了夜水晶再搜尋
            循環線，不應被重置回舊款而看似無法生成水晶圖。
            「您在此」屬舊路線站點，必須清除。 */
-        const keepMapStyle = APP.project.mapStyle;
-        const keepNightCrystal = APP.project.nightCrystal ?
-            { ...APP.project.nightCrystal, hereStopKey: "", hereIndex: 0 } :
-            null;
         APP.project = defaultProject();
         if (keepMapStyle) APP.project.mapStyle = keepMapStyle;
         if (keepNightCrystal) APP.project.nightCrystal = keepNightCrystal;
