@@ -126,41 +126,30 @@ const GovData = (() => {
         return Number.isFinite(n) ? Math.max(1, n) : 1;
     }
 
-    /* 合併連續時段：班次相差 ≤2 分鐘視為同一時段，顯示範圍 */
+    /* 合併連續時段：運輸署原始數據會將「8-9 分鐘一班」拆成
+       逐班 8、9、8、9…交替的短時段（58X 星期六實測），
+       官方時間表寫成一整段 8-9。相鄰時段班次範圍闊度
+       ≤1 分鐘就合併（8+9→8-9、9+10→9-10），闊度更大
+       的真正不同班次（如 10 分鐘轉 8 分鐘）保持分開，
+       跟官方逐段寫法。不可按段數任意分組，否則會出現
+       重複的 8-9 行及時段邊界與官方不符。 */
     function mergeBands(bands) {
         const startOf = b => Number.isFinite(b.startMin)
             ? b.startMin : parseMin(b.start);
         const endOf = b => Number.isFinite(b.endMin)
             ? b.endMin : parseMin(b.end);
         const sorted = bands.slice().sort((a, b) => startOf(a) - startOf(b));
-        /* 逐班次時間表（每班一段）：分組整理成時段＋班次範圍，
-           像九巴時間表，唔好逐班塞入去 */
-        if (sorted.length > 24) {
-            const groups = [];
-            const perGroup = Math.ceil(sorted.length / 10);
-            for (let i = 0; i < sorted.length; i += perGroup) {
-                const chunk = sorted.slice(i, i + perGroup);
-                groups.push({
-                    start: chunk[0].start,
-                    end: chunk[chunk.length - 1].end,
-                    startMin: startOf(chunk[0]),
-                    endMin: endOf(chunk[chunk.length - 1]),
-                    min: Math.min(...chunk.map(b => b.headway)),
-                    max: Math.max(...chunk.map(b => b.headway))
-                });
-            }
-            return groups;
-        }
         const merged = [];
         sorted.forEach(band => {
             const last = merged[merged.length - 1];
-            /* 相鄰時段班次接近就合併成範圍，避免逐段五行密麻麻；
-               相鄰以數值分鐘判斷，25:30 與其後時段才可正確銜接 */
-            if (last && last.endMin === startOf(band) &&
+            /* 相鄰以數值分鐘判斷，25:30 與其後時段才可正確銜接 */
+            if (last && startOf(band) <= last.endMin &&
                 Math.max(last.max, band.headway) -
-                    Math.min(last.min, band.headway) <= 6) {
-                last.end = band.end;
-                last.endMin = endOf(band);
+                    Math.min(last.min, band.headway) <= 1) {
+                if (endOf(band) > last.endMin) {
+                    last.end = band.end;
+                    last.endMin = endOf(band);
+                }
                 last.min = Math.min(last.min, band.headway);
                 last.max = Math.max(last.max, band.headway);
             } else {
@@ -171,6 +160,26 @@ const GovData = (() => {
                 });
             }
         });
+        /* 合併後仍太多行（班次變化頻密的路線）：逐次合併
+           相鄰而班次範圍擴大最少的一對，直至 14 行，
+           邊界仍落在真實時段邊界，不任意切割。 */
+        while (merged.length > 14) {
+            let best = -1, bestWidth = Infinity;
+            for (let i = 0; i + 1 < merged.length; i++) {
+                if (merged[i + 1].startMin > merged[i].endMin) continue;
+                const width = Math.max(merged[i].max, merged[i + 1].max) -
+                    Math.min(merged[i].min, merged[i + 1].min);
+                if (width < bestWidth) { bestWidth = width; best = i; }
+            }
+            if (best < 0) break;
+            const a = merged[best], b = merged[best + 1];
+            merged.splice(best, 2, {
+                start: a.start, end: b.end,
+                startMin: a.startMin, endMin: b.endMin,
+                min: Math.min(a.min, b.min),
+                max: Math.max(a.max, b.max)
+            });
+        }
         return merged;
     }
 
