@@ -3043,16 +3043,20 @@ async function loadGovData(part) {
             let boundaryCount = 0;
             [["outbound", 1], ["inbound", 2]].forEach(([dir, num]) => {
                 const seqs = new Set(byDir[num] || []);
-                boundaryCount += seqs.size;
                 const rebuilt = [];
                 let stopSeq = 0;
                 (APP.project[dir] || []).forEach(entry => {
                     if (entry.type === "section") return;
                     if (["stop", "bbi", "hospital", "hotel", "mtr", "kcr"].includes(entry.type)) {
                         stopSeq++;
-                        if (seqs.has(stopSeq)) {
+                        /* 界線取代舊界線時同步重算 fareSection 旗，
+                           否則舊旗留低、乘車顯示繼續 ding-dong；
+                           首站前界線無意義，唔插入唔計數。 */
+                        if (seqs.has(stopSeq) && stopSeq > 1) {
                             rebuilt.push({ type: "section", tc: "", en: "" });
-                        }
+                            entry.fareSection = true;
+                            boundaryCount++;
+                        } else delete entry.fareSection;
                     }
                     rebuilt.push(entry);
                 });

@@ -2929,7 +2929,18 @@ function ncFareModel(project, data) {
     let warning = "";
     const expected = segCount;
     const got = (full ? 1 : 0) + sectional.length;
+    /* 段數啱唔代表界線位置啱：收費行界線站（站名只出現
+       一次、配對無歧義）唔在站序分段界線集合入面，
+       金額會填錯段，要警告。同名站重複出現時站名配對
+       本身有歧義，唔用嚟誤報。 */
+    const boundaryMismatch = boundaries.length && sectional.some(f => {
+        if (!f.from || f.boundary < 0) return false;
+        const matches = stops.filter(s =>
+            ncNameMatches(f.from, s.entry.tc)).length;
+        return matches === 1 && !boundaries.includes(f.boundary);
+    });
     if (fares.length && (got !== expected || amounts.some(a => !a) ||
+        boundaryMismatch ||
         sectional.some(f => f.boundary < 0 && boundaries.length)))
         warning = `夜水晶車資段不一致：站序有 ${boundaries.length} 個分段界線（應有 ${expected} 段車資），收費表有 ${got} 段適用於此方向；請核對收費表與分段界線。`;
     return { boundaries, amounts, warning };

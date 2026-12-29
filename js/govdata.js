@@ -726,6 +726,16 @@ const GovData = (() => {
         });
         const fullFare = Math.max(...Object.values(seriesByDir)
             .flatMap(x => x.prices).filter(p => p != null), 0);
+        /* 矩陣有格但無有效價（全 $0／循環只有 seg2）：
+           回傳空 fareText 會被 app 當成功、清走用戶收費表
+           同全部界線，必須當載入失敗。 */
+        if (!(fullFare > 0)) return null;
+        directions.forEach(direction => {
+            if (!seriesByDir[direction])
+                fareWarnings.push(
+                    `運輸署車費數據無${direction === 1 ? "去程" : "回程"}方向，` +
+                    "該方向分段界線未能載入，請核對。");
+        });
         if (fullFare > 0)
             rows.push({ tc: "全程", en: "Full Fare",
                 amount: `$${fullFare}`, sort: 0, direction: 0 });
@@ -738,6 +748,10 @@ const GovData = (() => {
                 direction === 1 ? "outbound" : "inbound"] || {};
             const destTerminus = circular ? project.terminusTop
                 : (dt.dest && dt.dest.tc ? dt.dest
+                    : project.layout === "special" && direction === 2 &&
+                        project.terminusTopLeft &&
+                        project.terminusTopLeft.tc
+                    ? project.terminusTopLeft
                     : direction === 1
                     ? project.terminusBottom : project.terminusTop);
             /* GTFS seq 同專案站序逐站對應先至可以落界線；

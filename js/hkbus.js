@@ -1556,7 +1556,8 @@ const HkbusImport = (() => {
        只讀條目現行收費章節，唔做全套匯入。 */
     async function loadCurrentFare(project) {
         const prefix = { KMB: "九巴", LWB: "龍運", CTB: "城巴",
-            NLB: "嶼巴", MTR: "港鐵巴士", DB: "愉景灣" }[project.company] || "九巴";
+            NLB: "嶼巴", MTR: "港鐵巴士", DB: "愉景灣",
+            GMB: "專線小巴" }[project.company] || "九巴";
         const title = `${prefix}${project.routeNo}線`;
         const pages = await fetchWikitext([title]);
         const txt = pages[title];
@@ -1573,7 +1574,14 @@ const HkbusImport = (() => {
         };
         const warnings = [];
         const versions = await parseFareVersions(main.sections.fare.body, context, warnings);
-        const v = versions.find(x => !/\d{4}年/.test(x.label)) || versions[0];
+        /* 只有年代版本時取最新一年，唔好拎最舊當現行；
+           警告要回傳畀 app 顯示，唔可以收集完丟棄。 */
+        const dated = versions.filter(x => /\d{4}年/.test(x.label))
+            .sort((a, b) => Number((b.label.match(/(\d{4})年/) || [])[1] || 0) -
+                Number((a.label.match(/(\d{4})年/) || [])[1] || 0));
+        const v = versions.find(x => !/\d{4}年/.test(x.label)) || dated[0];
+        if (v && /\d{4}年/.test(v.label))
+            warnings.push(`香港巴士大典只有年代收費版本，已取最新（${v.label}），請核對是否現行收費。`);
         if (!v || (v.fullFare == null && !(v.sections||[]).length)) return null;
         const enMap = new Map();
         [...out, ...inn].forEach(e => { if (e.tc && e.en) enMap.set(e.tc, e.en); });
@@ -1596,7 +1604,8 @@ const HkbusImport = (() => {
             });
         });
         return { fareText: lines.join("\n"),
-            sectionSeqs: sectionSeqsByDir[1], sectionSeqsByDir };
+            sectionSeqs: sectionSeqsByDir[1], sectionSeqsByDir,
+            warnings };
     }
     return { importFromUrl, loadCurrentFare,
         _internals: { clean, splitSections, subsectionSplit,
