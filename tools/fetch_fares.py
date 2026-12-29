@@ -98,6 +98,9 @@ class TextGrab(HTMLParser):
     def handle_data(self, d):
         d = d.strip()
         if d: self.parts.append(d)
+    def handle_endtag(self, tag):
+        if tag in ("td", "th", "tr", "li", "p", "div"):
+            self.parts.append("\n")
 
 def kmb_section_notices(routes):
     """Per route/bound announcement scan; returns {route: [notices]}."""
@@ -120,38 +123,48 @@ def kmb_section_notices(routes):
                 print("notice list fail", route, bound, e, file=sys.stderr)
                 failed.add(route); consecutive_failures += 1; continue
             time.sleep(0.6)
-            for m in re.finditer(r"AnnouncementPicture\.ashx\?url=([\w.\-]+)", raw):
-                fname = m.group(1)
-                ctx = raw[max(0, m.start() - 400):m.start()]
-                if not re.search(r"分段收費|sectional fare", ctx, re.I):
+            try:
+                notices = json.loads(raw).get("data", [])
+            except Exception:
+                notices = []
+            for notice in notices:
+                title = " ".join(str(notice.get(k, "")) for k in
+                                 ("kpi_title_chi", "kpi_title", "kpi_referenceno"))
+                if not re.search(r"分段收費|section\s*fare|SECTIONFARE", title, re.I):
+                    continue
+                fname = str(notice.get("kpi_noticeimageurl", "")).strip()
+                if not re.fullmatch(r"[\w.\-]+", fname):
                     continue
                 if fname not in seen_docs:
                     doc_url = f"https://search.kmb.hk/kmbwebsite/AnnouncementPicture.ashx?url={fname}"
                     try:
                         body = fetch(doc_url, timeout=20, attempts=2)
                     except Exception as e:
-                        print("notice doc fail", fname, e, file=sys.stderr); continue
+                        print("notice doc fail", fname, e, file=sys.stderr); failed.add(route); continue
                     time.sleep(0.6)
                     if body[:4] == b"%PDF":
-                        seen_docs[fname] = ("", doc_url)  # PDF text extraction skipped; keep link
+                        seen_docs[fname] = ("", doc_url)
                     else:
                         g = TextGrab(); g.feed(body.decode("utf-8", "replace"))
                         seen_docs[fname] = (" ".join(g.parts), doc_url)
                 text, doc_url = seen_docs[fname]
-                if text and not re.search(r"落車.{0,12}(再次|再拍|確認)|tap again|confirm.*alight", text, re.I):
-                    continue  # only explicit tap-again two-way schemes
+                if text and not re.search(r"落車.{0,30}(重新確認|再次|再拍|確認)|re-?validate|tap again|confirm.*alight", text, re.I):
+                    continue
                 fares = sorted(set(re.findall(r"\$\s?(\d+\.\d)", text))) if text else []
                 readers = []
                 if text:
-                    mm = re.search(r"拍卡機位置(.{0,600})", text)
+                    mm = re.search(r"拍卡機位置\s*(.{0,1200}?)(?:\$\s?\d|乘客須|Passengers)", text, re.S)
                     if mm:
-                        readers = [s.strip() for s in re.split(r"[、，,；;]", mm.group(1)) if 2 < len(s.strip()) < 40][:12]
-                out.setdefault(route, []).append({
+                        readers = [x.strip() for x in re.split(r"[\n、，,；;]", mm.group(1))
+                                   if 2 < len(x.strip()) < 60 and "分段收費" not in x][:20]
+                record = {
                     "operator": "kmb", "bound": bound, "kind": "twoWaySectionFare",
                     "fareText": ("$" + "/$".join(fares)) if fares else "",
-                    "from": None, "to": None,  # notice does not structure the boundary; do not infer
+                    "from": None, "to": None,
                     "readerLocations": readers, "sourceUrl": doc_url,
-                })
+                }
+                if record not in out.setdefault(route, []):
+                    out[route].append(record)
     return out, failed
 
 def citybus(routes):
