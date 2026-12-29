@@ -2389,9 +2389,10 @@ function ncInterchangeModel(project) {
     });
     return { rows, terms, height: height + 12 };
 }
-/* 夜水晶高度：介乎舊款 1320 與 2640 之間，按內容動態決定。
-   高度計算與繪圖共用同一行高／備註／轉乘量度，不靜默截走。 */
-const NC_MIN_H = 1320, NC_MAX_H = 2640, NC_IDEAL_ROW_H = 38;
+/* 夜水晶固定高度 2640（按 Lo 指示取消動態高度、直接用上限
+   試效果）：站點在全高垂直均分；左欄時間表以下有空間就
+   保留空白，不拉長時間表去填滿。 */
+const NC_H = 2640;
 function ncTimetableHeight(groups, ttRowH) {
     if (!groups.length) return 58 + 44;
     return 58 + groups.reduce((n, s) =>
@@ -2402,24 +2403,8 @@ function ncTimetableHeight(groups, ttRowH) {
             : ttRowH), 0) + 10, 0) +
         Math.max(0, groups.length - 1) * 12 + 8;
 }
-function ncLeftHeight(project, ttRowH) {
-    const note = ncNoteText(project);
-    const noteH = note
-        ? Math.max(34, ncEstLines(note, 244, 14) * 19 + 18) + 12 : 0;
-    const interchange = ncInterchangeModel(project);
-    return ncTimetableHeight(ncTimetableGroups(project), ttRowH || 32) +
-        noteH + (interchange.height ? interchange.height + 12 : 0) + 72;
-}
-function ncHeight(project) {
-    const { rows } = ncRows(project);
-    const overhead = 192 + 64;
-    const rowsNeeded = rows.reduce((n, r) => n + r.weight, 0) *
-        NC_IDEAL_ROW_H;
-    const leftNeeded = ncLeftHeight(project, 32);
-    const bodyNeeded = Math.max(rowsNeeded, leftNeeded,
-        NC_MIN_H - overhead);
-    return Math.max(NC_MIN_H,
-        Math.min(NC_MAX_H, Math.round(bodyNeeded + overhead)));
+function ncHeight() {
+    return NC_H;
 }
 /* 車資段：按所選方向篩選收費行，界線站與金額逐段驗證；
    不一致時警告，不靜默錯配或留空。 */
@@ -2851,7 +2836,7 @@ function drawNightCrystalRouteMap(ctx, project) {
     const ttNeeded = ncTimetableHeight(mergedItems, ttRowH);
     const ttH = Math.min(ttAvail, ttNeeded);
     if (ttNeeded > ttAvail)
-        warnings.push("夜水晶時間表內容太多，即使加高至上限及縮行距仍未能完整顯示；請縮減時間表或改用逐班時間以外的寫法。");
+        warnings.push("夜水晶時間表內容太多，即使縮行距仍未能在固定高度內完整顯示；請縮減時間表或改用逐班時間以外的寫法。");
     ctx.fillStyle = panelBg;
     roundRect(ctx, leftX, ly, leftW, ttH, 8);
     ctx.fill();
@@ -3184,7 +3169,7 @@ const ROUTE_MAP_STYLES = [
     { id: "classic", label: "現行款", width: PAGE.width,
       height: PAGE.height, draw: drawClassicRouteMap },
     { id: "night-crystal", label: "九巴夜水晶", width: 954,
-      height: NC_MAX_H, dynamicHeight: ncHeight,
+      height: NC_H,
       draw: drawNightCrystalRouteMap }
 ];
 function routeMapStyle(project) {
