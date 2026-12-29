@@ -2455,17 +2455,21 @@ function ncRows(project, warnings) {
         }
         if (d) lastDistrict = d;
     });
-    /* 長路線逐步省略次要標籤（短段、同色），不一刀切全刪 */
+    /* 長路線逐步省略次要標籤（短段、同色），不一刀切全刪。
+       刪除前先快照全部標籤：逐個刪走時再讀前一個標籤，
+       前一個可能已被刪，labelAt.get() 回 undefined 再讀 [0]
+       會拋錯，令成張圖空白（九巴 10 號 48 站曾中招）。 */
     if (stops.length > 45) {
-        const idxs = [...labelAt.keys()].sort((a, b) => a - b);
-        idxs.forEach((idx, pos) => {
-            const next = pos + 1 < idxs.length ? idxs[pos + 1] : stops.length;
-            const labels = labelAt.get(idx);
+        const snapshot = [...labelAt.entries()]
+            .sort((a, b) => a[0] - b[0]);
+        snapshot.forEach(([idx, labels], pos) => {
+            const next = pos + 1 < snapshot.length
+                ? snapshot[pos + 1][0] : stops.length;
+            const prev = pos > 0 ? snapshot[pos - 1][1] : null;
             const keep = idx === 0 || labels.some(l => l.custom) ||
                 next - idx >= 3 ||
-                (pos > 0 && labels[0] &&
-                 labelAt.get(idxs[pos - 1])[0] &&
-                 labels[0].color !== labelAt.get(idxs[pos - 1])[0].color);
+                (labels[0] && prev && prev[0] &&
+                 labels[0].color !== prev[0].color);
             if (!keep) labelAt.delete(idx);
         });
     }
