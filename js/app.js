@@ -2053,7 +2053,8 @@ function bindEvents() {
         }
         return { count: out.length, saved, failed };
     };
-    $("refreshDataBtn").addEventListener("click", async () => {
+    /* 手動更新已隱藏：公司資料改由每日快照自動更新，避免大量請求。 */
+    if ($("refreshDataBtn")) $("refreshDataBtn").addEventListener("click", async () => {
         const btn = $("refreshDataBtn");
         btn.disabled = true;
         updateStatus("更新資料中…");

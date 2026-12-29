@@ -1,0 +1,32 @@
+name: Fetch KMB company data snapshot
+on:
+  schedule:
+    - cron: "15 20 * * *" # 04:15 HKT daily
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: fetch-kmb-data
+  cancel-in-progress: false
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch KMB routes/stops/route-stops (3 bulk requests, 429 stops, stale kept)
+        run: python3 tools/fetch_kmb_data.py
+      - name: Commit snapshot if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add assets/kmb-data.json
+          if git diff --cached --quiet; then
+            echo "no change"
+          else
+            git commit -m "Update KMB company data snapshot"
+            for i in 1 2 3; do
+              git push && break
+              git pull --rebase origin main
+            done
+          fi

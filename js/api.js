@@ -30,6 +30,26 @@ const KmbApi = (() => {
 
     let routeListCache = null;
     const stopCache = new Map();
+    /* 每日快照優先（GitHub Action 抓取，見 tools/fetch_kmb_data.py）：
+       用家瀏覽器唔再逐個向九巴 API 查詢，避免大量重複請求；
+       快照缺失或損壞先退回即時 API。實時到站不受影響。 */
+    let snapshotPromise = null;
+    function loadSnapshot() {
+        if (!snapshotPromise) {
+            snapshotPromise = fetchWithTimeout("assets/kmb-data.json", 20000)
+                .then(r => { if (!r.ok) throw new Error("snapshot " + r.status); return r.json(); })
+                .then(d => (d && Array.isArray(d.routes) && d.stops && d.routeStops) ? d : null)
+                .catch(() => null);
+        }
+        return snapshotPromise;
+    }
+    async function routeList() {
+        if (!routeListCache) {
+            const snap = await loadSnapshot();
+            routeListCache = snap ? snap.routes : await fetchJson(`${BASE}/route/`);
+        }
+        return routeListCache;
+    }
 
     async function fetchJson(url) {
         const response = await fetchWithTimeout(url, 15000);
@@ -42,19 +62,14 @@ const KmbApi = (() => {
 
     /* 取得某條路線的所有方向／班次 */
     async function getRouteVariants(routeNo) {
-        if (!routeListCache) {
-            routeListCache = await fetchJson(`${BASE}/route/`);
-        }
-        return routeListCache.filter(
+        return (await routeList()).filter(
             r => String(r.route).toUpperCase() === routeNo
         );
     }
 
     /* 取得相近路線號碼（搜尋不到時作提示） */
     async function getSimilarRoutes(routeNo) {
-        if (!routeListCache) {
-            routeListCache = await fetchJson(`${BASE}/route/`);
-        }
+        await routeList();
         const seen = new Set();
         const result = [];
         for (const r of routeListCache) {
@@ -93,6 +108,17 @@ const KmbApi = (() => {
 
     /* 取得某方向的站點列表（雙語站名） */
     async function getRouteStops(routeNo, bound, serviceType) {
+        const snap = await loadSnapshot();
+        const ids = snap && snap.routeStops[`${routeNo}|${bound}|${serviceType}`];
+        if (ids && ids.length) {
+            return ids.map(id => {
+                const st = snap.stops[id];
+                if (!st) return { id, tc: "（站名待更新）", en: "Name pending", lat: null, long: null };
+                const coord = normalizeStopCoord(st[2], st[3]);
+                return { id, tc: st[0] || "（站名待更新）", en: st[1] || "Name pending",
+                    lat: coord.lat, long: coord.long };
+            });
+        }
         const boundFull = bound === "O" ? "outbound" : "inbound";
         const data = await fetchJson(
             `${BASE}/route-stop/${encodeURIComponent(routeNo)}/${boundFull}/${serviceType}`
@@ -104,11 +130,11 @@ const KmbApi = (() => {
     }
 
     async function routeCount() {
-        if (!routeListCache) routeListCache = await fetchJson(`${BASE}/route/`);
-        return routeListCache.length;
+        return (await routeList()).length;
     }
     function clearCache() {
         routeListCache = null;
+        snapshotPromise = null;
         stopCache.clear();
     }
     return {
