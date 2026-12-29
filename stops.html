@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>站牌（非官方）</title>
 <meta name="description" content="以站名、月台編號或站柱編號整合停靠路線，手動調整後列印圓形站牌。非官方工具。">
-<link rel="stylesheet" href="style.css?v=423">
+<link rel="stylesheet" href="style.css?v=424">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;700&family=Oswald:wght@500&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -53,7 +53,7 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 <p class="hint">排序方法：先按數字大小，數字相同按尾字母順序（無尾字母在先）；通宵 N 車放常規路線之後。</p>
 <label class="field-label" for="signCols">格數組合</label>
 <select id="signCols"><option value="0">自動（按路線數目）</option><option value="1x1">一大格（總站一條路線）</option><option value="2x2">2×2</option><option value="3x3">3×3</option><option value="4x3">橫4×直3</option><option value="4x4">4×4</option><option value="4x5">橫4×直5</option><option value="6x5">橫6×直5</option></select>
-<p class="hint">自動格數：總站 1 條一大格；中途站 1 條及 2–4 條 2×2；5–9 條 3×3；10–12 條 4×4；13–20 條橫4×直5；21–30 條橫6×直5（昔日栢麗購物大道 30 條曾用此組合，其後分拆為 18 條橫4×直5 及 12 條 4×4 兩塊）。8 條及 11 條亦可手動改用橫4×直3。超過 30 條要分拆成多張站牌。</p>
+<p class="hint">自動格數：總站 1 條一大格；中途站 1 條及 2–4 條 2×2；5–8 條 3×3；9–13 條 4×4；14–20 條橫4×直5；21–30 條橫6×直5（昔日栢麗購物大道 30 條曾用此組合，其後分拆為 18 條橫4×直5 及 12 條 4×4 兩塊）。8 條及 11 條亦可手動改用橫4×直3。超過 30 條要分拆成多張站牌。</p>
 <p id="signGridStatus" class="status" role="status"></p>
 <p class="hint">格底色自動判定：經紅隧／東隧紅底、經西隧綠底、星級尊線 P960／P968 專屬玫瑰金、通宵線黑底、普通線純白底。隧道判定按路線實際停靠隧道轉車站，不按路線號估。</p>
 <div class="row wrap">
@@ -73,8 +73,8 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 </div>
 <footer><p>非官方工具。站牌款式按用家提供的參考相片復刻，只供參考。</p></footer>
 </div>
-<script src="js/stoppoles.js?v=423"></script>
-<script src="js/stopsign.js?v=423"></script>
-<script src="js/theme.js?v=423"></script>
+<script src="js/stoppoles.js?v=424"></script>
+<script src="js/stopsign.js?v=424"></script>
+<script src="js/theme.js?v=424"></script>
 </body>
 </html>
