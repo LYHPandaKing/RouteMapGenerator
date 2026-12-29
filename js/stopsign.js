@@ -159,8 +159,8 @@
         ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
         /* logo 全白，較貼白格、與圓頂留距離 */
         if (logo) {
-            var lw = 66 * MM, lh = lw * 71 / 177;
-            ctx.drawImage(logo, cx - lw / 2, cy - 88 * MM, lw, lh);
+            var lw = 62.7 * MM, lh = lw * 71 / 177;
+            ctx.drawImage(logo, cx - lw / 2, cy - 86 * MM, lw, lh);
         }
         /* 白格區欄數按路線數目判定（Lo 2026-12-29 提供可見例子）：
            總站 1 條一大格；中途站 1 條及 2–4 條 2×2；
@@ -205,14 +205,26 @@
         var titleH = 9 * MM;
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(gx, gy, gw, gh);
+        /* 標題行跟原版（Lo 2026-12-29）：英文正常闊度常規字體加大加字距，
+           ROUTE 由左起、NOS./NO. 置中對正中間格線；
+           中文一點明體「線」糸部作「小」，字距拉開右置。 */
         ctx.fillStyle = "#111111";
-        ctx.font = "400 " + 6.5 * MM + "px 'Archivo Narrow',sans-serif";
-        ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillText("ROUTE  NOS.  路線號", cx, gy + titleH / 2 + 1);
+        ctx.textBaseline = "middle";
+        var single = (terminus || val("signType") === "alighting-route") && list.length <= 1;
+        ctx.font = "400 " + 7 * MM + "px 'Liberation Sans',Arial,sans-serif";
+        try { ctx.letterSpacing = (1.2 * MM) + "px"; } catch (e) {}
+        ctx.textAlign = "left";
+        ctx.fillText("ROUTE", gx + 14 * MM, gy + titleH / 2 + 1);
+        ctx.textAlign = "center";
+        ctx.fillText(single ? "NO." : "NOS.", cx, gy + titleH / 2 + 1);
+        try { ctx.letterSpacing = "0px"; } catch (e) {}
+        ctx.font = "400 " + 7.5 * MM + "px 'I.Ming','Noto Serif TC',serif";
+        ctx.textAlign = "right";
+        ctx.fillText("路 線 號", gx + gw - 12 * MM, gy + titleH / 2 + 1);
         var cellW = gw / cols, cellH = (gh - titleH) / rows;
         var fillRatio = cols <= 2 ? 0.82 : cols === 3 ? 0.90 : 0.96;
-        var hRatio = rows === 1 ? 0.62 : rows === 2 ? 0.58 :
-            rows === 3 ? 0.66 : 0.72;
+        var hRatio = rows === 1 ? 0.95 : rows === 2 ? 0.95 :
+            rows === 3 ? 0.90 : rows === 4 ? 0.85 : 0.80;
         /* 同一張站牌路線號大小統一（Lo 2026-12-29）：
            以全牌最闊的主體（前置字母＋數字）定一個字級，
            尾字母不影響數字大小，超出格闊只橫向壓窄。 */
@@ -232,7 +244,35 @@
                 uniformSize -= 2;
             }
         })();
-        for (var i = 0; i < cols * rows; i++) {
+        var signKind = val("signType");
+        if (signKind === "alighting") {
+            ctx.fillStyle = "#111111"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.font = "700 " + 30 * MM + "px 'Noto Sans TC',sans-serif";
+            ctx.fillText("落 客 站", cx, gy + titleH + (gh - titleH) * 0.38);
+            ctx.font = "700 " + 13 * MM + "px 'Liberation Sans',Arial,sans-serif";
+            ctx.fillText("ALIGHTING ONLY", cx, gy + titleH + (gh - titleH) * 0.72);
+        } else if (single && list.length === 1) {
+            /* 總站／個別落客站單路線一大格（Lo 相片）：大路線號，
+               下方「往XX TO XX」係前往總站，唔係目前所在；
+               路線號 43mm，8 下圓高同左方總字相若。 */
+            var st1 = cellStyle(list[0]);
+            if (st1.bg !== "#ffffff") { ctx.fillStyle = st1.bg; ctx.fillRect(gx, gy + titleH, gw, gh - titleH); }
+            drawRoute(list[0], cx, gy + titleH + 34 * MM, gw, 43 * MM, st1.fg, 0.9, 43 * MM);
+            ctx.fillStyle = st1.bg === "#ffffff" ? "#111111" : st1.fg;
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            var destTc = (document.getElementById("signDestTc") || {}).value || "";
+            var destEn = ((document.getElementById("signDestEn") || {}).value || "").toUpperCase();
+            if (destTc.trim()) {
+                ctx.font = "400 " + 15 * MM + "px 'TW-Kai','DFKai-SB','Noto Serif TC',serif";
+                ctx.fillText("往" + destTc.trim(), cx, gy + titleH + 52 * MM);
+            }
+            if (destEn.trim()) {
+                var dSize = fitFont("TO " + destEn.trim(), gw - 16 * MM, 12 * MM, "700", "'Liberation Sans',Arial,sans-serif");
+                ctx.font = "700 " + dSize + "px 'Liberation Sans',Arial,sans-serif";
+                ctx.fillText("TO " + destEn.trim(), cx, gy + titleH + 72 * MM);
+            }
+        }
+        for (var i = 0; (signKind !== "alighting" && !single) && i < cols * rows; i++) {
             var x = gx + (i % cols) * cellW, y = gy + titleH + Math.floor(i / cols) * cellH;
             var route = list[i];
             if (route) {
@@ -249,20 +289,31 @@
         ctx.beginPath(); ctx.moveTo(gx, gy + titleH);
         ctx.lineTo(gx + gw, gy + titleH); ctx.stroke();
         /* 兩側直寫，超貼白格與圓邊 */
+        /* 兩側直寫（Lo 2026-12-29 藍線）：13.5mm，士中心對正格區中線，
+           巴頂站底掂藍線；總站「總」糸部作「小」用一點明體加描邊加粗。 */
         var side = terminus ? "總站" : "巴士站";
         ctx.fillStyle = "#ffffff";
-        ctx.font = "700 " + 17 * MM + "px 'Noto Sans TC',sans-serif";
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         [gx - 11 * MM, gx + gw + 11 * MM].forEach(function (x) {
             var chars = side.split("");
-            var startY = gy + gh / 2 - (chars.length - 1) * 11 * MM;
+            var midY = gy + titleH + (gh - titleH) / 2;
+            var startY = midY - (chars.length - 1) * 8.45 * MM;
             chars.forEach(function (ch, i) {
-                ctx.fillText(ch, x, startY + i * 22 * MM);
+                if (ch === "總") {
+                    ctx.font = "400 " + 13.5 * MM + "px 'I.Ming','Noto Serif TC',serif";
+                    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.6;
+                    ctx.strokeText(ch, x, startY + i * 16.9 * MM);
+                } else {
+                    ctx.font = "700 " + 13.5 * MM + "px 'Noto Sans TC',sans-serif";
+                }
+                ctx.fillText(ch, x, startY + i * 16.9 * MM);
             });
         });
         /* 下方英文 */
-        ctx.font = "700 " + 26 * MM + "px 'Archivo Narrow',sans-serif";
-        ctx.fillText(terminus ? "TERMINUS" : "BUS STOP", cx, gy + gh + 17 * MM);
+        var foot = terminus ? "TERMINUS" : "BUS STOP";
+        var footSize = fitFont(foot, 128 * MM, 24 * MM, "700", "'Liberation Sans',Arial,sans-serif");
+        ctx.font = "700 " + footSize + "px 'Liberation Sans',Arial,sans-serif";
+        ctx.fillText(foot, cx, gy + gh + 17 * MM);
         /* 站名牌：上白下紅，右上角站柱編號 */
         var px = cx - 78 * MM, pw = 156 * MM, py = cy + R + 8 * MM, ph = 48 * MM;
         ctx.fillStyle = "#ffffff";
@@ -272,7 +323,7 @@
         ctx.strokeStyle = "#999999"; ctx.lineWidth = 1.5;
         ctx.strokeRect(px, py, pw, ph);
         ctx.fillStyle = "#333333";
-        ctx.font = "400 " + 5 * MM + "px 'Archivo Narrow',sans-serif";
+        ctx.font = "500 " + 5 * MM + "px 'Oswald',sans-serif";
         ctx.textAlign = "right";
         ctx.fillText(val("signPole").trim(), px + pw - 4 * MM, py + 5.5 * MM);
         ctx.fillStyle = "#ffffff";
@@ -285,11 +336,11 @@
         ctx.fillText(spaced, cx, py + 24 * MM);
         var en = val("signEn").trim().toUpperCase();
         var enSize = fitFont(en, pw - 10 * MM, 10 * MM, "700",
-            "'Archivo Narrow',sans-serif");
-        ctx.font = "700 " + enSize + "px 'Archivo Narrow',sans-serif";
+            "'Liberation Sans',Arial,sans-serif");
+        ctx.font = "700 " + enSize + "px 'Liberation Sans',Arial,sans-serif";
         ctx.fillText(en, cx, py + 40 * MM);
     }
-    ["signType", "signTc", "signEn", "signPole", "signRoutes", "signCols",
+    ["signType", "signTc", "signEn", "signPole", "signRoutes", "signCols", "signDestTc", "signDestEn",
      "signCircleColor", "signPlateColor"
     ].forEach(function (id) {
         document.getElementById(id).addEventListener("input", draw);
@@ -329,8 +380,12 @@
         setTimeout(function () { win.print(); }, 400);
     });
     loadRouteColors();
-    if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(function () { loadLogo().then(draw); });
+    if (document.fonts && document.fonts.load) {
+        Promise.all([
+            document.fonts.load("400 40px 'TW-Kai'"), document.fonts.load("400 40px 'I.Ming'"),
+            document.fonts.load("700 40px 'Liberation Sans'"), document.fonts.load("400 40px 'Liberation Sans'"),
+            document.fonts.load("500 40px 'Oswald'")
+        ]).then(function () { loadLogo().then(draw); }).catch(function () { loadLogo().then(draw); });
     } else {
         loadLogo().then(draw);
     }
