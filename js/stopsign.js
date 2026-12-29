@@ -38,7 +38,7 @@
         }
         return size;
     }
-    /* 路線號用 Oswald Bold（數字 1 無底橫，Lo 2026-12-29 試用）；
+    /* 路線號用 Oswald Medium 500（數字 1 無底橫，Lo 2026-12-29 選用）；
        其他英文維持 Archivo Narrow。數字後字母約六成高、貼底線；整體貼下格線。
        數字大小只按前置字母＋數字本身決定，不因尾字母縮細：
        如 101R 的 101 與 101 同大，整體左移留位給細 R。
@@ -49,12 +49,12 @@
         var size = maxH;
         var maxW = cellW * fillRatio;
         function mainWidth(s) {
-            ctx.font = "700 " + s + "px " + fam;
+            ctx.font = "500 " + s + "px " + fam;
             return ctx.measureText(m ? m[1] + m[2] : route).width;
         }
         function suffixWidth(s) {
             if (!m || !m[3]) return 0;
-            ctx.font = "700 " + Math.round(s * 0.6) + "px " + fam;
+            ctx.font = "500 " + Math.round(s * 0.6) + "px " + fam;
             return ctx.measureText(m[3]).width;
         }
         while (size > 12 && mainWidth(size) > maxW) size -= 2;
@@ -62,7 +62,7 @@
         ctx.fillStyle = color;
         ctx.textBaseline = "alphabetic";
         if (!m) {
-            ctx.font = "700 " + size + "px " + fam;
+            ctx.font = "500 " + size + "px " + fam;
             ctx.textAlign = "center";
             ctx.fillText(route, cx, bottom);
             return;
@@ -78,9 +78,9 @@
         ctx.translate(x, bottom);
         ctx.scale(scaleX, 1);
         ctx.textAlign = "left";
-        ctx.font = "700 " + size + "px " + fam;
+        ctx.font = "500 " + size + "px " + fam;
         ctx.fillText(m[1] + m[2], 0, 0);
-        ctx.font = "700 " + Math.round(size * 0.6) + "px " + fam;
+        ctx.font = "500 " + Math.round(size * 0.6) + "px " + fam;
         ctx.fillText(m[3], mainW, 0);
         ctx.restore();
     }
