@@ -2,7 +2,8 @@
    model.js — 路線項目數據模型與文字格式互轉
    條目種類：stop 車站 / road 街道 / tunnel 隧道 /
    highway 高速公路 / bbi 轉車站 / hospital 醫院 /
-   mtr 港鐵站 / section 收費分段界線
+   mtr 港鐵站 / section 收費分段界線 /
+   district 夜水晶地區標籤（舊款及其他功能忽略）
 ====================================================== */
 
 const PAGE = { width: 954, height: 1320 };
@@ -15,7 +16,8 @@ const ENTRY_PREFIX = {
     hospital: "+",
     hotel: "%",
     mtr: "=",
-    kcr: "~"
+    kcr: "~",
+    district: "§"
 };
 
 const PREFIX_ENTRY = {};
@@ -155,7 +157,7 @@ function defaultProject() {
             direction: "outbound", /* outbound | inbound */
             hereStopKey: "",       /* stopId 或站名；空＝起點 */
             hereIndex: 0,
-            districtLabels: "",    /* 每行：站序編號|地區中文|English|#rrggbb */
+            districtLabels: "",    /* 舊版自訂標籤，載入時遷移入站序 district 條目 */
             qrUrl: "",
             mainColor: "",         /* 空＝按目的地地區；否則 #rrggbb */
             noteText: "",
@@ -250,6 +252,13 @@ function serializeEntries(entries) {
         if (e.type === "section") { lines.push("---"); return; }
         const prefix = ENTRY_PREFIX[e.type] || "";
         let line = prefix + (e.tc || "") + (e.en ? " | " + e.en : "");
+        if (e.type === "district") {
+            if (!e.en) line += " | ";
+            line += " | " + (/^#[0-9a-f]{6}$/i.test(e.color || "")
+                ? e.color.toLowerCase() : "#555555");
+            lines.push(line);
+            return;
+        }
         /* 經緯度欄：不會畫上路線圖，供 OSM 街道查詢用；
            只輸出正規化後有效的香港座標，絕不輸出 NaN,NaN */
         const coord = normalizeLatLong(e.lat, e.long);
@@ -304,9 +313,14 @@ function parseEntries(text, existing) {
         const parts = body.split("|").map(s => s.trim());
         const entry = { type, tc: parts[0] || "", en: parts[1] || "",
             lat: null, long: null, stopId: "" };
-        /* 第三欄經緯度（lat,long）：只作 OSM 查詢，不作站名；
-           經正規化驗證，無效或香港範圍外視為缺座標 */
-        if (parts[2]) {
+        /* 地區標籤第三欄為顏色；其餘條目第三欄經緯度
+           （lat,long）：只作 OSM 查詢，不作站名；經正規化
+           驗證，無效或香港範圍外視為缺座標 */
+        if (type === "district") {
+            entry.color = /^#[0-9a-f]{6}$/i.test(parts[2] || "")
+                ? parts[2].toLowerCase() : "#555555";
+            entry.manual = true;
+        } else if (parts[2]) {
             const m = parts[2].match(/^(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)$/);
             if (m) {
                 const coord = normalizeLatLong(m[1], m[2]);
@@ -337,6 +351,10 @@ function parseEntries(text, existing) {
             if (old.stopId != null && old.stopId !== "")
                 entry.stopId = String(old.stopId);
             if (old.manual) entry.manual = true;
+            if (type === "district" &&
+                /^#[0-9a-f]{6}$/i.test(old.color || "") &&
+                !/^#[0-9a-f]{6}$/i.test(parts[2] || ""))
+                entry.color = old.color.toLowerCase();
             if (["O", "I", "OI"].includes(old.etaDir))
                 entry.etaDir = old.etaDir;
             /* 逐站自訂報站朗讀／顯示文字：文字編輯保留 */

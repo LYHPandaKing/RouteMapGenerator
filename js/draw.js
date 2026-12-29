@@ -303,7 +303,8 @@ function displayEntry(entry) {
 }
 
 function planColumn(ctx, entries, maxW, height, isRight, forcedFont) {
-    const drawable = entries.filter(e => e.type !== "section");
+    const drawable = entries.filter(e =>
+        e.type !== "section" && e.type !== "district");
     if (!drawable.length) return { items: [], font: 16, unit: height };
     const decide = font => drawable.map(rawEntry => {
         const entry = displayEntry(rawEntry);
@@ -642,7 +643,7 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
         if (e.type === "section") {
             const item = outPlan.items[drawableIdx];
             if (item) outBoundaries.push(mapTop + item.top);
-        } else drawableIdx++;
+        } else if (e.type !== "district") drawableIdx++;
     });
     const outSegCount = outBoundaries.length + 1;
     const outEdges = [mapTop, ...outBoundaries, mapBottom];
@@ -669,7 +670,7 @@ function drawRouteDiagram(ctx, project, x, y, w, bottomY) {
                 /* 分段站本身屬新段（上方），界線在其條目底邊 */
                 if (lastItem) inBoundaries.push(
                     mapTop + lastItem.top + inPlan.unit * lastItem.weight);
-            } else {
+            } else if (e.type !== "district") {
                 lastItem = inPlan.items[idx++];
             }
         });
@@ -1716,15 +1717,15 @@ function drawClassicRouteMap(ctx, project) {
    備註及品牌款式存於 project.nightCrystal，不影響 1–10 部份。 */
 const NC_DISTRICTS = [
     { color: "#009a44", names: { "荃灣":"Tsuen Wan","葵涌":"Kwai Chung","青衣":"Tsing Yi","屯門":"Tuen Mun","元朗":"Yuen Long","天水圍":"Tin Shui Wai","深井":"Sham Tseng","汀九":"Ting Kau","小欖":"Siu Lam","大欖":"Tai Lam","掃管笏":"So Kwun Wat","洪水橋":"Hung Shui Kiu","錦田":"Kam Tin","石崗":"Shek Kong","黃金海岸":"Gold Coast" },
-      centres: { "荃灣":[22.37171,114.11598],"葵涌":[22.36631,114.13101],"青衣":[22.35374,114.10672],"屯門":[22.3906,113.97536],"元朗":[22.44519,114.02776],"天水圍":[22.452,114.00299],"深井":[22.36693,114.0592],"汀九":[22.3703,114.07937],"小欖":[22.36628,114.01126],"大欖":[22.42013,114.06342],"掃管笏":[22.37334,114.00224],"洪水橋":[22.43421,113.99779],"錦田":[22.44029,114.06189],"石崗":[22.42643,114.10889] } },
+      centres: { "荃灣":[22.37171,114.11598],"葵涌":[22.36631,114.13101],"青衣":[22.35374,114.10672],"屯門":[22.3906,113.97536],"元朗":[22.44519,114.02776],"天水圍":[22.452,114.00299],"深井":[22.36693,114.0592],"汀九":[22.3703,114.07937],"小欖":[22.36628,114.01126],"大欖":[22.42013,114.06342],"掃管笏":[22.37334,114.00224],"洪水橋":[22.43421,113.99779],"錦田":[22.44029,114.06189],"石崗":[22.42643,114.10889],"黃金海岸":[22.3705,113.9925] } },
     { color: "#7d3c98", names: { "深水埗":"Sham Shui Po","長沙灣":"Cheung Sha Wan","荔枝角":"Lai Chi Kok","美孚":"Mei Foo","旺角":"Mong Kok","太子":"Prince Edward","油麻地":"Yau Ma Tei","佐敦":"Jordan","尖沙咀":"Tsim Sha Tsui","大角咀":"Tai Kok Tsui","石硤尾":"Shek Kip Mei","奧運":"Olympic","南昌":"Nam Cheong","柯士甸":"Austin","西九龍":"West Kowloon","九龍塘":"Kowloon Tong","蘇屋":"So Uk","白田":"Pak Tin" },
-      centres: { "深水埗":[22.32987,114.16127],"長沙灣":[22.33673,114.15298],"荔枝角":[22.33731,114.14837],"美孚":[22.33709,114.14037],"旺角":[22.3198,114.16955],"油麻地":[22.31192,114.17099],"佐敦":[22.30583,114.16884],"尖沙咀":[22.29712,114.17395],"大角咀":[22.32179,114.16195],"石硤尾":[22.33243,114.16676],"奧運":[22.31855,114.16054],"南昌":[22.32752,114.15688],"柯士甸":[22.30334,114.16879],"九龍塘":[22.33571,114.17878],"蘇屋":[22.33978,114.15702],"白田":[22.33627,114.16594] } },
+      centres: { "深水埗":[22.32987,114.16127],"長沙灣":[22.33673,114.15298],"荔枝角":[22.33731,114.14837],"美孚":[22.33709,114.14037],"旺角":[22.3198,114.16955],"油麻地":[22.31192,114.17099],"佐敦":[22.30583,114.16884],"尖沙咀":[22.29712,114.17395],"大角咀":[22.32179,114.16195],"石硤尾":[22.33243,114.16676],"奧運":[22.31855,114.16054],"南昌":[22.32752,114.15688],"柯士甸":[22.30334,114.16879],"九龍塘":[22.33571,114.17878],"太子":[22.3243,114.1685],"西九龍":[22.3048,114.1605],"蘇屋":[22.33978,114.15702],"白田":[22.33627,114.16594] } },
     { color: "#2e6fb7", names: { "觀塘":"Kwun Tong","九龍灣":"Kowloon Bay","牛頭角":"Ngau Tau Kok","藍田":"Lam Tin","油塘":"Yau Tong","鑽石山":"Diamond Hill","黃大仙":"Wong Tai Sin","秀茂坪":"Sau Mau Ping","順利":"Shun Lee","彩虹":"Choi Hung","樂富":"Lok Fu","九龍城":"Kowloon City","土瓜灣":"To Kwa Wan","紅磡":"Hung Hom","何文田":"Ho Man Tin","啟德":"Kai Tak","新蒲崗":"San Po Kong","慈雲山":"Tsz Wan Shan","竹園":"Chuk Yuen","橫頭磡":"Wang Tau Hom","將軍澳":"Tseung Kwan O","坑口":"Hang Hau","寶琳":"Po Lam","調景嶺":"Tiu Keng Leng","康城":"LOHAS Park" },
       centres: { "觀塘":[22.31373,114.22218],"九龍灣":[22.32365,114.2086],"牛頭角":[22.32001,114.21634],"藍田":[22.30756,114.23388],"油塘":[22.29696,114.23845],"鑽石山":[22.34078,114.20226],"黃大仙":[22.34157,114.19462],"秀茂坪":[22.31911,114.23328],"順利":[22.33153,114.22499],"彩虹":[22.33597,114.20413],"樂富":[22.33846,114.1874],"九龍城":[22.32628,114.19101],"土瓜灣":[22.31749,114.18773],"紅磡":[22.30755,114.18724],"何文田":[22.31632,114.18096],"啟德":[22.32888,114.20388],"新蒲崗":[22.33805,114.20049],"慈雲山":[22.34955,114.1998],"竹園":[22.3451,114.19029],"橫頭磡":[22.33971,114.18714],"將軍澳":[22.31016,114.26014],"坑口":[22.31773,114.26916],"寶琳":[22.32123,114.25233],"調景嶺":[22.30512,114.25294],"康城":[22.29642,114.26843] } },
     { color: "#f28c28", names: { "沙田":"Sha Tin","馬鞍山":"Ma On Shan","大埔":"Tai Po","粉嶺":"Fanling","上水":"Sheung Shui","大圍":"Tai Wai","火炭":"Fo Tan","烏溪沙":"Wu Kai Sha","西貢":"Sai Kung","太和":"Tai Wo" },
       centres: { "沙田":[22.38216,114.19584],"馬鞍山":[22.42248,114.23153],"大埔":[22.45134,114.16935],"粉嶺":[22.49292,114.1397],"上水":[22.50213,114.1275],"大圍":[22.37301,114.17802],"火炭":[22.39575,114.19666],"烏溪沙":[22.42828,114.24062],"西貢":[22.38073,114.26872],"太和":[22.45087,114.161] } },
     { color: "#e60012", names: { "中環":"Central","上環":"Sheung Wan","西環":"Sai Wan","堅尼地城":"Kennedy Town","灣仔":"Wan Chai","銅鑼灣":"Causeway Bay","天后":"Tin Hau","北角":"North Point","鰂魚涌":"Quarry Bay","太古":"Tai Koo","筲箕灣":"Shau Kei Wan","柴灣":"Chai Wan","杏花邨":"Heng Fa Chuen","金鐘":"Admiralty","香港仔":"Aberdeen","鴨脷洲":"Ap Lei Chau","黃竹坑":"Wong Chuk Hang","西營盤":"Sai Ying Pun","會展":"Exhibition Centre","跑馬地":"Happy Valley","薄扶林":"Pok Fu Lam","置富":"Chi Fu","華富":"Wah Fu","田灣":"Tin Wan","赤柱":"Stanley","淺水灣":"Repulse Bay","小西灣":"Siu Sai Wan","西灣河":"Sai Wan Ho","炮台山":"Fortress Hill","寶馬山":"Braemar Hill" },
-      centres: { "中環":[22.28601,114.15696],"上環":[22.28598,114.1491],"堅尼地城":[22.2851,114.13109],"灣仔":[22.27965,114.17635],"銅鑼灣":[22.28012,114.18606],"天后":[22.28798,114.19185],"北角":[22.28902,114.2015],"鰂魚涌":[22.28473,114.21199],"太古":[22.28467,114.21029],"筲箕灣":[22.27903,114.22622],"柴灣":[22.26619,114.23466],"杏花邨":[22.27526,114.24123],"金鐘":[22.27864,114.16469],"香港仔":[22.24808,114.15573],"鴨脷洲":[22.24363,114.15329],"黃竹坑":[22.24949,114.1702],"西營盤":[22.28602,114.13993],"會展":[22.28161,114.17548],"跑馬地":[22.27141,114.18068],"薄扶林":[22.26926,114.13449],"置富":[22.25841,114.13956],"華富":[22.25227,114.13652],"田灣":[22.25059,114.14953],"赤柱":[22.21983,114.21297],"淺水灣":[22.23798,114.19799],"小西灣":[22.26444,114.24915],"西灣河":[22.28235,114.2224],"炮台山":[22.28817,114.19365],"寶馬山":[22.28356,114.19886] } }
+      centres: { "中環":[22.28601,114.15696],"上環":[22.28598,114.1491],"西環":[22.2868,114.1320],"堅尼地城":[22.2851,114.13109],"灣仔":[22.27965,114.17635],"銅鑼灣":[22.28012,114.18606],"天后":[22.28798,114.19185],"北角":[22.28902,114.2015],"鰂魚涌":[22.28473,114.21199],"太古":[22.28467,114.21029],"筲箕灣":[22.27903,114.22622],"柴灣":[22.26619,114.23466],"杏花邨":[22.27526,114.24123],"金鐘":[22.27864,114.16469],"香港仔":[22.24808,114.15573],"鴨脷洲":[22.24363,114.15329],"黃竹坑":[22.24949,114.1702],"西營盤":[22.28602,114.13993],"會展":[22.28161,114.17548],"跑馬地":[22.27141,114.18068],"薄扶林":[22.26926,114.13449],"置富":[22.25841,114.13956],"華富":[22.25227,114.13652],"田灣":[22.25059,114.14953],"赤柱":[22.21983,114.21297],"淺水灣":[22.23798,114.19799],"小西灣":[22.26444,114.24915],"西灣河":[22.28235,114.2224],"炮台山":[22.28817,114.19365],"寶馬山":[22.28356,114.19886] } }
 ];
 const NC_STOP_TYPES = ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"];
 function ncSettings(project) {
@@ -1774,12 +1775,68 @@ function ncDistrictOfName(tc) {
     });
     return best;
 }
+/* TPU 地區識別：規劃署 2021 小規劃統計區多邊形（292 區）
+   離線對照到夜水晶地方名，資產按需載入（只揀夜水晶先下載）。
+   對照係按路線圖用途嘅編輯決定，唔係政府地方界線；未對照
+   嘅鄉郊／離島 TPU 及載入失敗時，退回就近中心／嚴格站名。
+   資料來源：規劃署、香港特別行政區政府及 DATA.GOV.HK。 */
+let ncTpuData = null, ncTpuLoading = null;
+function ncTpuLoaded() { return !!ncTpuData; }
+function ensureNcTpu() {
+    if (ncTpuData) return Promise.resolve(true);
+    if (ncTpuLoading) return ncTpuLoading;
+    if (typeof fetch !== "function") return Promise.resolve(false);
+    ncTpuLoading = fetch("assets/night-crystal-tpu.json")
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(data => {
+            const list = [];
+            Object.entries(data.tpu || {}).forEach(([code, d]) => {
+                (d.polys || []).forEach(poly => {
+                    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+                    poly[0].forEach(pt => {
+                        minX = Math.min(minX, pt[0]); maxX = Math.max(maxX, pt[0]);
+                        minY = Math.min(minY, pt[1]); maxY = Math.max(maxY, pt[1]);
+                    });
+                    list.push({ code, tc: d.tc, en: d.en, color: d.color,
+                        poly, minX, maxX, minY, maxY });
+                });
+            });
+            ncTpuData = { version: data.version || "", list };
+            return true;
+        })
+        .catch(() => { ncTpuLoading = null; return false; });
+    return ncTpuLoading;
+}
+function ncPointInRing(lat, lng, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const xi = ring[i][0], yi = ring[i][1];
+        const xj = ring[j][0], yj = ring[j][1];
+        if ((yi > lat) !== (yj > lat) &&
+            lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)
+            inside = !inside;
+    }
+    return inside;
+}
+function ncDistrictOfCoord(lat, lng) {
+    if (!ncTpuData || lat === null || lat === undefined) return null;
+    for (const d of ncTpuData.list) {
+        if (lng < d.minX || lng > d.maxX || lat < d.minY || lat > d.maxY)
+            continue;
+        if (ncPointInRing(lat, lng, d.poly[0]) &&
+            !d.poly.slice(1).some(h => ncPointInRing(lat, lng, h)))
+            return { tc: d.tc, en: d.en, color: d.color, tpu: d.code };
+    }
+    return null;
+}
 function ncDistrictOfEntry(entry) {
     if (!entry) return null;
     const coord = typeof normalizeLatLong === "function"
         ? normalizeLatLong(entry.lat, entry.long)
         : { lat: entry.lat, long: entry.long };
     if (coord.lat !== null && coord.lat !== undefined) {
+        const byTpu = ncDistrictOfCoord(coord.lat, coord.long);
+        if (byTpu) return byTpu;
         let best = null;
         NC_DISTRICTS.forEach(d => {
             Object.entries(d.centres || {}).forEach(([tc, c]) => {
@@ -2190,7 +2247,8 @@ function ncParseCustomLabels(project, warnings) {
 }
 /* 站序行：地區標籤在進入地區的首站之前（行車次序），
    反轉顯示後標籤在該地區站群下方；終點站不在站序重複；
-   經過但不停站的地區按座標走廊推斷，亦可自訂標籤補上。
+   經過但不停站的地區按座標走廊推斷；用家在站點卡插入的
+   district 條目按其站序位置顯示，並取代該站自動標籤。
    開出總站本身不顯示所屬地區標籤，直至駛入新區才出現
    （原圖如 58X 良景邨總站下方無「屯門」標籤）。 */
 function ncRows(project, warnings) {
@@ -2198,7 +2256,22 @@ function ncRows(project, warnings) {
     const travelAll = [];
     const stops = [];
     const boundaries = [];
+    const manualAt = new Map();
     info.entries.forEach(e => {
+        if (e.type === "district") {
+            if (!e.tc) return;
+            const known = ncDistrictOfName(e.tc);
+            const at = stops.length;
+            if (!manualAt.has(at)) manualAt.set(at, []);
+            manualAt.get(at).push({
+                tc: e.tc, en: e.en || (known ? known.en : ""),
+                color: /^#[0-9a-f]{6}$/i.test(e.color || "")
+                    ? e.color.toLowerCase()
+                    : (known ? known.color : "#555555"),
+                custom: true
+            });
+            return;
+        }
         if (e.type === "section") {
             if (stops.length) boundaries.push(stops.length);
             return;
@@ -2217,6 +2290,13 @@ function ncRows(project, warnings) {
             Math.max(0, stops.length - 1));
     const custom = ncParseCustomLabels(project, warnings);
     const districts = stops.map(s => ncDistrictOfEntry(s.entry));
+    /* 序列平滑：單一站 A→B→A 視為邊界噪音，唔好跳標籤 */
+    for (let i = 1; i + 1 < districts.length; i++) {
+        if (districts[i - 1] && districts[i] && districts[i + 1] &&
+            districts[i - 1].tc === districts[i + 1].tc &&
+            districts[i].tc !== districts[i - 1].tc)
+            districts[i] = districts[i - 1];
+    }
     /* 經過地區：相鄰兩站座標連線近地區中心而兩端皆非該區 */
     const passing = new Map();
     const segDist = (a, b, c) => {
@@ -2239,6 +2319,28 @@ function ncRows(project, warnings) {
             cb.lat === null || cb.lat === undefined) continue;
         if (Math.hypot((cb.lat - ca.lat) * 111000,
             (cb.long - ca.long) * 102000) < 1200) continue;
+        if (ncTpuData) {
+            /* 沿相鄰站直線每約 150 米取樣 TPU，只加入連續
+               穿過一段合理距離嘅地方，避免擦邊誤加。 */
+            const segLen = Math.hypot((cb.lat - ca.lat) * 111000,
+                (cb.long - ca.long) * 102000);
+            const steps = Math.min(40, Math.max(2, Math.round(segLen / 150)));
+            const runs = [];
+            for (let k = 1; k < steps; k++) {
+                const d = ncDistrictOfCoord(
+                    ca.lat + (cb.lat - ca.lat) * k / steps,
+                    ca.long + (cb.long - ca.long) * k / steps);
+                if (!d) continue;
+                if (districts[i - 1] && districts[i - 1].tc === d.tc) continue;
+                if (districts[i] && districts[i].tc === d.tc) continue;
+                const last = runs[runs.length - 1];
+                if (last && last.tc === d.tc) last.count++;
+                else runs.push({ ...d, count: 1 });
+            }
+            const foundTpu = runs.filter(r => r.count >= 2).slice(0, 3);
+            if (foundTpu.length) passing.set(i, foundTpu);
+            continue;
+        }
         const found = [];
         NC_DISTRICTS.forEach(d => {
             Object.entries(d.centres || {}).forEach(([tc, c]) => {
@@ -2258,21 +2360,27 @@ function ncRows(project, warnings) {
     const rows = [];
     let lastDistrict = null;
     const labelAt = new Map();
+    const manualTcs = new Set([...manualAt.values()].flat()
+        .map(d => d.tc));
     stops.forEach((s, i) => {
         const d = custom.get(i) || districts[i];
-        if (custom.has(i)) labelAt.set(i, [custom.get(i)]);
+        if (manualAt.has(i)) labelAt.set(i, manualAt.get(i).slice());
+        else if (custom.has(i) && !manualTcs.has(custom.get(i).tc))
+            labelAt.set(i, [custom.get(i)]);
         /* i === 0 是開出總站：不顯示其地區標籤，但仍記下
            lastDistrict，令同一地區的下一站亦不補出標籤；
            之後地區改變（駛入新區）才出現標籤。用家自訂
            標籤屬明確指示，照常顯示。 */
-        else if (i > 0 && d && (!lastDistrict || d.tc !== lastDistrict.tc))
+        else if (i > 0 && d && !manualTcs.has(d.tc) &&
+            (!lastDistrict || d.tc !== lastDistrict.tc))
             labelAt.set(i, [d]);
-        if (passing.has(i) && !custom.has(i)) {
+        if (passing.has(i)) {
             const list = labelAt.get(i) || [];
             passing.get(i).forEach(p => {
-                if (!list.some(x => x.tc === p.tc)) list.unshift(p);
+                if (!manualTcs.has(p.tc) &&
+                    !list.some(x => x.tc === p.tc)) list.unshift(p);
             });
-            labelAt.set(i, list);
+            if (list.length) labelAt.set(i, list);
         }
         if (d) lastDistrict = d;
     });
@@ -2291,8 +2399,9 @@ function ncRows(project, warnings) {
         });
     }
     travelAll.forEach(item => {
-        if (item.isStop && item.stopIndex !== destHiddenIndex &&
-            labelAt.has(item.stopIndex)) {
+        if (item.isStop && labelAt.has(item.stopIndex) &&
+            (item.stopIndex !== destHiddenIndex ||
+             labelAt.get(item.stopIndex).some(d => d.custom))) {
             labelAt.get(item.stopIndex).forEach(d => rows.push({
                 kind: "label", district: d, stopIndex: item.stopIndex,
                 /* 地區字比站名大，標籤行要夠高容納，唔再壓薄 */
@@ -2305,6 +2414,11 @@ function ncRows(project, warnings) {
             district: item.isStop ? districts[item.stopIndex] : null,
             weight: item.isStop ? 1 : 0.8 });
     });
+    if (manualAt.has(stops.length))
+        manualAt.get(stops.length).forEach(d => rows.push({
+            kind: "label", district: d, stopIndex: stops.length,
+            weight: 0.9
+        }));
     rows.reverse();
     return { info, travelAll, stops, boundaries, rows, hereIndex,
         destHiddenIndex, districts };

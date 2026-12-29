@@ -366,6 +366,9 @@ function loadBatchLogo(project) {
    完結或中途失敗都在 finally 還原全域 hideSupplement／
    terminusSplit／logoImage／etaOverlay，預覽不受影響。 */
 async function renderBatchFiles(projects, suffix, makeBytes) {
+    if (projects.some(pr => pr.mapStyle === "night-crystal") &&
+        typeof ensureNcTpu === "function")
+        await ensureNcTpu();
     const logos = await Promise.all(projects.map(loadBatchLogo));
     const saved = snapshotDrawState();
     const files = [];

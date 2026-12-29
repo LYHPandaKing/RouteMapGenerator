@@ -55,7 +55,7 @@ function sanitizeProjectData(input, options) {
         : typeof value === "number" && Number.isFinite(value)
             ? String(value) : "";
     const entryTypes = ["stop", "road", "tunnel", "highway", "bbi",
-        "hospital", "hotel", "mtr", "kcr", "section"];
+        "hospital", "hotel", "mtr", "kcr", "section", "district"];
     /* 用家自訂報站文字 {speak:{yue,en,zh},disp:{yue,en,zh}}：
        只保留已知語言非空字串，空值即用自動生成 */
     const cleanAnn = (value, maxLength) => {
@@ -94,6 +94,10 @@ function sanitizeProjectData(input, options) {
                 stopId: cleanId(entry.stopId)
             };
             if (entry.manual === true) clean.manual = true;
+            if (clean.type === "district") {
+                clean.manual = true;
+                clean.color = sanitizeHexColor(entry.color, "#555555");
+            }
             /* 分段界線後第一站明確標記，隨分享／同步傳入乘車顯示，
                唔靠顯示頁再推斷（53 富泰邨未播提示） */
             if (clean.type === "section") pendingSection = true;
@@ -168,7 +172,7 @@ function sanitizeProjectData(input, options) {
         ? input.company
         : companyFromPreset || base.company;
 
-    return {
+    const project = {
         routeNo,
         company,
         variantId: cleanId(input.variantId),
@@ -245,6 +249,49 @@ function sanitizeProjectData(input, options) {
                 input.announceCustom.arrived, 1000) || {}
         }
     };
+    /* 舊版夜水晶自訂地區標籤（站序編號|地區|English|#顏色）
+       遷移入站點卡站序，成為 district 條目，之後只在站序編輯；
+       按舊設定方向插入該方向第 idx 站之前（循環線跨去／回欄），
+       清空舊欄避免重複遷移。格式不正確的行直接丟棄。 */
+    const legacyLabels = project.nightCrystal.districtLabels || "";
+    if (legacyLabels.trim()) {
+        const stopTypes = ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"];
+        const dirs = project.layout === "circular"
+            ? ["outbound", "inbound"]
+            : [project.nightCrystal.direction === "inbound"
+                ? "inbound" : "outbound"];
+        const parsed = legacyLabels.split("\n").map(raw => {
+            const p = raw.trim().split("|").map(x => x.trim());
+            const idx = Number(p[0]);
+            return Number.isInteger(idx) && idx >= 0 && p[1]
+                ? { idx, entry: { type: "district", tc: p[1],
+                    en: p[2] || "", lat: null, long: null, stopId: "",
+                    manual: true,
+                    color: sanitizeHexColor(p[3], "#555555") } }
+                : null;
+        }).filter(Boolean).sort((a, b) => b.idx - a.idx);
+        parsed.forEach(({ idx, entry }) => {
+            let seen = 0, placed = false;
+            for (const dir of dirs) {
+                const arr = project[dir];
+                for (let i = 0; i < arr.length; i++) {
+                    if (!stopTypes.includes(arr[i].type)) continue;
+                    if (seen === idx) {
+                        if (!(arr[i - 1] && arr[i - 1].type === "district" &&
+                            arr[i - 1].tc === entry.tc))
+                            arr.splice(i, 0, entry);
+                        placed = true;
+                        break;
+                    }
+                    seen++;
+                }
+                if (placed) break;
+            }
+            if (!placed) project[dirs[dirs.length - 1]].push(entry);
+        });
+        project.nightCrystal.districtLabels = "";
+    }
+    return project;
 }
 
 const RouteDatabase = (() => {

@@ -407,6 +407,11 @@ function syncMapStyleUI() {
 }
 function generatePreview() {
     if (!APP.ctx) return;
+    /* 夜水晶 TPU 地區資產按需載入，載入後自動重繪；
+       載入失敗退回就近中心判定，不阻住生成。 */
+    if (routeMapStyle(APP.project).id === "night-crystal" &&
+        typeof ensureNcTpu === "function" && !ncTpuLoaded())
+        ensureNcTpu().then(ok => { if (ok) generatePreview(); });
     if (!APP.loading) uiToProject();
     syncMapStyleUI();
     drawRouteMap(APP.ctx, APP.project);
