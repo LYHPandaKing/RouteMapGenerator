@@ -2257,10 +2257,25 @@ function ncEntries(project) {
         const inn = clean(project.inbound);
         const stopList = list => list.filter(e =>
             NC_STOP_TYPES.includes(e.type));
-        const sameStop = (a, b) => !!a && !!b &&
-            ((a.stopId && b.stopId &&
-              String(a.stopId) === String(b.stopId)) ||
-             ncNameMatches(a.tc, b.tc));
+        /* 兩邊都有 stopId 而唔同就係唔同站，唔可以靠名稱
+           相似合併：5M 起點「啟德（德朗邨）」同尾站
+           「德朗邨停車場」名稱配對過寬曾誤刪尾站。無 id
+           先用名稱，座標相距太遠亦唔當同一站。 */
+        const sameStop = (a, b) => {
+            if (!a || !b) return false;
+            if (a.stopId && b.stopId)
+                return String(a.stopId) === String(b.stopId);
+            if (!ncNameMatches(a.tc, b.tc)) return false;
+            const ca = typeof normalizeLatLong === "function"
+                ? normalizeLatLong(a.lat, a.long) : a;
+            const cb = typeof normalizeLatLong === "function"
+                ? normalizeLatLong(b.lat, b.long) : b;
+            if (ca.lat != null && cb.lat != null &&
+                Math.hypot((cb.lat - ca.lat) * 111000,
+                    (cb.long - ca.long) * 102000) > 400)
+                return false;
+            return true;
+        };
         const outStops = stopList(out), inStops = stopList(inn);
         const outFullLoop = outStops.length > 2 &&
             sameStop(outStops[0], outStops[outStops.length - 1]);
@@ -2480,6 +2495,12 @@ function ncRows(project, warnings) {
             cb.lat === null || cb.lat === undefined) continue;
         if (Math.hypot((cb.lat - ca.lat) * 111000,
             (cb.long - ca.long) * 102000) < 1200) continue;
+        /* 兩端同色（同一大區）唔插入經過標籤：直線取樣會
+           穿過山／海灣對岸地區（N290 畢架山花園曾同時掛
+           荔枝角／大圍／美孚／石硤尾四個標籤），官方唔會
+           喺同區站群中間插異區標籤。 */
+        if (districts[i - 1] && districts[i] &&
+            districts[i - 1].color === districts[i].color) continue;
         if (ncTpuData) {
             /* 沿相鄰站直線每約 150 米取樣 TPU，只加入連續
                穿過一段合理距離嘅地方，避免擦邊誤加。 */
@@ -2498,7 +2519,14 @@ function ncRows(project, warnings) {
                 if (last && last.tc === d.tc) last.count++;
                 else runs.push({ ...d, count: 1 });
             }
-            const foundTpu = runs.filter(r => r.count >= 2).slice(0, 3);
+            /* 經過地區顏色必須同起／訖站其中一邊大區相同，
+               否則多數係直線穿山／穿海灣嘅假經過（N290
+               荔景至畢架山直線擦過大圍，實際行龍翔道唔經）。 */
+            const foundTpu = runs.filter(r => r.count >= 3 &&
+                (!districts[i - 1] || r.color === districts[i - 1].color ||
+                 !districts[i] || r.color === districts[i].color ||
+                 (segLen >= 4500 && r.count >= 6)))
+                .slice(0, 2);
             if (foundTpu.length) passing.set(i, foundTpu);
             continue;
         }
@@ -2511,7 +2539,10 @@ function ncRows(project, warnings) {
                     found.push({ tc, en: d.names[tc], color: d.color });
             });
         });
-        if (found.length) passing.set(i, found.slice(0, 3));
+        const foundOk = found.filter(d =>
+            !districts[i - 1] || d.color === districts[i - 1].color ||
+            !districts[i] || d.color === districts[i].color);
+        if (foundOk.length) passing.set(i, foundOk.slice(0, 2));
     }
     /* 終點重複：最後一站與目的地相同時不在站序重畫 */
     let destHiddenIndex = -1;
@@ -2544,6 +2575,15 @@ function ncRows(project, warnings) {
             if (list.length) labelAt.set(i, list);
         }
         if (d) lastDistrict = d;
+    });
+    /* 每站標籤上限兩個：經過推斷加本站標籤唔可以疊成
+       標籤叢；自訂／本站標籤優先，經過標籤只留一個。 */
+    labelAt.forEach((labels, idx) => {
+        if (labels.length <= 2) return;
+        const own = labels.filter(d => d.custom ||
+            (districts[idx] && d.tc === districts[idx].tc));
+        const rest = labels.filter(d => !own.includes(d));
+        labelAt.set(idx, own.concat(rest).slice(0, 2));
     });
     /* 連續重複標籤去重：經過地區推斷同下一站地區標籤
        可以同名連續出現兩次（110 西灣河×2 等），只留一個；
@@ -2698,10 +2738,18 @@ function ncTimetableGroups(project) {
         const fmt = min => String(Math.floor(min / 60) % 24)
             .padStart(2, "0") + ":" + String(min % 60).padStart(2, "0");
         mergedItems.forEach(sec => {
-            const times = sec.items
+            let times = sec.items
                 .filter(it => it.kind === "row" && !it.half.freq)
                 .map(it => toMin(it.half.time))
                 .filter(v => v !== null).sort((a, b) => a - b);
+            /* 跨午夜班次（00:10、00:30）屬同一服務日尾段，
+               唔可以排到最前令尾班睇落變 23:55（58M 回程）：
+               有深夜班次時，凌晨 05:00 前時刻加一日再排序，
+               顯示時 fmt 以 %24 轉回 00:xx。 */
+            if (times.some(t => t >= 1080) &&
+                times.some(t => t < 300))
+                times = times.map(t => t < 300 ? t + 1440 : t)
+                    .sort((a, b) => a - b);
             if (times.length < 20) return;
             const bands = [];
             for (let i = 0; i + 1 < times.length; i++) {

@@ -258,17 +258,60 @@ const GovData = (() => {
             out.push(norm(String(s || "").replace(/[（(][^）)]*[）)]/g, "")));
             return [...new Set(out.filter(t => t.length >= 2))];
         };
+        /* 括號地名先係總站本體，必須重於地區前綴：
+           屯門（良景邨）／屯門（建生邨）／屯門（寶田邨）
+           共用「屯門」token，舊 max 計分令三條同分、永遠
+           揀排先嘅良景（58X st2、58M st2/st3 誤用良景全日
+           時間表）。兩邊都有括號而唔同要扣分，唔好畀地區
+           前綴抹平之別。 */
+        /* 服務備註括號（星期一至五早上繁忙時間服務／經…）
+           唔係地名，唔可以當總站本體計分，否則 2F 特別
+           班次會輸畀正常班次、去程誤用全日時間表。 */
+        const stripRemark = s => String(s || "").replace(
+            /[（(](?:星期|繁忙|特別|早上|傍晚|深夜|經|不經|只往|循環線)[^）)]*[）)]/g, "");
+        const nameParts = s => ({
+            full: norm(stripRemark(s)),
+            main: norm(stripRemark(s)
+                .replace(/[（(][^）)]*[）)]/g, "")),
+            parens: [...stripRemark(s)
+                .matchAll(/[（(]([^）)]+)[）)]/g)]
+                .map(m => norm(m[1])).filter(t => t.length >= 2)
+        });
         const matchScore = (a, b) => {
             if (!a || !b) return 0;
-            let best = 0;
-            tokens(a).forEach(x => tokens(b).forEach(y => {
-                if (x === y) best = Math.max(best, 4);
-                else if (x.startsWith(y) || y.startsWith(x))
-                    best = Math.max(best, 3);
-                else if (x.includes(y) || y.includes(x))
-                    best = Math.max(best, 2);
-            }));
-            return best;
+            const A = nameParts(a), B = nameParts(b);
+            if (A.full && A.full === B.full) return 10;
+            let score = 0;
+            if (A.main && A.main === B.main) score += 3;
+            else if (A.main && B.main &&
+                (A.main.startsWith(B.main) || B.main.startsWith(A.main)))
+                score += 1;
+            if (A.parens.length && B.parens.length) {
+                score += A.parens.some(x => B.parens.includes(x)) ? 6 : -6;
+            } else if (A.parens.length || B.parens.length) {
+                const parens = A.parens.length ? A.parens : B.parens;
+                const other = A.parens.length ? B : A;
+                if (parens.some(x => x === other.main ||
+                    x === other.full)) score += 6;
+                /* 寶田轉車站 對 屯門（寶田邨）：括號地名去
+                   邨／苑尾綴後係另一邊站名本體。 */
+                else if (parens.some(x => {
+                    const core = x.replace(/(邨|苑)$/, "");
+                    return core.length >= 2 &&
+                        (other.main.startsWith(core) ||
+                         other.full.startsWith(core));
+                })) score += 6;
+                else if (parens.some(x => other.full.includes(x)))
+                    score += 3;
+            }
+            if (!score) {
+                tokens(a).forEach(x => tokens(b).forEach(y => {
+                    if (x === y) score = Math.max(score, 2);
+                    else if (x.includes(y) || y.includes(x))
+                        score = Math.max(score, 1);
+                }));
+            }
+            return score;
         };
         const dt = (project && project.directionTermini) || {};
         const ends = {
@@ -327,6 +370,32 @@ const GovData = (() => {
                     "已按起訖總站及站序選最接近一條，請核對時間表／車費。");
             chosen.push(pool[0]);
         });
+        /* 特別班次只有去程、回程係正常班次（2F st2）：
+           正常 GTFS route 嘅 seg1 對應去程、seg2 先係回程，
+           但每條 route 只歸一個方向時正常 route 會被棄，
+           回程時間表空白。缺方向時，揀一條未用而其 seg1
+           起訖同另一方向脗合嘅 route，只取佢 seg2 服務
+           缺方向（onlySeg），唔取 seg1 污染。 */
+        if (project && (project.layout === "dual" ||
+                project.layout === "special")) {
+            [1, 2].forEach(dir => {
+                if (chosen.some(x => x.dir === dir && !x.onlySeg)) return;
+                const opp = 3 - dir;
+                const pool = scored
+                    .filter(x => !chosen.some(c =>
+                        c.route.route_id === x.route.route_id))
+                    .sort((a, b) =>
+                        (opp === 1 ? b.s1 : b.s2) -
+                        (opp === 1 ? a.s1 : a.s2));
+                const best = pool[0];
+                const oppScore = best
+                    ? (opp === 1 ? best.s1 : best.s2) : 0;
+                if (best && oppScore >= 6)
+                    chosen.push({ route: best.route, dir: opp,
+                        score: oppScore, s1: best.s1, s2: best.s2,
+                        onlySeg: 2 });
+            });
+        }
         /* 單向／循環只用方向 1，唔畀回程走線污染 */
         const result = project && project.layout !== "dual" &&
                 project.layout !== "special"
@@ -354,14 +423,19 @@ const GovData = (() => {
            trip_id 最後一段是開車時間 HHMM */
         const fixed = { weekday: { 1: [], 2: [] }, saturday: { 1: [], 2: [] }, sunday: { 1: [], 2: [] } };
         const dirByRoute = {};
-        routeDirs.forEach(x => { dirByRoute[x.route.route_id] = x.dir; });
+        routeDirs.forEach(x => {
+            (dirByRoute[x.route.route_id] =
+                dirByRoute[x.route.route_id] || []).push(x);
+        });
         parseCsv(tripsText)
             .filter(t => t.route_id in dirByRoute)
             .forEach(t => {
+              dirByRoute[t.route_id].forEach(entry => {
                 const groups = classifyService(calendar[t.service_id]);
                 if (!groups.length) return;
                 const seg = t.trip_id.split("-")[1] === "2" ? 2 : 1;
-                const base = dirByRoute[t.route_id];
+                if (entry.onlySeg && seg !== entry.onlySeg) return;
+                const base = entry.dir;
                 const direction = base ? (seg === 1 ? base : 3 - base) : seg;
                 const f = freq[t.trip_id];
                 if (f) {
@@ -385,6 +459,7 @@ const GovData = (() => {
                             fixed[group][direction].push(time));
                     }
                 }
+              });
             });
 
         const titles = {
@@ -493,16 +568,24 @@ const GovData = (() => {
     async function loadFares(routeDirs, project) {
         const text = await fetchText(GTFS + "fare_attributes.txt");
         const dirByRoute = {};
-        routeDirs.forEach(x => { dirByRoute[x.route.route_id] = x.dir; });
+        routeDirs.forEach(x => {
+            (dirByRoute[x.route.route_id] =
+                dirByRoute[x.route.route_id] || []).push(x);
+        });
         const matrix = {};
         text.split("\n").forEach(line => {
             const parts = line.split(",");
             const id = parts[0].split("-");
             if (!(id[0] in dirByRoute)) return;
             const seg = Number(id[1]);
-            const base = dirByRoute[id[0]];
-            const direction = base ? (seg === 1 ? base : 3 - base) : seg;
-            matrix[`${direction}-${id[2]}-${id[3]}`] = parseFloat(parts[1]);
+            dirByRoute[id[0]].forEach(entry => {
+                if (entry.onlySeg && seg !== entry.onlySeg) return;
+                const base = entry.dir;
+                const direction = base
+                    ? (seg === 1 ? base : 3 - base) : seg;
+                matrix[`${direction}-${id[2]}-${id[3]}`] =
+                    parseFloat(parts[1]);
+            });
         });
         if (!Object.keys(matrix).length) return null;
 
