@@ -391,3 +391,30 @@ header { position: relative; }
 .pole-routes { width:100%; border-collapse:collapse; font-size:14px; margin-top:6px; }
 .pole-routes th, .pole-routes td { border:1px solid var(--border); padding:6px 8px; text-align:left; vertical-align:top; }
 .pole-routes th { font-weight:600; }
+
+/* 主頁四入口／站牌／鳴謝 */
+.back-home { margin:0 0 6px; font-size:14px; }
+.back-home a { color:#b02a2a; text-decoration:none; font-weight:700; }
+.home-container,.credits-container { max-width:1100px; }
+.home-header { margin:18px 0 16px; }
+.home-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+.home-card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px; color:var(--text); text-decoration:none; box-shadow:0 1px 3px rgba(0,0,0,.06); display:flex; flex-direction:column; }
+.home-card:hover { border-color:#b02a2a; }
+.home-card h2 { margin:10px 0 6px; font-size:22px; }
+.home-card p { margin:0 0 12px; color:var(--muted); font-size:14px; line-height:1.6; flex:1; }
+.home-art { width:100%; height:auto; border-radius:8px; }
+.home-enter { align-self:flex-start; background:#b02a2a; color:#fff; border-radius:6px; padding:7px 16px; font-size:15px; }
+#displayGate { border:1px solid var(--border); border-radius:10px; background:var(--card); color:var(--text); padding:18px; max-width:min(92vw,420px); }
+#displayGate p { line-height:1.7; margin:0 0 14px; }
+.stops-layout { display:flex; gap:18px; align-items:flex-start; margin-top:14px; }
+.stops-controls { flex:0 0 420px; max-width:420px; display:flex; flex-direction:column; gap:14px; }
+.stops-preview { flex:1; min-width:0; }
+.stops-preview canvas { width:100%; height:auto; display:block; }
+.credits-container .card { margin-bottom:14px; }
+.credits-list { margin:0; padding-left:20px; line-height:1.9; font-size:15px; }
+@media (max-width:900px){
+ .home-grid{grid-template-columns:1fr;}
+ .home-card{display:grid;grid-template-columns:110px 1fr;column-gap:12px;}
+ .home-card h2{margin-top:0}.home-art{grid-row:span 3}
+ .stops-layout{flex-direction:column}.stops-controls{flex:none;max-width:none;width:100%}
+}

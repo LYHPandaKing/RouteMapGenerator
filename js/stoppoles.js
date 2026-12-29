@@ -90,6 +90,7 @@
         if (e.tc.length > 1) {
             html += '<p class="hint">其他站名寫法：' + esc(e.tc.slice(1).join("、")) + "</p>";
         }
+        html += '<p><button type="button" class="pole-use">用此站柱生成站牌</button></p>';
         html += "<p>停靠路線 " + rows.length + " 條（方向／班次紀錄 " + e.r.length + " 筆）</p>";
         html += '<table class="pole-routes"><thead><tr>' +
             "<th>路線</th><th>往</th><th>車費</th><th>站序</th></tr></thead><tbody>";
@@ -106,6 +107,15 @@
         return html;
     }
 
+    function poleData(code, e) {
+        var seen = {}, list = [];
+        e.r.forEach(function (r) {
+            if (!seen[r[0]]) { seen[r[0]] = 1; list.push(r[0]); }
+        });
+        list.sort(compareRoutes);
+        return { code: code, tc: e.tc[0] || "", en: e.en || "",
+                 platform: e.p || "", routes: list };
+    }
     function run() {
         var query = input.value;
         if (!query.trim()) {
@@ -135,7 +145,8 @@
                 html += "</div><div id=\"poleDetail\"></div>";
                 result.innerHTML = html;
                 var detail = document.getElementById("poleDetail");
-                var show = function (i) { detail.innerHTML = renderPole(hits[i][0], hits[i][1]); };
+                var show = function (i) { detail.innerHTML = renderPole(hits[i][0], hits[i][1]);
+                    result._poleData = poleData(hits[i][0], hits[i][1]); };
                 result.querySelectorAll(".pole-item").forEach(function (btn) {
                     btn.addEventListener("click", function () {
                         show(parseInt(btn.getAttribute("data-pole"), 10));
@@ -144,12 +155,20 @@
                 show(0);
             } else {
                 result.innerHTML = html + renderPole(hits[0][0], hits[0][1]);
+                result._poleData = poleData(hits[0][0], hits[0][1]);
             }
         }).catch(function (e) {
             result.textContent = "載入站柱資料失敗：" + e.message + "。請稍後再試。";
         });
     }
 
+    result.addEventListener("click", function (ev) {
+        if (!ev.target.classList || !ev.target.classList.contains("pole-use")) return;
+        var detail = result.querySelector(".pole-detail");
+        if (!detail || !result._poleData) return;
+        document.dispatchEvent(new CustomEvent("pole-selected",
+            { detail: result._poleData }));
+    });
     button.addEventListener("click", run);
     input.addEventListener("keydown", function (ev) {
         if (ev.key === "Enter") run();

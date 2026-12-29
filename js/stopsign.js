@@ -1,0 +1,211 @@
+/* 站牌：圓形紅色舊款站牌生成（滿版 A4）。
+   款式按用家參考相片：紅圓牌、白格路線號、兩側直寫、
+   下方 BUS STOP／TERMINUS、站名牌上白下紅、右上角站柱編號。
+   舊款只顯示站柱編號，不顯示月台編號。 */
+(function () {
+    "use strict";
+    var canvas = document.getElementById("signCanvas");
+    if (!canvas) return;
+    var ctx = canvas.getContext("2d");
+    var W = canvas.width, H = canvas.height, MM = W / 210;
+    var logo = null;
+
+    function val(id) { return document.getElementById(id).value; }
+    function routes() {
+        return val("signRoutes").split(/\n+/).map(function (s) {
+            return s.trim().toUpperCase();
+        }).filter(Boolean);
+    }
+    function loadLogo() {
+        return fetch("assets/kmb-logo.svg").then(function (r) { return r.text(); })
+            .then(function (svg) {
+                var white = svg.replace(/fill:#[0-9a-fA-F]{6}/g, "fill:#ffffff");
+                return new Promise(function (res) {
+                    var img = new Image();
+                    img.onload = function () { logo = img; res(); };
+                    img.onerror = function () { res(); };
+                    img.src = "data:image/svg+xml;charset=utf-8," +
+                        encodeURIComponent(white);
+                });
+            }).catch(function () {});
+    }
+    function fitFont(text, maxW, base, weight, family) {
+        var size = base;
+        ctx.font = weight + " " + size + "px " + family;
+        while (size > 10 && ctx.measureText(text).width > maxW) {
+            size -= 2;
+            ctx.font = weight + " " + size + "px " + family;
+        }
+        return size;
+    }
+    /* 路線號：數字後字母約六成高、貼底線；整體貼下格線 */
+    function drawRoute(route, cx, bottom, maxW, maxH, color) {
+        var m = /^([A-Z]*)(\d+)([A-Z]*)$/.exec(route);
+        var fam = "'Archivo Narrow','Arial Narrow',sans-serif";
+        var size = maxH;
+        function widths(s) {
+            if (!m) {
+                ctx.font = "700 " + s + "px " + fam;
+                return ctx.measureText(route).width;
+            }
+            ctx.font = "700 " + s + "px " + fam;
+            var w = ctx.measureText(m[1] + m[2]).width;
+            ctx.font = "700 " + Math.round(s * 0.6) + "px " + fam;
+            return w + ctx.measureText(m[3]).width;
+        }
+        while (size > 12 && widths(size) > maxW) size -= 2;
+        ctx.fillStyle = color;
+        ctx.textBaseline = "alphabetic";
+        if (!m) {
+            ctx.font = "700 " + size + "px " + fam;
+            ctx.textAlign = "center";
+            ctx.fillText(route, cx, bottom);
+            return;
+        }
+        var total = widths(size), x = cx - total / 2;
+        ctx.textAlign = "left";
+        ctx.font = "700 " + size + "px " + fam;
+        ctx.fillText(m[1] + m[2], x, bottom);
+        x += ctx.measureText(m[1] + m[2]).width;
+        ctx.font = "700 " + Math.round(size * 0.6) + "px " + fam;
+        ctx.fillText(m[3], x, bottom);
+    }
+    function cellStyle(route) {
+        if (/^N\d/.test(route)) return { bg: "#111111", fg: "#ffffff" };
+        if (/^(P960|P968)$/.test(route)) return { bg: "#9a6248", fg: "#ffffff" };
+        return { bg: val("signCellColor"), fg: val("signRouteColor") };
+    }
+    function draw() {
+        var list = routes();
+        var terminus = val("signType") === "terminus";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+        /* 裁切記號 */
+        ctx.strokeStyle = "#bbbbbb"; ctx.lineWidth = 1;
+        [[8, 8], [W - 8, 8], [8, H - 8], [W - 8, H - 8]].forEach(function (p) {
+            ctx.beginPath();
+            ctx.moveTo(p[0] - 18, p[1]); ctx.lineTo(p[0] + 18, p[1]);
+            ctx.moveTo(p[0], p[1] - 18); ctx.lineTo(p[0], p[1] + 18);
+            ctx.stroke();
+        });
+        var cx = W / 2, cy = 108 * MM, R = 100 * MM;
+        ctx.fillStyle = val("signCircleColor");
+        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+        /* logo 全白，較貼白格、與圓頂留距離 */
+        if (logo) {
+            var lw = 66 * MM, lh = lw * 71 / 177;
+            ctx.drawImage(logo, cx - lw / 2, cy - 88 * MM, lw, lh);
+        }
+        /* 白格區 */
+        var cols = parseInt(val("signCols"), 10) ||
+            (list.length <= 4 ? 2 : list.length <= 9 ? 3 : list.length <= 16 ? 4 : 5);
+        var rows = Math.max(2, Math.ceil(Math.max(list.length, 1) / cols));
+        var gx = cx - 77 * MM, gw = 154 * MM;
+        var gy = cy - 52 * MM, gh = 96 * MM;
+        var titleH = 9 * MM;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(gx, gy, gw, gh);
+        ctx.fillStyle = "#111111";
+        ctx.font = "400 " + 6.5 * MM + "px 'Archivo Narrow',sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("ROUTE  NOS.  路線號", cx, gy + titleH / 2 + 1);
+        var cellW = gw / cols, cellH = (gh - titleH) / rows;
+        var fillRatio = cols <= 2 ? 0.82 : cols === 3 ? 0.90 : 0.96;
+        var hRatio = cols <= 2 ? 0.58 : cols === 3 ? 0.66 : 0.72;
+        for (var i = 0; i < cols * rows; i++) {
+            var x = gx + (i % cols) * cellW, y = gy + titleH + Math.floor(i / cols) * cellH;
+            var route = list[i];
+            if (route) {
+                var st = cellStyle(route);
+                ctx.fillStyle = st.bg;
+                ctx.fillRect(x, y, cellW, cellH);
+                drawRoute(route, x + cellW / 2, y + cellH - cellH * 0.06,
+                    cellW * fillRatio, cellH * hRatio, st.fg);
+            }
+            ctx.strokeStyle = "#333333"; ctx.lineWidth = 2;
+            ctx.strokeRect(x, y, cellW, cellH);
+        }
+        ctx.strokeRect(gx, gy, gw, gh);
+        ctx.beginPath(); ctx.moveTo(gx, gy + titleH);
+        ctx.lineTo(gx + gw, gy + titleH); ctx.stroke();
+        /* 兩側直寫，超貼白格與圓邊 */
+        var side = terminus ? "總站" : "巴士站";
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "700 " + 17 * MM + "px 'Noto Sans TC',sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        [gx - 11 * MM, gx + gw + 11 * MM].forEach(function (x) {
+            var chars = side.split("");
+            var startY = gy + gh / 2 - (chars.length - 1) * 11 * MM;
+            chars.forEach(function (ch, i) {
+                ctx.fillText(ch, x, startY + i * 22 * MM);
+            });
+        });
+        /* 下方英文 */
+        ctx.font = "700 " + 26 * MM + "px 'Archivo Narrow',sans-serif";
+        ctx.fillText(terminus ? "TERMINUS" : "BUS STOP", cx, gy + gh + 17 * MM);
+        /* 站名牌：上白下紅，右上角站柱編號 */
+        var px = cx - 78 * MM, pw = 156 * MM, py = cy + R + 8 * MM, ph = 48 * MM;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(px, py, pw, 11 * MM);
+        ctx.fillStyle = val("signPlateColor");
+        ctx.fillRect(px, py + 11 * MM, pw, ph - 11 * MM);
+        ctx.strokeStyle = "#999999"; ctx.lineWidth = 1.5;
+        ctx.strokeRect(px, py, pw, ph);
+        ctx.fillStyle = "#333333";
+        ctx.font = "400 " + 5 * MM + "px 'Archivo Narrow',sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillText(val("signPole").trim(), px + pw - 4 * MM, py + 5.5 * MM);
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        var tc = val("signTc").trim();
+        var tcFam = "'TW-Kai','DFKai-SB','KaiTi','Noto Serif TC',serif";
+        var spaced = tc.split("").join("  ");
+        var tcSize = fitFont(spaced, pw - 10 * MM, 16 * MM, "400", tcFam);
+        ctx.font = "400 " + tcSize + "px " + tcFam;
+        ctx.fillText(spaced, cx, py + 24 * MM);
+        var en = val("signEn").trim().toUpperCase();
+        var enSize = fitFont(en, pw - 10 * MM, 10 * MM, "700",
+            "'Archivo Narrow',sans-serif");
+        ctx.font = "700 " + enSize + "px 'Archivo Narrow',sans-serif";
+        ctx.fillText(en, cx, py + 40 * MM);
+    }
+    ["signType", "signTc", "signEn", "signPole", "signRoutes", "signCols",
+     "signCircleColor", "signPlateColor", "signCellColor", "signRouteColor"
+    ].forEach(function (id) {
+        document.getElementById(id).addEventListener("input", draw);
+        document.getElementById(id).addEventListener("change", draw);
+    });
+    document.addEventListener("pole-selected", function (ev) {
+        var d = ev.detail;
+        document.getElementById("signTc").value = d.tc || "";
+        document.getElementById("signEn").value = (d.en || "").toUpperCase();
+        document.getElementById("signPole").value = d.code || "";
+        document.getElementById("signRoutes").value = d.routes.join("\n");
+        draw();
+        canvas.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    document.getElementById("signDownload").addEventListener("click", function () {
+        draw();
+        var a = document.createElement("a");
+        a.download = "stop-sign-" + (val("signPole").trim() || "manual") + ".png";
+        a.href = canvas.toDataURL("image/png");
+        a.click();
+    });
+    document.getElementById("signPrint").addEventListener("click", function () {
+        draw();
+        var win = window.open("", "_blank");
+        if (!win) return;
+        win.document.write("<title>站牌列印</title><style>@page{size:A4 portrait;margin:0}" +
+            "body{margin:0}img{width:210mm;height:297mm;display:block}</style>" +
+            '<img src="' + canvas.toDataURL("image/png") + '">');
+        win.document.close();
+        win.focus();
+        setTimeout(function () { win.print(); }, 400);
+    });
+    if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () { loadLogo().then(draw); });
+    } else {
+        loadLogo().then(draw);
+    }
+    draw();
+})();

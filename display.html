@@ -237,6 +237,7 @@
   <button id="ctlToggle" type="button" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L14.9 3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.4 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
   <div class="ctl-body">
     <div class="ctl-row ctl-row-nav">
+      <button id="backHomeBtn" type="button">主頁</button>
       <button id="dirBtn" type="button">方向：去程</button>
       <button id="prevBtn" type="button">上一站</button>
       <button id="nextBtn" type="button">下一站</button>
@@ -276,9 +277,9 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
-<script src="js/eta.js?v=413"></script>
-<script src="js/led.js?v=413"></script>
-<script src="js/tts.js?v=413"></script>
+<script src="js/eta.js?v=414"></script>
+<script src="js/led.js?v=414"></script>
+<script src="js/tts.js?v=414"></script>
 <script>
 "use strict";
 var project = null;
@@ -586,7 +587,7 @@ function groupMinMs(g) {
 var loopChimeAudio = null, loopChimeUnlocked = false;
 function loopChime() {
   if (!loopChimeAudio) {
-    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=413");
+    loopChimeAudio = new Audio("assets/loop-dingdong.mp3?v=414");
     loopChimeAudio.preload = "auto";
   }
   return loopChimeAudio;
@@ -3920,6 +3921,7 @@ if (window.LocalTts) {
   applyTts();
 }
 document.getElementById("updateDataBtn").addEventListener("click", applyDataUpdate);
+document.getElementById("backHomeBtn").addEventListener("click", function(){ location.href="index.html"; });
 if (displayChannel) {
   displayChannel.onmessage = function (e) {
     if (e.data && e.data.savedAt &&
@@ -4164,7 +4166,23 @@ if ("mediaSession" in navigator) {
 (async function init() {
   try {
     var m = location.hash.match(/#p=([gr]\.[A-Za-z0-9_-]+)/);
-    if (!m) throw new Error("no data");
+    if (!m) {
+      /* 主頁「報站」入口：無分享連結時用路線圖草稿／最新同步資料 */
+      var cand = null;
+      ["rmg-display-latest-v1", "rmg-draft-v1"].forEach(function (k) {
+        try {
+          var o = JSON.parse(localStorage.getItem(k) || "null");
+          if (o && o.project && o.project.routeNo &&
+              ((o.project.outbound || []).length ||
+               (o.project.inbound || []).length) &&
+              (!cand || (o.savedAt || 0) > (cand.savedAt || 0))) cand = o;
+        } catch (e) {}
+      });
+      if (!cand) throw new Error("no data");
+      project = cand.project;
+      document.title = (project.routeNo || "") + " 乘車顯示";
+      loadStops(); render(); return;
+    }
     var dm = location.hash.match(/&d=([A-Za-z0-9-]+)/);
     if (dm) displaySessionId = dm[1];
     var am = location.hash.match(/&at=(\d+)/);

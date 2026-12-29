@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>站牌（非官方）</title>
+<meta name="description" content="以站名、月台編號或站柱編號整合停靠路線，手動調整後列印圓形站牌。非官方工具。">
+<link rel="stylesheet" href="style.css?v=414">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;700&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
+<script>
+(function(){var s=null;try{s=localStorage.getItem("rmg-theme")}catch(e){}
+var d=s?s==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;
+document.documentElement.dataset.theme=d?"dark":"light";})();
+</script>
+</head>
+<body>
+<div class="container">
+<header>
+<p class="back-home"><a href="index.html">← 主頁</a></p>
+<h1>站牌</h1>
+<p class="subtitle">搜尋站柱整合路線，或手動填入，調整佈局及顏色後列印。舊款圓形站牌只顯示站柱編號，不顯示月台編號。</p>
+</header>
+<div class="stops-layout">
+<div class="stops-controls">
+<section class="card">
+<h2>搜尋站柱</h2>
+<p class="hint">輸入站名、月台編號（例如 KA522）或站柱編號（例如 MU03-S-1050-0），整合同一站柱／月台停靠的九巴、龍運路線。資料每日由九巴官方路線搜尋及開放數據整理；港島段部分站柱官方未有月台編號。</p>
+<div class="pole-search-row">
+<input id="poleSearch" type="search" placeholder="站名／KA522／MU03-S-1050-0" aria-label="搜尋站名、月台編號或站柱編號">
+<button type="button" id="poleSearchBtn">搜尋</button>
+</div>
+<div id="poleResult" class="status"></div>
+</section>
+<section class="card">
+<h2>手動填入及調整</h2>
+<label class="field-label" for="signType">站牌類型</label>
+<select id="signType"><option value="stop">巴士站 BUS STOP</option><option value="terminus">總站 TERMINUS</option></select>
+<label class="field-label" for="signTc">中文站名</label>
+<input id="signTc" type="text" value="旺角街市">
+<label class="field-label" for="signEn">英文站名</label>
+<input id="signEn" type="text" value="MONGKOK MARKET COMPLEX">
+<label class="field-label" for="signPole">站柱編號</label>
+<input id="signPole" type="text" value="AR01-W-1750-0">
+<label class="field-label" for="signRoutes">路線號（每行一條；通宵線自動黑格）</label>
+<textarea id="signRoutes" rows="6">66X
+72X
+87A
+87B
+887</textarea>
+<label class="field-label" for="signCols">格數欄位</label>
+<select id="signCols"><option value="0">自動</option><option value="2">2 欄</option><option value="3">3 欄</option><option value="4">4 欄</option><option value="5">5 欄</option></select>
+<div class="row wrap">
+<label>圓牌顏色 <input id="signCircleColor" type="color" value="#c8102e"></label>
+<label>站名牌顏色 <input id="signPlateColor" type="color" value="#c8102e"></label>
+<label>格底色 <input id="signCellColor" type="color" value="#ffffff"></label>
+<label>路線字色 <input id="signRouteColor" type="color" value="#111111"></label>
+</div>
+<p class="hint">中文站名以楷體顯示（裝置有楷體時）並以明體後備；英文及路線號用 Archivo Narrow。列印為滿版 A4 直向。</p>
+<div class="row">
+<button type="button" id="signDownload" class="primary">下載 PNG</button>
+<button type="button" id="signPrint">列印</button>
+</div>
+</section>
+</div>
+<main class="stops-preview">
+<div class="canvas-wrapper"><canvas id="signCanvas" width="1240" height="1754" aria-label="站牌預覽"></canvas></div>
+</main>
+</div>
+<footer><p>非官方工具。站牌款式按用家提供的參考相片復刻，只供參考。</p></footer>
+</div>
+<script src="js/stoppoles.js?v=414"></script>
+<script src="js/stopsign.js?v=414"></script>
+</body>
+</html>
