@@ -238,6 +238,19 @@ const GovData = (() => {
         let candidates = routes.filter(r =>
             r.route_short_name.toUpperCase() === routeNo &&
             agencyIdsFor(project).includes(r.agency_id));
+        /* 專線小巴 variantId 就係 GTFS route_id（781/781
+           精確對應），直接用，唔好靠站名評分揀錯變體。 */
+        if (project && project.company === "GMB") {
+            const ids = [project.variantId, project.variantIdInbound]
+                .map(x => String(x || "").split("-")[0]).filter(Boolean);
+            const exact = candidates.find(r => ids.includes(r.route_id));
+            if (exact) {
+                const result = [{ route: exact, dir: 1, score: 999,
+                    s1: 999, s2: 999 }];
+                result.warnings = [];
+                return result;
+            }
+        }
         const circ = candidates.filter(r =>
             /[（(]循環線[）)]/.test(r.route_long_name || ""));
         const nonCirc = candidates.filter(r =>
@@ -334,7 +347,7 @@ const GovData = (() => {
             const first = parts[0] || longName;
             const last = parts[parts.length - 1] || "";
             const remark = [...longName.matchAll(
-                /[（(](經|不經)([^）)]+)[）)]/g)];
+                /[（(](經|不經|途經)([^）)]+)[）)]/g)];
             const specialMark = /特別|繁忙|早上|傍晚|深夜/.test(longName);
             const scoreFor = dir => {
                 let score = matchScore(first, ends[dir][0]) * 2 +
@@ -343,7 +356,7 @@ const GovData = (() => {
                 remark.forEach(m => {
                     const place = norm(m[2]);
                     const present = place && stops.includes(place);
-                    if (m[1] === "經") score += present ? 3 : -3;
+                    if (m[1] !== "不經") score += present ? 3 : -3;
                     else score += present ? -3 : 1;
                 });
                 const st = Number(dir === 1
@@ -647,6 +660,11 @@ const GovData = (() => {
             const seg = Number(id[1]);
             dirByRoute[id[0]].forEach(entry => {
                 if (entry.onlySeg && seg !== entry.onlySeg) return;
+                /* 雙 entry 入選（去／回各一條變體）時每條只取
+                   seg1 服務其意圖方向；展開對面 seg 會同另一條
+                   逐格覆寫、拼出混合矩陣。單 entry 先展開兩 seg。 */
+                if (!entry.onlySeg && routeDirs.length > 1 && seg !== 1)
+                    return;
                 const base = entry.dir;
                 const direction = base
                     ? (seg === 1 ? base : 3 - base) : seg;
@@ -738,7 +756,7 @@ const GovData = (() => {
         });
         if (fullFare > 0)
             rows.push({ tc: "全程", en: "Full Fare",
-                amount: `$${fullFare}`, sort: 0, direction: 0 });
+                amount: `$${fullFare.toFixed(1)}`, sort: 0, direction: 0 });
         directions.forEach(direction => {
             const data = seriesByDir[direction];
             if (!data) return;
@@ -781,19 +799,25 @@ const GovData = (() => {
                         "在目前站序找不到對應站，已略過，請核對。");
                     return;
                 }
+                /* 循環線第一程分段往循環點、過循環點後往總站；
+                   一律寫往總站會令第一程收費行目的地錯誤。 */
+                const rowDest = circular && !circSingleColumn &&
+                    seq <= outStops.length && project.terminusBottom &&
+                    project.terminusBottom.tc
+                    ? project.terminusBottom : destTerminus;
                 if (project.fareMode === "dual" &&
                     project.layout !== "single" && !circular) {
                     rows.push({
                         tc: `${stop.tc} <-> ${destTerminus.tc}`,
                         en: `${stop.en || ""} <-> ${destTerminus.en || ""}`,
-                        amount: `$${price}`,
+                        amount: `$${price.toFixed(1)}`,
                         sort: direction * 1000 + seq, direction
                     });
                 } else {
                     rows.push({
-                        tc: `由${stop.tc}往${destTerminus.tc}`,
-                        en: `From ${stop.en || ""} to ${destTerminus.en || ""}`,
-                        amount: `$${price}`,
+                        tc: `由${stop.tc}往${rowDest.tc}`,
+                        en: `From ${stop.en || ""} to ${rowDest.en || ""}`,
+                        amount: `$${price.toFixed(1)}`,
                         sort: direction * 1000 + seq, direction
                     });
                 }
