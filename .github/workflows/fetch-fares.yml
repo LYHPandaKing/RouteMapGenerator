@@ -27,5 +27,9 @@ jobs:
             echo "no change"
           else
             git commit -m "Update interchange and section fare snapshot"
+            for attempt in 1 2 3; do
+              if git push; then exit 0; fi
+              git pull --rebase origin main
+            done
             git push
           fi
