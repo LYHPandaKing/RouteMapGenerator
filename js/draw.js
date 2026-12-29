@@ -2389,9 +2389,9 @@ function ncInterchangeModel(project) {
     });
     return { rows, terms, height: height + 12 };
 }
-/* 夜水晶高度：介乎舊款 1320 與 2000 之間，按內容動態決定。
+/* 夜水晶高度：介乎舊款 1320 與 2640 之間，按內容動態決定。
    高度計算與繪圖共用同一行高／備註／轉乘量度，不靜默截走。 */
-const NC_MIN_H = 1320, NC_MAX_H = 2000, NC_IDEAL_ROW_H = 38;
+const NC_MIN_H = 1320, NC_MAX_H = 2640, NC_IDEAL_ROW_H = 38;
 function ncTimetableHeight(groups, ttRowH) {
     if (!groups.length) return 58 + 44;
     return 58 + groups.reduce((n, s) =>
