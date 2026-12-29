@@ -109,6 +109,10 @@ function defaultProject() {
         outboundServiceType: "",
         inboundVariantId: "",
         inboundServiceType: "",
+        /* 班次描述（專線小巴 description，如正常班次／繁忙
+           時間服務）：GTFS 配對判別同起訖多變體用 */
+        variantDescription: "",
+        variantDescriptionInbound: "",
         layout: "dual",          /* dual | single | circular */
         mapStyle: "classic",     /* 路線圖款式註冊表 id，見 draw.js */
         directionsSwapped: false, /* 頂底互換後去回程與公司 API 方向相反 */
@@ -542,10 +546,18 @@ function splitCircular(stops, loopStopName) {
     const outbound = entries.slice(0, idx + 1);
     let inbound = entries.slice(idx);
     /* 尾站通常重複總站，剔除 */
-    if (inbound.length > 1 &&
-        inbound[inbound.length - 1].stopId &&
-        inbound[inbound.length - 1].stopId === entries[0].stopId) {
-        inbound = inbound.slice(0, -1);
+    if (inbound.length > 1) {
+        const tail = inbound[inbound.length - 1], head = entries[0];
+        const sameId = tail.stopId && head.stopId &&
+            String(tail.stopId) === String(head.stopId);
+        /* 首尾同名不同 id（嶼巴／港鐵巴士／小巴常見）：
+           名稱相同加座標相近亦係同一總站，尾站要剔除，
+           否則夜水晶頂部重複開出站。 */
+        const sameNameNear = tail.tc && tail.tc === head.tc &&
+            (tail.lat == null || head.lat == null ||
+             Math.hypot((tail.lat - head.lat) * 111000,
+                 (tail.long - head.long) * 102000) <= 400);
+        if (sameId || sameNameNear) inbound = inbound.slice(0, -1);
     }
     return { outbound, inbound, loopIndex: idx, loopSource };
 }
@@ -617,7 +629,7 @@ function parseFares(text) {
 /* 英文站名正常大小寫（API 回全大階）；總站橫額維持全大階 */
 function titleCaseEn(en) {
     const keep = new Set(["BBI", "MTR", "KMB", "HK", "NT", "UK", "PH",
-        "HSBC", "ATM", "TVB", "RTHK", "HKU", "CUHK", "HKUST", "LRT"]);
+        "HSBC", "ATM", "TVB", "RTHK", "HKU", "CUHK", "HKUST", "LRT", "DB", "LR", "HZMB"]);
     return (en || "").toLowerCase().replace(/'s\b/g, "\u0001")
         .replace(/[a-z]+/g, word => {
         const upper = word.toUpperCase();

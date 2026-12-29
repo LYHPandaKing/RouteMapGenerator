@@ -183,6 +183,9 @@ function sanitizeProjectData(input, options) {
         outboundServiceType: cleanId(input.outboundServiceType),
         inboundVariantId: cleanId(input.inboundVariantId),
         inboundServiceType: cleanId(input.inboundServiceType),
+        variantDescription: cleanString(input.variantDescription, "", 200),
+        variantDescriptionInbound: cleanString(
+            input.variantDescriptionInbound, "", 200),
         directionsSwapped: cleanBool(input.directionsSwapped,
             base.directionsSwapped),
         layout: cleanEnum(input.layout,

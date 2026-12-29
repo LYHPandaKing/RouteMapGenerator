@@ -219,7 +219,7 @@ const GovData = (() => {
                     /* 只剔走經／不經／以…為終點等備註括號，
                        保留（永和街）（又一城）等循環點地名 */
                     dest_tc: (parts[parts.length - 1] || "").trim()
-                        .replace(/[（(](?:經|不經|以)[^）)]*[）)]\s*$/, "")
+                        .replace(/[（(][^）)]*(?:經|不經|以[^）)]*為終點站|星期|繁忙|特別|班次|早上|傍晚|深夜)[^）)]*[）)]\s*$/, "")
                         .trim()
                 };
             });
@@ -351,6 +351,26 @@ const GovData = (() => {
                     : (project.serviceTypeInbound ||
                         project.inboundServiceType)) || 1;
                 if (specialMark) score += st > 1 ? 2 : -2;
+                /* 班次描述判別（專線小巴）：description 原文
+                   出現在 GTFS long name 是近乎完美判別器；
+                   用家揀特別班次時不可偏向正常班次。 */
+                const desc = String(dir === 1
+                    ? (project.variantDescription || "")
+                    : (project.variantDescriptionInbound || "")).trim();
+                if (desc && desc !== "正常班次") {
+                    if (longName.includes(desc)) score += 12;
+                    else if (specialMark || remark.length) score -= 2;
+                    else score -= 6;
+                } else if (desc === "正常班次") {
+                    /* 常規班次優先：經X／特別變體不可只靠
+                       「經」備註 +3 搶走常規全日時間表
+                       （NLB 1／11、城巴 110 週末變體）。 */
+                    if (!specialMark && !remark.length) score += 5;
+                    else score -= 3;
+                } else if (!specialMark && !remark.length &&
+                    Number.isFinite(st) && st <= 1) {
+                    score += 4;
+                }
                 return score;
             };
             const s1 = scoreFor(1), s2 = scoreFor(2);
@@ -359,17 +379,40 @@ const GovData = (() => {
         }).filter(x => x.score > 0 || candidates.length === 1);
         const chosen = [];
         const warnings = [];
-        [1, 2].forEach(dir => {
-            const pool = scored.filter(x => x.dir === dir)
-                .sort((a, b) => b.score - a.score);
-            if (!pool.length) return;
-            if (pool.length > 1 && pool[0].score - pool[1].score <= 1)
-                warnings.push(
-                    `運輸署數據有多條相近走線（${pool.slice(0, 3)
-                        .map(x => x.route.route_long_name).join("；")}），` +
-                    "已按起訖總站及站序選最接近一條，請核對時間表／車費。");
-            chosen.push(pool[0]);
-        });
+        /* 先以「一條 GTFS route 覆蓋成個選擇」為單位：
+           逐方向各自選會靜默拼接兩條走線（NLB 1／11、
+           3M 左右欄來自不同變體）。同一 route 兩方向
+           分數都合理時優先用同一條。 */
+        const dualLayout = project && (project.layout === "dual" ||
+            project.layout === "special");
+        const byRoute = scored.slice().sort((a, b) =>
+            (b.s1 + b.s2) - (a.s1 + a.s2));
+        const bestS1 = Math.max(...scored.map(x => x.s1), -Infinity);
+        const bestS2 = Math.max(...scored.map(x => x.s2), -Infinity);
+        const singleRoute = dualLayout && byRoute.length &&
+            byRoute[0].s1 >= 6 && byRoute[0].s2 >= 6 &&
+            byRoute[0].s1 >= bestS1 && byRoute[0].s2 >= bestS2
+            ? byRoute[0] : null;
+        if (singleRoute) {
+            chosen.push({ ...singleRoute, dir: 1, score: singleRoute.s1 });
+        } else {
+            [1, 2].forEach(dir => {
+                const pool = scored.filter(x => x.dir === dir)
+                    .sort((a, b) => b.score - a.score);
+                if (!pool.length) return;
+                if (pool.length > 1 && pool[0].score - pool[1].score <= 1)
+                    warnings.push(
+                        `運輸署數據有多條相近走線（${pool.slice(0, 3)
+                            .map(x => x.route.route_long_name).join("；")}），` +
+                        "已按起訖總站及站序選最接近一條，請核對時間表／車費。");
+                chosen.push(pool[0]);
+            });
+            const routeIds = [...new Set(chosen.map(
+                x => x.route.route_id))];
+            if (dualLayout && routeIds.length > 1)
+                warnings.push("運輸署數據去／回程來自不同走線變體，" +
+                    "已按起訖總站及站序配對，請核對時間表／車費。");
+        }
         /* 特別班次只有去程、回程係正常班次（2F st2）：
            正常 GTFS route 嘅 seg1 對應去程、seg2 先係回程，
            但每條 route 只歸一個方向時正常 route 會被棄，
@@ -380,6 +423,14 @@ const GovData = (() => {
                 project.layout === "special")) {
             [1, 2].forEach(dir => {
                 if (chosen.some(x => x.dir === dir && !x.onlySeg)) return;
+                /* 已選常規 route 本身有齊兩 seg，不可再用
+                   另一變體 onlySeg 補入造成重複班次（NLB 1）；
+                   只有已選係特別／經備註變體先需要補。 */
+                const existing = chosen.find(x => !x.onlySeg);
+                if (existing &&
+                    !/特別|繁忙|早上|傍晚|深夜|經|不經/.test(
+                        existing.route.route_long_name || ""))
+                    return;
                 const opp = 3 - dir;
                 const pool = scored
                     .filter(x => !chosen.some(c =>
@@ -390,17 +441,33 @@ const GovData = (() => {
                 const best = pool[0];
                 const oppScore = best
                     ? (opp === 1 ? best.s1 : best.s2) : 0;
-                if (best && oppScore >= 6)
+                if (best && oppScore >= 6) {
                     chosen.push({ route: best.route, dir: opp,
                         score: oppScore, s1: best.s1, s2: best.s2,
                         onlySeg: 2 });
+                    warnings.push("運輸署數據其中一個方向來自另一走線變體" +
+                        `（${best.route.route_long_name}），請核對時間表／車費。`);
+                }
             });
         }
-        /* 單向／循環只用方向 1，唔畀回程走線污染 */
-        const result = project && project.layout !== "dual" &&
-                project.layout !== "special"
-            ? chosen.filter(x => x.dir === 1).slice(0, 1)
-            : chosen;
+        /* 單向／循環只用一條 route，唔畀回程走線污染；
+           但 GTFS long name 方向與 project 相反時 route
+           會被歸 dir2，整條丟棄會配不到（XB2 反方向、
+           K51-2、K18）。單向取其 seg2 對應本方向；
+           循環取 seg1 全程並翻轉方向對應。 */
+        let result = chosen;
+        if (project && project.layout !== "dual" &&
+                project.layout !== "special") {
+            const dir1 = chosen.filter(x => x.dir === 1);
+            if (dir1.length) result = dir1.slice(0, 1);
+            else {
+                const dir2 = chosen.filter(x => x.dir === 2);
+                result = dir2.slice(0, 1).map(x =>
+                    project.layout === "circular"
+                        ? { ...x, dir: 1 }
+                        : { ...x, onlySeg: 2 });
+            }
+        }
         result.warnings = warnings;
         return result;
     }

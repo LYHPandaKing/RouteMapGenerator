@@ -157,9 +157,13 @@ const BusApi = (() => {
                     pairId: String(r.route_id),
                     orig_tc: d.orig_tc, orig_en: d.orig_en,
                     dest_tc: d.dest_tc, dest_en: d.dest_en,
+                    description_tc: String(r.description_tc || "").trim(),
+                    circular: /循環/.test(r.description_tc || "") ||
+                        /循環線/.test(d.dest_tc || ""),
                     regionLabel: GMB_REGIONS[region] +
-                        (r.description_tc && r.description_tc !== "正常班次"
-                            ? `・${r.description_tc}` : "")
+                        (String(r.description_tc || "").trim() &&
+                         String(r.description_tc || "").trim() !== "正常班次"
+                            ? `・${String(r.description_tc).trim()}` : "")
                 })));
             } catch (e) {
                 regionErrors.push({ region, message: e.message });
@@ -180,7 +184,10 @@ const BusApi = (() => {
             if (regionErrors.length === Object.keys(GMB_REGIONS).length)
                 throw new Error(lastPartialError.message + "，請稍後再試。");
         }
-        return results.flat();
+        /* 正常班次排先，避免搜尋預設揀中特別／通宵班次 */
+        return results.flat().sort((a, b) =>
+            ((a.description_tc && a.description_tc !== "正常班次") ? 1 : 0) -
+            ((b.description_tc && b.description_tc !== "正常班次") ? 1 : 0));
     }
 
     /* 港鐵巴士：官方 CSV（opendata.mtr.com.hk）冇 CORS，
@@ -253,6 +260,14 @@ const BusApi = (() => {
                     orig_en: dir === "O" ? nameEn[0] : (nameEn[1] || nameEn[0]),
                     dest_tc: dir === "O" ? (nameTc[1] || "") : nameTc[0],
                     dest_en: dir === "O" ? (nameEn[1] || "") : nameEn[0],
+                    circular: r.IS_CIRCULAR === "1" ||
+                        /循環線/.test(r.ROUTE_NAME_CHI || ""),
+                    loop_tc: dir === "O"
+                        ? String(nameTc[1] || "").replace(/[（(]循環線[）)]/g, "").trim()
+                        : nameTc[0],
+                    loop_en: dir === "O"
+                        ? String(nameEn[1] || "").replace(/\(Circular\)/i, "").trim()
+                        : nameEn[0],
                     regionLabel: r.REFERENCE_ID !== r.ROUTE_ID
                         ? r.ROUTE_NAME_CHI : ""
                 }));
@@ -299,9 +314,16 @@ const BusApi = (() => {
        pairId 以無方向的起訖組合識別，令去回程正確配對。 */
     function nlbVariants(matches) {
         const splitName = (name, isEn) => {
-            const parts = String(name || "")
-                .split(isEn ? /\s*(?:>|→|\bto\b)\s*/i : /\s*(?:>|→|至)\s*/)
+            /* 只以 >／→ 切分：括號內「至水口／to ...」是
+               備註，以至／to 再切會截斷目的地（4 號
+               梅窩碼頭 > 塘福 (至水口) 變「塘福 (」）。 */
+            let parts = String(name || "")
+                .split(/\s*(?:>|→)\s*/)
                 .map(x => x.trim()).filter(Boolean);
+            if (parts.length < 2)
+                parts = String(name || "")
+                    .split(isEn ? /\s+to\s+/i : /至/)
+                    .map(x => x.trim()).filter(Boolean);
             return { orig: parts[0] || "", dest: parts[1] || "" };
         };
         const explicitBound = r => {
@@ -313,12 +335,18 @@ const BusApi = (() => {
             if (["I", "INBOUND", "2", "回程"].includes(value)) return "I";
             return null;
         };
+        const stripRemark = t => String(t || "").replace(
+            /[（(](?:特快|循環線|經|不經|特別|繁忙|早上|傍晚|深夜)[^）)]*[）)]/g,
+            "").trim();
         const records = matches.map(r => {
             const tc = splitName(r.routeName_c, false);
             const en = splitName(r.routeName_e, true);
             const flags = `${r.overnightRoute ? "N" : ""}` +
                 `${r.specialRoute ? "S" : ""}`;
-            const termini = [tc.orig, tc.dest].sort().join("|");
+            /* pairId 剝走備註括號：XB2 兩方向（特快）位置
+               不對稱，原文組 pairId 令兩條都判去程、無回程。 */
+            const termini = [stripRemark(tc.orig),
+                stripRemark(tc.dest)].sort().join("|");
             return {
                 raw: r, tc, en, flags,
                 explicit: explicitBound(r),
@@ -337,9 +365,12 @@ const BusApi = (() => {
                 if (!first) {
                     groupFirst.set(rec.pairId, rec);
                     bound = "O";
-                } else if (rec.tc.orig === first.tc.dest &&
-                    rec.tc.dest === first.tc.orig &&
-                    rec.tc.orig !== rec.tc.dest) {
+                } else if (stripRemark(rec.tc.orig) ===
+                        stripRemark(first.tc.dest) &&
+                    stripRemark(rec.tc.dest) ===
+                        stripRemark(first.tc.orig) &&
+                    stripRemark(rec.tc.orig) !==
+                        stripRemark(rec.tc.dest)) {
                     bound = "I";
                 } else {
                     /* 與首條同向：另一班次的去程，不是回程 */
@@ -365,14 +396,41 @@ const BusApi = (() => {
     async function getRouteVariantsInner(company, routeNo) {
         if (company === "DB") {
             const list = await dbData();
-            return list.filter(r => r.route === routeNo).map(r => ({
-                bound: r.dir === "1" ? "O" : "I",
-                service_type: r.long, pairId: r.long,
-                orig_tc: r.stops[0].tc, orig_en: r.stops[0].en || "",
-                dest_tc: r.stops[r.stops.length - 1].tc,
-                dest_en: r.stops[r.stops.length - 1].en || "",
-                regionLabel: r.long
-            }));
+            /* 起訖用 long 路線名（愉景灣／東涌／機場），
+               不可用首尾站級長名（東涌站巴士總站非專營巴士
+               落客區）；循環標記亦在 long 內，必須解析，
+               否則 DB02R 被判單向、標題目的地變開出總站。 */
+            const dbEn = { "愉景灣": "Discovery Bay",
+                "愉景灣北（近社區會堂）": "Discovery Bay North",
+                "愉景灣(遊艇徑)": "Discovery Bay (Marina Drive)",
+                "愉景灣北廣場": "Discovery Bay North Plaza",
+                "東涌": "Tung Chung", "機場": "Airport",
+                "中環 (中環３號碼頭)": "Central (Pier No. 3)",
+                "欣澳": "Sunny Bay",
+                "港珠澳大橋香港口岸": "HZMB Hong Kong Port" };
+            return list.filter(r => r.route === routeNo).map(r => {
+                const parts = String(r.long || "").split(/\s+-\s+/);
+                const circular = /循環線/.test(r.long || "");
+                const cleanEnd = t => String(t || "")
+                    .replace(/[（(]循環線[）)]/g, "")
+                    .replace(/[（(]經[^）)]*[）)]/g, "").trim();
+                const first = cleanEnd(parts[0]);
+                const last = cleanEnd(parts[parts.length - 1]);
+                const outbound = r.dir === "1";
+                return {
+                    bound: outbound ? "O" : "I",
+                    service_type: r.long, pairId: r.long,
+                    circular,
+                    loop_tc: last, loop_en: dbEn[last] || "",
+                    orig_tc: outbound ? first : last,
+                    orig_en: dbEn[outbound ? first : last] ||
+                        r.stops[0].en || "",
+                    dest_tc: outbound ? last : first,
+                    dest_en: dbEn[outbound ? last : first] ||
+                        r.stops[r.stops.length - 1].en || "",
+                    regionLabel: r.long
+                };
+            });
         }
         if (company === "MTR") return mtrVariants(routeNo);
         if (company === "GMB") return gmbVariants(routeNo);
@@ -570,7 +628,12 @@ const BusApi = (() => {
                 `https://data.etagmb.gov.hk/route-stop/${routeId}/${seq}`)).data;
             const stops = (data.route_stops || []).slice()
                 .sort((a, b) => a.stop_seq - b.stop_seq);
-            return Promise.all(stops.map(async s => {
+            const out = new Array(stops.length);
+            let nextStop = 0;
+            const worker = async () => {
+              while (nextStop < stops.length) {
+                const idx = nextStop++;
+                const s = stops[idx];
                 let lat, long;
                 if (gmbStopCache.has(s.stop_id)) {
                     ({ lat, long } = gmbStopCache.get(s.stop_id));
@@ -584,9 +647,14 @@ const BusApi = (() => {
                     } catch (e) { /* 座標失敗不阻擋，亦不快取失敗，下次可重試 */ }
                 }
                 const coord = normalizeStopCoord(lat, long);
-                return { id: String(s.stop_id), tc: s.name_tc,
+                out[idx] = { id: String(s.stop_id), tc: s.name_tc,
                     en: s.name_en, lat: coord.lat, long: coord.long };
-            }));
+              }
+            };
+            /* 逐站座標並行上限 8，避免一次開 47 個請求 */
+            await Promise.all(Array.from(
+                { length: Math.min(8, stops.length) }, worker));
+            return out;
         }
         if (company === "CTB") {
             const sorted = await ctbRouteStops(routeNo, bound);

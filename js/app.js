@@ -70,10 +70,11 @@ function applyCompanyPreset(p, key) {
 }
 /* 九巴開放數據合併龍運：龍運機場／北大嶼山路線編號特徵 */
 function isLwbRoute(routeNo) {
+    if (/^(X42C|X42P|N64P)$/.test(routeNo)) return false;
     return /^(A|E|NA)\d/.test(routeNo) ||
         /^S(1|64)/.test(routeNo) || /^R(8|33|42)$/.test(routeNo) ||
-        /^X(1|33|36|40|42|43|47)/.test(routeNo) ||
-        /^N(42|64)/.test(routeNo);
+        /^X(1|33|36|40|43|47)/.test(routeNo) ||
+        /^N(30|31|42|64)/.test(routeNo);
 }
 
 /* 營運公司代碼對應：company 為搜尋／實時到站／運輸署查詢所用代碼，
@@ -311,10 +312,16 @@ function syncNightCrystalUI() {
         return el;
     };
     const circular = APP.project.layout === "circular";
+    const single = APP.project.layout === "single";
     const dirWrap = $("ncDirectionWrap");
     const circWrap = $("ncCircularWrap");
-    if (dirWrap) dirWrap.hidden = circular;
-    if (circWrap) circWrap.hidden = !circular;
+    /* 循環線全程一張、單向只有一個方向，都無去／回可切換 */
+    if (dirWrap) dirWrap.hidden = circular || single;
+    if (circWrap) {
+        circWrap.hidden = !circular && !single;
+        const circInput = circWrap.querySelector("input");
+        if (circInput) circInput.value = circular ? "循環線（全程）" : "單向";
+    }
     /* 循環線夜水晶只生成一張全程面板，無去／回程可切換；
        內部方向固定 outbound，避免舊草稿存了 inbound 時
        「您在此」或批次檔名仍按半程方向處理。 */
@@ -2737,7 +2744,18 @@ function syncInboundSelection() {
     const outbound = APP.variants.filter(v => v.bound === "O");
     const inbound = APP.variants.filter(v => v.bound === "I");
     const out = outbound[Number($("outboundSelect").value)] || outbound[0];
-    if (!out) return;
+    if (!out) {
+        /* 只有回程站序（城巴 15B 等）：單向處理，夜水晶
+           方向固定回程，不可保持 dual 令去程切換誤導。 */
+        if (inbound.length) {
+            $("returnSelect").value = "0";
+            APP.project.layout = "single";
+            $("layoutMode").value = "single";
+            if (APP.project.nightCrystal)
+                APP.project.nightCrystal.direction = "inbound";
+        }
+        return;
+    }
     const pairKey = v => v.pairId || v.service_type;
     let idx = inbound.findIndex(v => pairKey(v) === pairKey(out));
     /* 特別班次去程起點同正常回程終點唔同（58M 特別起點等）
@@ -2753,7 +2771,9 @@ function syncInboundSelection() {
     }
     $("returnSelect").value = String(idx);
     const isCircular = !!out.circular ||
-        (idx < 0 && (out.dest_tc || "").includes("循環線"));
+        (idx < 0 && ((out.dest_tc || "").includes("循環線") ||
+            /循環/.test(out.description_tc || "") ||
+            /循環線/.test(out.regionLabel || "")));
     APP.project.layout = isCircular ? "circular" : idx >= 0 ? "dual" : "single";
     $("layoutMode").value = APP.project.layout;
     if (APP.project.layout !== "dual") APP.project.inbound = [];
@@ -2766,13 +2786,28 @@ function selectedVariant(bound) {
     return idx >= 0 ? list[idx] : null;
 }
 
+/* 連續相同 stopId 去重（城巴 raw 數據偶有連續重複） */
+function dedupeConsecutiveStops(stops) {
+    return (stops || []).filter((s, i, arr) =>
+        i === 0 || !s.id || String(s.id) !== String(arr[i - 1].id));
+}
+function sameTerminusStop(a, b) {
+    if (!a || !b) return false;
+    if (a.id && b.id && String(a.id) === String(b.id)) return true;
+    return a.tc && a.tc === b.tc &&
+        (a.lat == null || b.lat == null ||
+         Math.hypot((a.lat - b.lat) * 111000,
+             (a.long - b.long) * 102000) <= 400);
+}
+
 async function loadOutbound(generation) {
     const variant = selectedVariant("O");
     if (!variant) return;
     const company = APP.project.company || "KMB";
     const routeNo = APP.project.routeNo;
-    let stops = await BusApi.getRouteStops(
-        company, routeNo, "O", variant.service_type);
+    let stops = dedupeConsecutiveStops(await BusApi.getRouteStops(
+        company, routeNo, "O", variant.service_type));
+    APP.project.variantDescription = variant.description_tc || "";
     if (generation != null && generation !== APP.loadGeneration) return;
     /* 城巴循環線：去程／回程兩段合併成完整全程站序 */
     if (company === "CTB" && variant.circular) {
@@ -2782,6 +2817,31 @@ async function loadOutbound(generation) {
         if (generation != null && generation !== APP.loadGeneration)
             return;
         stops = mergeCircularStops(stops, inboundStops);
+    }
+    stops = dedupeConsecutiveStops(stops);
+    /* 循環站序旋轉：部分城巴循環線 route-stop 由循環點或
+       中途站開始（37B／11／1M），按起點站旋轉令起點在
+       首站，否則夜水晶起點在頂部、目的地在中段。 */
+    if (APP.project.layout === "circular" && stops.length > 2) {
+        const norm = t => String(t || "").replace(/[\s（）()・·\-－—,，]/g, "");
+        const orig = norm(variant.orig_tc);
+        const matches = st => norm(st.tc) === orig ||
+            (orig.length >= 3 && norm(st.tc).startsWith(orig));
+        /* 只在起點站落在尾段時旋轉，避免「愉景灣」前綴
+           誤配中途「愉景灣道…」站。 */
+        const idx = !matches(stops[0]) && matches(stops[stops.length - 1])
+            ? stops.length - 1 : -1;
+        if (idx > 0) stops = stops.slice(idx).concat(stops.slice(0, idx));
+    }
+    /* 單向但首尾同站＝實際循環線（小巴 31 條、龍運 S64P、
+       愉景灣 DB02R 類）：自動轉循環，目的地即循環點。 */
+    if (APP.project.layout === "single" && stops.length > 2 &&
+        sameTerminusStop(stops[0], stops[stops.length - 1])) {
+        APP.project.layout = "circular";
+        $("layoutMode").value = "circular";
+        variant.circular = true;
+        variant.loop_tc = variant.loop_tc || variant.dest_tc;
+        variant.loop_en = variant.loop_en || variant.dest_en;
     }
     APP.project.terminusTop = { tc: variant.orig_tc,
         en: variant.orig_en || (stops[0] && stops[0].en) || "" };
@@ -2793,14 +2853,18 @@ async function loadOutbound(generation) {
     };
     if (APP.project.layout === "circular") {
         APP.circularStops = stops;
-        const loopName = (variant.loop_tc || variant.dest_tc || "")
+        const splitLoopName = (variant.loop_tc || variant.dest_tc || "")
+            .replace(/[（(]循環線[）)]/g, "").trim();
+        /* 顯示目的地同英文同源（城巴 dest），GTFS loop 名
+           只作分欄循環點判定，避免標題中英講不同地方。 */
+        const loopName = (variant.dest_tc || splitLoopName)
             .replace(/[（(]循環線[）)]/g, "").trim();
         APP.project.terminusBottom = {
             tc: loopName,
-            en: (variant.loop_en || variant.dest_en || "")
+            en: (variant.dest_en || variant.loop_en || "")
                 .replace(/\(CIRCULAR\)/i, "").trim()
         };
-        const split = splitCircular(stops, loopName);
+        const split = splitCircular(stops, splitLoopName);
         APP.project.outbound = split.outbound;
         APP.project.inbound = split.inbound;
         if (!APP.project.terminusBottom.en &&
@@ -2836,9 +2900,10 @@ async function loadInbound(generation) {
     }
     const company = APP.project.company || "KMB";
     const routeNo = APP.project.routeNo;
-    const stops = await BusApi.getRouteStops(
-        company, routeNo, "I", variant.service_type);
+    const stops = dedupeConsecutiveStops(await BusApi.getRouteStops(
+        company, routeNo, "I", variant.service_type));
     if (generation != null && generation !== APP.loadGeneration) return;
+    APP.project.variantDescriptionInbound = variant.description_tc || "";
     APP.project.inbound = stops.map(stopToEntry);
     if (!APP.project.directionTermini) APP.project.directionTermini = {};
     APP.project.directionTermini.inbound = {
