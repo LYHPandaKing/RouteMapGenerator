@@ -661,92 +661,157 @@ const GovData = (() => {
         const rows = [];
         const sectionSeqs = [];
         const sectionSeqsByDir = { 1: [], 2: [] };
+        const fareWarnings = [];
 
         /* 單向只載入去程收費，唔生成回程分段行／界線。
            循環線 GTFS 只有全程方向 1，站序編號係全程編號；
            專案去／回欄係分欄存（總站至循環點／循環點至總站），
            必須先合併全程站序查分段站名，再把界線編號換算回
-           分欄編號畀 app 插入，否則後半程界線會錯位或消失。 */
+           分欄編號畀 app 插入，否則後半程界線會錯位或消失。
+           inbound 首站重複循環點時全程第 outStops.length+1 站
+           係 inbound 第 2 站；首站不重複時係 inbound 第 1 站，
+           換算偏移要按實際有無刪走重複站決定，舊寫法一律
+           +1，後者會將界線推後一站。 */
         const circular = project.layout === "circular";
         const outStops = stopEntries("outbound");
         const inStops = stopEntries("inbound");
+        const loopDup = circular && inStops.length && outStops.length &&
+            ((inStops[0].stopId && outStops[outStops.length - 1].stopId &&
+              String(inStops[0].stopId) ===
+                  String(outStops[outStops.length - 1].stopId)) ||
+             inStops[0].tc === outStops[outStops.length - 1].tc);
         const fullStops = circular
-            ? outStops.concat(inStops.length && outStops.length &&
-                ((inStops[0].stopId && outStops[outStops.length - 1].stopId &&
-                  String(inStops[0].stopId) ===
-                      String(outStops[outStops.length - 1].stopId)) ||
-                 inStops[0].tc === outStops[outStops.length - 1].tc)
-                ? inStops.slice(1) : inStops)
+            ? outStops.concat(loopDup ? inStops.slice(1) : inStops)
             : null;
-        (circular || project.layout === "single" ? [1] : [1, 2])
-            .forEach(direction => {
-            const entries = circular ? fullStops
-                : stopEntries(direction === 1 ? "outbound" : "inbound");
-            const destTerminus = circular ? project.terminusTop
-                : direction === 1
-                ? project.terminusBottom : project.terminusTop;
+        /* 全程站序只存一欄（尾站重複起點或不重複）時，
+           fullStops 就係嗰欄，界線唔可以再拆去另一欄。 */
+        const circSingleColumn = circular &&
+            (!inStops.length || !outStops.length ||
+             (outStops.length > 2 &&
+              outStops[0].tc === outStops[outStops.length - 1].tc));
+        const directions = circular || project.layout === "single"
+            ? [1] : [1, 2];
+        /* 先逐方向計好逐站上車車費（seq -> 終點站價），
+           全程價取各方向最高一段：循環線／雙向分段首段
+           可以低過全程（23 首段 $5.2、全程 $5.6；61X 首段
+           GTFS 寫 $5.1、全程 $15.8），舊寫法用第一站價做
+           全程會寫錯。 */
+        const seriesByDir = {};
+        directions.forEach(direction => {
             let maxSeq = 0;
             Object.keys(matrix).forEach(k => {
                 const p = k.split("-");
-                if (Number(p[0]) === direction) maxSeq = Math.max(maxSeq, Number(p[2]));
+                if (Number(p[0]) === direction)
+                    maxSeq = Math.max(maxSeq, Number(p[2]));
             });
             if (!maxSeq) return;
-            let prevPrice = null;
-            for (let seq = 1; seq < maxSeq; seq++) {
-                const price = matrix[`${direction}-${seq}-${maxSeq}`];
-                if (price == null) continue;
-                if (prevPrice === null) {
-                    if (direction === 1) {
-                        rows.push({
-                            tc: "全程", en: "Full Fare",
-                            amount: `$${price}`, sort: 0
-                        });
-                    }
-                } else if (price < prevPrice) {
-                    const stop = entries[seq - 1];
-                    if (project.fareMode === "dual" &&
-                        project.layout !== "single") {
-                        rows.push({
-                            tc: `${stop ? stop.tc : ""} <-> ${destTerminus.tc}`,
-                            en: `${stop ? stop.en : ""} <-> ${destTerminus.en}`,
-                            amount: `$${price}`,
-                            sort: direction * 100 + seq
-                        });
-                    } else {
-                        rows.push({
-                            tc: `由${stop ? stop.tc : ""}往${destTerminus.tc}`,
-                            en: `From ${stop ? stop.en : ""} to ${destTerminus.en}`,
-                            amount: `$${price}`,
-                            sort: direction * 100 + seq
-                        });
-                    }
-                    if (circular) {
-                        if (seq <= outStops.length)
-                            sectionSeqsByDir[1].push(seq);
-                        else
-                            sectionSeqsByDir[2].push(
-                                seq - outStops.length + 1);
-                    } else sectionSeqsByDir[direction].push(seq);
-                    if (direction === 1) sectionSeqs.push(seq);
+            const raw = [];
+            for (let seq = 1; seq < maxSeq; seq++)
+                raw.push(matrix[`${direction}-${seq}-${maxSeq}`]);
+            /* $0 係轉車站落客站／免費轉乘編碼，唔係分段
+               收費：269D 城門隧道轉車站 $0 之後沙田市中心
+               $5.2，舊寫法出 $0 界線又吞咗 $5.2 界線。
+               無效價沿用上一有效價，界線落在下一個真價站。 */
+            let last = null;
+            const cleaned = raw.map(price => {
+                if (price == null || !(price > 0)) return last;
+                last = price;
+                return price;
+            });
+            const firstValid = cleaned.find(p => p != null);
+            seriesByDir[direction] = {
+                maxSeq,
+                prices: cleaned.map(p => p == null ? firstValid : p)
+            };
+        });
+        const fullFare = Math.max(...Object.values(seriesByDir)
+            .flatMap(x => x.prices).filter(p => p != null), 0);
+        if (fullFare > 0)
+            rows.push({ tc: "全程", en: "Full Fare",
+                amount: `$${fullFare}`, sort: 0, direction: 0 });
+        directions.forEach(direction => {
+            const data = seriesByDir[direction];
+            if (!data) return;
+            const entries = circular ? fullStops
+                : stopEntries(direction === 1 ? "outbound" : "inbound");
+            const dt = (project.directionTermini || {})[
+                direction === 1 ? "outbound" : "inbound"] || {};
+            const destTerminus = circular ? project.terminusTop
+                : (dt.dest && dt.dest.tc ? dt.dest
+                    : direction === 1
+                    ? project.terminusBottom : project.terminusTop);
+            /* GTFS seq 同專案站序逐站對應先至可以落界線；
+               站數唔同（公司 API 同 GTFS 站序版本不同、
+               手動刪站）界線可能逐站錯位，必須警告，
+               唔可以靜默當啱。循環全程尾站重複起點時
+               專案站數可以比 GTFS 少一站，屬正常。 */
+            const countOk = entries.length === data.maxSeq ||
+                (circular && entries.length === data.maxSeq - 1);
+            if (entries.length && !countOk)
+                fareWarnings.push(
+                    `車費界線站數不一致：運輸署數據${direction === 1 ? "去程" : "回程"}有 ${data.maxSeq} 站，` +
+                    `目前站序有 ${entries.length} 站，分段界線位置可能錯位，請逐站核對。`);
+            /* 界線係逐站上車價每一次改變，唔止跌價：
+               循環線過循環點後車費會升返（39A $4.3→$5.1）、
+               轉車站分段後下一段升返（40X 城隧 $1.2→瀝源
+               $7.4、263 城隧 $7.7→屯公 $9.6），舊寫法只認
+               跌價，升價段金額會沿用上一段錯價。 */
+            data.prices.forEach((price, i) => {
+                const seq = i + 1;
+                if (i === 0 || price == null ||
+                    price === data.prices[i - 1]) return;
+                const stop = entries[seq - 1];
+                if (!stop) {
+                    fareWarnings.push(
+                        `車費界線超出站序：第 ${seq} 站界線（$${price}）` +
+                        "在目前站序找不到對應站，已略過，請核對。");
+                    return;
                 }
-                prevPrice = price;
-            }
+                if (project.fareMode === "dual" &&
+                    project.layout !== "single" && !circular) {
+                    rows.push({
+                        tc: `${stop.tc} <-> ${destTerminus.tc}`,
+                        en: `${stop.en || ""} <-> ${destTerminus.en || ""}`,
+                        amount: `$${price}`,
+                        sort: direction * 1000 + seq, direction
+                    });
+                } else {
+                    rows.push({
+                        tc: `由${stop.tc}往${destTerminus.tc}`,
+                        en: `From ${stop.en || ""} to ${destTerminus.en || ""}`,
+                        amount: `$${price}`,
+                        sort: direction * 1000 + seq, direction
+                    });
+                }
+                if (circular && !circSingleColumn) {
+                    if (seq <= outStops.length)
+                        sectionSeqsByDir[1].push(seq);
+                    else
+                        sectionSeqsByDir[2].push(
+                            seq - outStops.length + (loopDup ? 1 : 0));
+                } else if (circular) {
+                    sectionSeqsByDir[outStops.length ? 1 : 2].push(seq);
+                } else sectionSeqsByDir[direction].push(seq);
+                if (direction === 1) sectionSeqs.push(seq);
+            });
         });
 
         rows.sort((a, b) => a.sort - b.sort);
         const seen = new Set();
         const deduped = rows.filter(r => {
-            const key = `${r.tc}|${r.amount}`;
+            /* 去／回程同名同價係兩行唔同方向收費，唔可以
+               合併；只有同一方向完全重複先去重。 */
+            const key = `${r.direction}|${r.tc}|${r.amount}`;
             if (seen.has(key)) return false;
             seen.add(key);
             return true;
         });
-        rows.length = 0;
-        rows.push(...deduped);
         return {
-            fareText: rows.map(r => `${r.tc} | ${r.en} | ${r.amount}`).join("\n"),
+            fareText: deduped.map(r =>
+                `${r.tc} | ${r.en} | ${r.amount}`).join("\n"),
             sectionSeqs,
-            sectionSeqsByDir
+            sectionSeqsByDir,
+            warnings: fareWarnings
         };
     }
 
@@ -800,6 +865,8 @@ const GovData = (() => {
             onStatus("下載車費數據中（首次約 27MB，之後有快取）…");
             try {
                 fares = await loadFares(routeDirs, project);
+                if (fares && fares.warnings)
+                    warnings.push(...fares.warnings);
             } catch (err) {
                 warnings.push(`車費載入失敗：${err.message}`);
             }

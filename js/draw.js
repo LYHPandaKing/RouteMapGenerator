@@ -2883,9 +2883,15 @@ function ncFareModel(project, data) {
     if (!boundaries.length && derived.length) boundaries = derived;
     const segCount = boundaries.length + 1;
     const full = relevant.find(f => f.full);
-    const sectionalAll = relevant.filter(f => !f.full)
-        .sort((a, b) => (a.boundary < 0 ? 999 : a.boundary) -
-            (b.boundary < 0 ? 999 : b.boundary));
+    /* 有分段界線時金額按收費表原次序填（載入時已按方向
+       ＋站序排序）；按站名配對到的界線位置重排會在界線
+       站名重複出現時倒置金額（紅隧轉車站兩次、BBI 落客
+       ／上客同名兩站）。無界線、要由站名推導界線時先排序。 */
+    const sectionalAll = data.boundaries.length
+        ? relevant.filter(f => !f.full)
+        : relevant.filter(f => !f.full)
+            .sort((a, b) => (a.boundary < 0 ? 999 : a.boundary) -
+                (b.boundary < 0 ? 999 : b.boundary));
     /* 循環線收費表可能同時有去／回兩欄的分段行；同一界線
        同一金額只計一次，避免誤報車資段不一致。 */
     const sectional = info.direction === "circular"
