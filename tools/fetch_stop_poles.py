@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""KMB/LWB stop pole + platform code exporter (clean-room, self-built).
+
+Sources (official KMB only, no HKBus wiki):
+- Open data route / route-stop / stop lists (data.etabus.gov.hk):
+  variant list, stop sequence and hex stop IDs.
+- KMB website route search JSON (search.kmb.hk FunctionRequest.ashx
+  action=getstops): per-stop BSICode (pole code, e.g. MU03-S-1050-0),
+  platform code appended to the stop name (e.g. KA522), street location
+  and fare. This endpoint is HTTP-only, so the browser cannot call it
+  from the HTTPS site; it is fetched here once daily instead.
+
+Alignment: open-data variant (route, bound O/I, service_type) maps to
+getstops bound 1/2 + serviceType; stops are zipped by sequence order.
+Hex IDs are only attached when both sequences have the same length;
+mismatched variants still contribute pole->route records (from the
+website data itself) but no hex mapping, and are counted in stats.
+
+Output: assets/stop-poles.json
+  {retrievedAt, source, stats, poles: {BSICode: {
+     p: platform code or "", tc: [name variants], en: name,
+     loc: street location, hex: open-data stop id or "",
+     r: [[route, bound, serviceType, seq, totalStops, destTc, fare], ...]}}}
+
+Safety: throttled (4 workers), HTTP 429 stops the whole run, and the
+previous snapshot is kept (not overwritten) unless at least 90% of
+variants and 6000 poles were fetched successfully.
+"""
+import json, os, re, sys, time, urllib.request, urllib.error, urllib.parse
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "assets", "stop-poles.json")
+UA = "RouteMapGenerator-StopPoles/1.0 (+https://lyhpandaking.github.io/RouteMapGenerator/)"
+OPEN = "https://data.etabus.gov.hk/v1/transport/kmb"
+SEARCH = "http://search.kmb.hk/KMBWebSite/Function/FunctionRequest.ashx"
+STOP = {"flag": False}
+PLATFORM_RE = re.compile(r"\(([A-Z]{2}\d{3}[a-z]?)\)\s*$")
+
+
+def fetch_json(url, attempts=3):
+    if STOP["flag"]:
+        raise RuntimeError("stopped after 429")
+    last = None
+    for attempt in range(attempts):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                return json.loads(resp.read().decode("utf-8", "replace"))
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                STOP["flag"] = True
+                print("HTTP 429, stopping all further requests:", url, file=sys.stderr)
+                raise RuntimeError("429")
+            last = e
+        except Exception as e:  # network / JSON errors: retry with backoff
+            last = e
+        time.sleep(2 * (attempt + 1))
+    raise RuntimeError(f"fetch failed {url}: {last}")
+
+
+def split_platform(name):
+    """'啟德(啟晴邨) (KA522)' -> ('啟德(啟晴邨)', 'KA522')."""
+    name = (name or "").strip()
+    m = PLATFORM_RE.search(name)
+    if m:
+        return name[: m.start()].strip(), m.group(1)
+    return name, ""
+
+
+def fetch_variant(variant):
+    route, bound, st = variant
+    url = (f"{SEARCH}?action=getstops&route={urllib.parse.quote(route)}"
+           f"&bound={1 if bound == 'O' else 2}&serviceType={st}")
+    data = (fetch_json(url).get("data") or {})
+    stops = data.get("routeStops") or []
+    info = data.get("basicInfo") or {}
+    return variant, info, stops
+
+
+def main():
+    routes = fetch_json(f"{OPEN}/route")["data"]
+    route_stops = fetch_json(f"{OPEN}/route-stop")["data"]
+    open_stops = {s["stop"]: s for s in fetch_json(f"{OPEN}/stop")["data"]}
+
+    variants = [(r["route"], r["bound"], str(r["service_type"])) for r in routes]
+    seq_by_variant = defaultdict(list)
+    for rs in sorted(route_stops, key=lambda x: int(x["seq"])):
+        seq_by_variant[(rs["route"], rs["bound"], str(rs["service_type"]))].append(rs["stop"])
+
+    poles = {}
+    stats = Counter()
+    platform_conflicts = set()
+    hex_conflicts = set()
+    failed = []
+
+    def pole_entry(code):
+        return poles.setdefault(code, {
+            "p": "", "tc": [], "en": "", "loc": "", "hex": "", "r": [],
+            "_tc_count": Counter(),
+        })
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = {pool.submit(fetch_variant, v): v for v in variants}
+        done = 0
+        for fut in as_completed(futures):
+            variant = futures[fut]
+            done += 1
+            if done % 200 == 0:
+                print(f"{done}/{len(variants)} variants, {len(poles)} poles", flush=True)
+            try:
+                _, info, stops = fut.result()
+            except Exception as e:
+                stats["variant_failed"] += 1
+                failed.append([*variant, str(e)[:120]])
+                continue
+            if not stops:
+                stats["variant_empty"] += 1
+                failed.append([*variant, "empty routeStops"])
+                continue
+            stats["variant_ok"] += 1
+            route, bound, st = variant
+            hex_seq = seq_by_variant.get(variant, [])
+            aligned = len(hex_seq) == len(stops)
+            if aligned:
+                stats["variant_aligned"] += 1
+            else:
+                stats["variant_count_mismatch"] += 1
+            dest_tc = (info.get("DestCName") or "").strip()
+            total = len(stops)
+            for i, s in enumerate(stops):
+                code = (s.get("BSICode") or "").strip()
+                if not code:
+                    stats["stop_no_pole_code"] += 1
+                    continue
+                name_tc, platform = split_platform(s.get("CName"))
+                name_en, _ = split_platform(s.get("EName"))
+                entry = pole_entry(code)
+                if platform:
+                    if entry["p"] and entry["p"] != platform:
+                        platform_conflicts.add(code)
+                    entry["p"] = platform
+                if name_tc:
+                    entry["_tc_count"][name_tc] += 1
+                if name_en and not entry["en"]:
+                    entry["en"] = name_en
+                loc = (s.get("CLocation") or "").strip()
+                if loc and not entry["loc"]:
+                    entry["loc"] = loc
+                if aligned:
+                    hex_id = hex_seq[i]
+                    if entry["hex"] and entry["hex"] != hex_id:
+                        hex_conflicts.add(code)
+                    elif hex_id in open_stops:
+                        entry["hex"] = hex_id
+                fare = (s.get("AirFare") or "").strip()
+                try:
+                    fare = f"{float(fare):.1f}"
+                except ValueError:
+                    fare = ""
+                entry["r"].append([route, bound, st, i + 1, total, dest_tc, fare])
+
+    for entry in poles.values():
+        entry["tc"] = [name for name, _ in entry.pop("_tc_count").most_common()]
+        entry["r"].sort(key=lambda r: (r[0], r[1], r[2], r[3]))
+
+    stats["poles"] = len(poles)
+    stats["poles_with_platform"] = sum(1 for e in poles.values() if e["p"])
+    stats["poles_with_hex"] = sum(1 for e in poles.values() if e["hex"])
+    stats["platform_conflicts"] = len(platform_conflicts)
+    stats["hex_conflicts"] = len(hex_conflicts)
+    stats["route_records"] = sum(len(e["r"]) for e in poles.values())
+    stats["open_stops"] = len(open_stops)
+    stats["open_stops_covered"] = len({e["hex"] for e in poles.values() if e["hex"]})
+
+    ok_ratio = stats["variant_ok"] / max(1, len(variants))
+    print(json.dumps(dict(stats), ensure_ascii=False, indent=1))
+    if STOP["flag"] or ok_ratio < 0.9 or len(poles) < 6000:
+        print(f"Refusing to overwrite snapshot: ok_ratio={ok_ratio:.3f} "
+              f"poles={len(poles)} stopped429={STOP['flag']}", file=sys.stderr)
+        return 1
+
+    payload = {
+        "retrievedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "source": "KMB website route search (search.kmb.hk) + KMB open data (data.etabus.gov.hk)",
+        "stats": dict(stats),
+        "failedVariants": failed[:50],
+        "poles": poles,
+    }
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    tmp = OUT + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(tmp, OUT)
+    print("wrote", OUT, os.path.getsize(OUT), "bytes")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

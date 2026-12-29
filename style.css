@@ -381,3 +381,13 @@ header { position: relative; }
     .rs-cmyk { width:52px; padding:7px 6px; border:1px solid var(--input-border); border-radius:6px; background:var(--input-bg); color:var(--text); font-size:14px; }
     .rs-cmyk-label { font-size:12px; color:var(--label); }
 }
+
+/* 12. 列印站牌（原型） */
+.pole-search-row { display:flex; gap:8px; }
+.pole-search-row input { flex:1; min-width:0; }
+.pole-list { display:flex; flex-direction:column; gap:6px; margin:8px 0; max-height:300px; overflow-y:auto; }
+.pole-item { text-align:left; padding:8px 10px; font-size:14px; }
+.pole-detail h3 { margin:10px 0 4px; font-size:18px; }
+.pole-routes { width:100%; border-collapse:collapse; font-size:14px; margin-top:6px; }
+.pole-routes th, .pole-routes td { border:1px solid var(--border); padding:6px 8px; text-align:left; vertical-align:top; }
+.pole-routes th { font-weight:600; }
