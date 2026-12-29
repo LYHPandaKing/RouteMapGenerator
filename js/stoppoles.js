@@ -113,8 +113,19 @@
             if (!seen[r[0]]) { seen[r[0]] = 1; list.push(r[0]); }
         });
         list.sort(compareRoutes);
+        /* 只有一條路線而站序是 1，即開出總站（Lo 2026-12-29）：
+           預選總站類型，預填前往總站中英文名。 */
+        var origin = null;
+        if (list.length === 1) {
+            e.r.forEach(function (r) {
+                if (r[3] === 1 && (!origin || r[2] === "1")) origin = r;
+            });
+        }
         return { code: code, tc: e.tc[0] || "", en: e.en || "",
-                 platform: e.p || "", routes: list };
+                 platform: e.p || "", routes: list,
+                 isOriginTerminus: !!origin,
+                 destTc: origin ? (origin[5] || "") : "",
+                 destEn: origin ? (origin[7] || "") : "" };
     }
     function run() {
         var query = input.value;

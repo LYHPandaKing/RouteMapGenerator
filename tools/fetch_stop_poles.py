@@ -20,7 +20,7 @@ Output: assets/stop-poles.json
   {retrievedAt, source, stats, poles: {BSICode: {
      p: platform code or "", tc: [name variants], en: name,
      loc: street location, hex: open-data stop id or "",
-     r: [[route, bound, serviceType, seq, totalStops, destTc, fare], ...]}}}
+     r: [[route, bound, serviceType, seq, totalStops, destTc, fare, destEn], ...]}}}
 
 Safety: throttled (2 workers, spaced requests), HTTP 429 stops the whole run, and the
 previous snapshot is kept (not overwritten) unless at least 90% of
@@ -158,6 +158,7 @@ def main():
             else:
                 stats["variant_count_mismatch"] += 1
             dest_tc = (info.get("DestCName") or "").strip()
+            dest_en = (info.get("DestEName") or "").strip()
             total = len(stops)
             for i, s in enumerate(stops):
                 code = (s.get("BSICode") or "").strip()
@@ -197,7 +198,7 @@ def main():
                     fare = f"{float(fare):.1f}"
                 except ValueError:
                     fare = ""
-                entry["r"].append([route, bound, st, i + 1, total, dest_tc, fare])
+                entry["r"].append([route, bound, st, i + 1, total, dest_tc, fare, dest_en])
 
     for code, entry in poles.items():
         if not entry["hex"] and prev_hex.get(code):

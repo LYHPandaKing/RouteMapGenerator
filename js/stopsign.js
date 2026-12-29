@@ -62,6 +62,33 @@
         }
         return size;
     }
+    /* 長名自動分行：按字（中文）／詞（英文）斷行，最多兩行，
+       仍太闊就縮字。回傳 {lines, size}。 */
+    function wrapFit(text, maxW, base, weight, family) {
+        var size = base;
+        function width(t, sz) { ctx.font = weight + " " + sz + "px " + family; return ctx.measureText(t).width; }
+        if (width(text, size) <= maxW) return { lines: [text], size: size };
+        var units = /\s/.test(text.trim()) ? text.trim().split(/\s+/) : text.split("");
+        var sep = /\s/.test(text.trim()) ? " " : "";
+        var best = null;
+        for (var i = 1; i < units.length; i++) {
+            var a = units.slice(0, i).join(sep), b = units.slice(i).join(sep);
+            var w = Math.max(width(a, size), width(b, size));
+            if (!best || w < best.w) best = { lines: [a, b], w: w };
+        }
+        if (!best) best = { lines: [text], w: width(text, size) };
+        while (size > 10 && best.w > maxW) { size -= 1; best.w = Math.max.apply(null, best.lines.map(function(l){return width(l,size);})); }
+        return { lines: best.lines, size: size };
+    }
+    function roundRectPath(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+    }
     /* 路線號用 Oswald Medium 500（數字 1 無底橫，Lo 2026-12-29 選用）；
        其他英文維持 Archivo Narrow。數字後字母約六成高、貼底線；整體貼下格線。
        數字大小只按前置字母＋數字本身決定，不因尾字母縮細：
@@ -256,20 +283,43 @@
                下方「往XX TO XX」係前往總站，唔係目前所在；
                路線號 43mm，8 下圓高同左方總字相若。 */
             var st1 = cellStyle(list[0]);
-            if (st1.bg !== "#ffffff") { ctx.fillStyle = st1.bg; ctx.fillRect(gx, gy + titleH, gw, gh - titleH); }
-            drawRoute(list[0], cx, gy + titleH + 34 * MM, gw, 43 * MM, st1.fg, 0.9, 43 * MM);
+            if (st1.bg !== "#ffffff") {
+                /* 格底色不填滿，與格線之間留少許白色空間（Lo 2026-12-29） */
+                ctx.fillStyle = st1.bg;
+                ctx.fillRect(gx + 1.5 * MM, gy + titleH + 1.5 * MM, gw - 3 * MM, gh - titleH - 3 * MM);
+            }
+            var note = (document.getElementById("signRouteNote") || {}).value || "";
+            note = note.trim();
+            drawRoute(list[0], note ? cx - 18 * MM : cx, gy + titleH + 34 * MM, gw, 43 * MM, st1.fg, 0.9, 43 * MM);
+            if (note) {
+                ctx.fillStyle = st1.bg === "#ffffff" ? "#111111" : st1.fg;
+                ctx.textAlign = "left"; ctx.textBaseline = "middle";
+                var nWrap = wrapFit(note, 34 * MM, 11 * MM, "700", "'Noto Sans TC',sans-serif");
+                ctx.font = "700 " + nWrap.size + "px 'Noto Sans TC',sans-serif";
+                nWrap.lines.forEach(function (line, li) {
+                    ctx.fillText(line, cx + 22 * MM, gy + titleH + 17 * MM + (li - (nWrap.lines.length - 1) / 2) * nWrap.size * 1.25);
+                });
+            }
             ctx.fillStyle = st1.bg === "#ffffff" ? "#111111" : st1.fg;
             ctx.textAlign = "center"; ctx.textBaseline = "middle";
             var destTc = (document.getElementById("signDestTc") || {}).value || "";
             var destEn = ((document.getElementById("signDestEn") || {}).value || "").toUpperCase();
+            /* 前往總站中英文名太長自動分行（Lo 2026-12-29） */
+            var destY = gy + titleH + 50 * MM;
             if (destTc.trim()) {
-                ctx.font = "400 " + 15 * MM + "px 'TW-Kai','DFKai-SB','Noto Serif TC',serif";
-                ctx.fillText("往" + destTc.trim(), cx, gy + titleH + 52 * MM);
+                var tcWrap = wrapFit("往" + destTc.trim(), gw - 14 * MM, 15 * MM, "400", "'TW-Kai','DFKai-SB','Noto Serif TC',serif");
+                ctx.font = "400 " + tcWrap.size + "px 'TW-Kai','DFKai-SB','Noto Serif TC',serif";
+                tcWrap.lines.forEach(function (line, li) {
+                    ctx.fillText(line, cx, destY + li * tcWrap.size * 1.2);
+                });
+                destY += tcWrap.lines.length * tcWrap.size * 1.2 + 4 * MM;
             }
             if (destEn.trim()) {
-                var dSize = fitFont("TO " + destEn.trim(), gw - 16 * MM, 12 * MM, "700", "'Liberation Sans',Arial,sans-serif");
-                ctx.font = "700 " + dSize + "px 'Liberation Sans',Arial,sans-serif";
-                ctx.fillText("TO " + destEn.trim(), cx, gy + titleH + 72 * MM);
+                var enWrap = wrapFit("TO " + destEn.trim(), gw - 14 * MM, 12 * MM, "700", "'Liberation Sans',Arial,sans-serif");
+                ctx.font = "700 " + enWrap.size + "px 'Liberation Sans',Arial,sans-serif";
+                enWrap.lines.forEach(function (line, li) {
+                    ctx.fillText(line, cx, Math.min(destY, gy + gh - 10 * MM) + li * enWrap.size * 1.2);
+                });
             }
         }
         for (var i = 0; (signKind !== "alighting" && !single) && i < cols * rows; i++) {
@@ -277,8 +327,12 @@
             var route = list[i];
             if (route) {
                 var st = cellStyle(route);
-                ctx.fillStyle = st.bg;
-                ctx.fillRect(x, y, cellW, cellH);
+                if (st.bg !== "#ffffff") {
+                    /* 格底色不填滿整個格子，與格線之間留少許白色空間 */
+                    var inset = Math.min(1.4 * MM, cellW * 0.045, cellH * 0.045);
+                    ctx.fillStyle = st.bg;
+                    ctx.fillRect(x + inset, y + inset, cellW - inset * 2, cellH - inset * 2);
+                }
                 drawRoute(route, x + cellW / 2, y + cellH - cellH * 0.06,
                     cellW, cellH * hRatio, st.fg, fillRatio, uniformSize);
             }
@@ -316,12 +370,18 @@
         ctx.fillText(foot, cx, gy + gh + 17 * MM);
         /* 站名牌：上白下紅，右上角站柱編號 */
         var px = cx - 78 * MM, pw = 156 * MM, py = cy + R + 8 * MM, ph = 48 * MM;
+        /* 站名鐵牌圓角，跟隨原版（Lo 2026-12-29） */
+        ctx.save();
+        roundRectPath(px, py, pw, ph, 4.5 * MM);
+        ctx.clip();
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(px, py, pw, 11 * MM);
         ctx.fillStyle = val("signPlateColor");
         ctx.fillRect(px, py + 11 * MM, pw, ph - 11 * MM);
+        ctx.restore();
         ctx.strokeStyle = "#999999"; ctx.lineWidth = 1.5;
-        ctx.strokeRect(px, py, pw, ph);
+        roundRectPath(px, py, pw, ph, 4.5 * MM);
+        ctx.stroke();
         ctx.fillStyle = "#333333";
         ctx.font = "500 " + 5 * MM + "px 'Oswald',sans-serif";
         ctx.textAlign = "right";
@@ -340,12 +400,21 @@
         ctx.font = "700 " + enSize + "px 'Liberation Sans',Arial,sans-serif";
         ctx.fillText(en, cx, py + 40 * MM);
     }
+    /* 普通中途站／多路線落客站自動收起前往總站兩欄及附加字欄 */
+    function syncDestFields() {
+        var kind = val("signType");
+        var box = document.getElementById("signDestFields");
+        if (box) box.hidden = !(kind === "terminus" || kind === "alighting-route");
+    }
     ["signType", "signTc", "signEn", "signPole", "signRoutes", "signCols", "signDestTc", "signDestEn",
-     "signCircleColor", "signPlateColor"
+     "signRouteNote", "signCircleColor", "signPlateColor"
     ].forEach(function (id) {
-        document.getElementById(id).addEventListener("input", draw);
-        document.getElementById(id).addEventListener("change", draw);
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener("input", function () { syncDestFields(); draw(); });
+        el.addEventListener("change", function () { syncDestFields(); draw(); });
     });
+    syncDestFields();
     var sortBtn = document.getElementById("signSortRoutes");
     if (sortBtn) sortBtn.addEventListener("click", function () {
         document.getElementById("signRoutes").value =
@@ -358,6 +427,15 @@
         document.getElementById("signEn").value = (d.en || "").toUpperCase();
         document.getElementById("signPole").value = d.code || "";
         document.getElementById("signRoutes").value = d.routes.join("\n");
+        if (d.isOriginTerminus) {
+            /* 只有一條路線而站序是 1：開出總站，自動預選總站並預填目的地 */
+            document.getElementById("signType").value = "terminus";
+            if (d.destTc) document.getElementById("signDestTc").value = d.destTc;
+            if (d.destEn) document.getElementById("signDestEn").value = d.destEn.toUpperCase();
+        } else if (document.getElementById("signType").value === "terminus" && d.routes.length !== 1) {
+            document.getElementById("signType").value = "stop";
+        }
+        syncDestFields();
         draw();
         canvas.scrollIntoView({ behavior: "smooth", block: "start" });
     });
