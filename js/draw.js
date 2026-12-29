@@ -2289,7 +2289,8 @@ function ncRows(project, warnings) {
             labelAt.has(item.stopIndex)) {
             labelAt.get(item.stopIndex).forEach(d => rows.push({
                 kind: "label", district: d, stopIndex: item.stopIndex,
-                weight: 0.55
+                /* 地區字比站名大，標籤行要夠高容納，唔再壓薄 */
+                weight: 0.9
             }));
         }
         if (item.stopIndex === destHiddenIndex) return;
@@ -2676,11 +2677,15 @@ function drawNightCrystalRouteMap(ctx, project) {
         const y = r.y, cy = r.cy;
         if (r.kind === "label") {
             const d = r.district;
-            const labelH = Math.min(r.h, Math.max(20, unitH * 0.62));
+            /* 原圖地區標籤字體比站名大：中文約站名 1.35 倍，
+               英文約站名中文大小（仍大過站名英文） */
+            const labelTcSize = Math.min(30, fontTc * 1.35);
+            const labelEnSize = Math.min(22, fontTc * 0.95);
+            const labelH = Math.min(r.h, Math.max(22, labelTcSize * 1.28));
             const ly2 = cy - labelH / 2;
-            setNcFont(ctx, Math.min(21, Math.max(13, unitH * 0.42)), "bold");
+            setNcFont(ctx, labelTcSize, "bold");
             const tcW = ctx.measureText(d.tc).width;
-            setNcFont(ctx, Math.min(16, Math.max(10, unitH * 0.34)));
+            setNcFont(ctx, labelEnSize);
             const enW = d.en ? ctx.measureText(d.en).width : 0;
             const labelW = Math.min(stopAreaW - 70,
                 28 + tcW + (d.en ? 10 + enW : 0) + labelH / 2);
@@ -2694,20 +2699,20 @@ function drawNightCrystalRouteMap(ctx, project) {
             ctx.closePath(); ctx.fill();
             ctx.fillStyle = "#ffffff";
             ctx.textAlign = "left";
-            setNcFont(ctx, Math.min(21, Math.max(13, unitH * 0.42)), "bold");
+            setNcFont(ctx, labelTcSize, "bold");
             ctx.fillText(d.tc, rightX + 14, cy + 1);
             if (d.en) {
-                setNcFont(ctx, Math.min(16, Math.max(10, unitH * 0.34)));
                 ncDrawTextFit(ctx, d.en, rightX + 24 + tcW, cy + 1,
-                    labelW - 36 - tcW, Math.min(16, Math.max(10, unitH * 0.34)),
-                    "", "left");
+                    labelW - 36 - tcW, labelEnSize, "", "left");
             }
             return;
         }
         const e = displayEntry(r.entry);
         const passed = r.isStop && r.stopIndex < hereIndex;
         if (r.isStop) {
-            const bandH = Math.min(r.h * 0.78, 46);
+            /* 原圖白底只比站名字略高（約字高 1.22 倍），
+               行距拉開時白底不跟住變高，綠底間距先係留白 */
+            const bandH = Math.min(r.h * 0.9, fontTc * 1.22);
             ctx.fillStyle = overnight ? "#2b2b2b" : "#ffffff";
             ctx.fillRect(rightX + 26, cy - bandH / 2,
                 stopAreaW - 26 - 44, bandH);
