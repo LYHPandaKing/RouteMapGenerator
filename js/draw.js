@@ -2306,12 +2306,16 @@ function ncRows(project, warnings) {
 function ncTimetableGroups(project) {
     const info = ncEntries(project);
     const sections = parseTimetable(project.timetableText);
-    const ttHalf = r => {
-        const primary = r[info.ttSide];
-        if (primary && primary.time) return primary;
-        const other = r[info.ttSide === "left" ? "right" : "left"];
-        return other && other.time ? other : primary;
-    };
+    /* 去／回程必須分開：雙欄時間表左右只按行配對，行數不同時
+       所選方向尾段空白，逐行後備會將另一方向尾段撈入（58X 去程
+       20:10 後誤出回程 18:36）。只有所選方向成個時間表完全無
+       資料（例如單向資料只填另一欄）才整體改用另一欄；只要有
+       一行，空白行直接跳過，另一方向一行都不取。 */
+    const otherSide = info.ttSide === "left" ? "right" : "left";
+    const hasPrimary = sections.some(sec => sec.rows.some(r =>
+        r.kind === "row" && r[info.ttSide] && r[info.ttSide].time));
+    const ttSide = hasPrimary ? info.ttSide : otherSide;
+    const ttHalf = r => r[ttSide];
     const sectionItems = sections.map(sec => {
         const items = [];
         let lastEnd = "";
