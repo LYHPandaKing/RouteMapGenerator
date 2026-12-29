@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>站牌（非官方）</title>
 <meta name="description" content="以站名、月台編號或站柱編號整合停靠路線，手動調整後列印圓形站牌。非官方工具。">
-<link rel="stylesheet" href="style.css?v=415">
+<link rel="stylesheet" href="style.css?v=416">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;700&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;700&family=Oswald:wght@500;700&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
 <script>
 (function(){var s=null;try{s=localStorage.getItem("rmg-theme")}catch(e){}
 var d=s?s==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -57,7 +57,7 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 <label>格底色 <input id="signCellColor" type="color" value="#ffffff"></label>
 <label>路線字色 <input id="signRouteColor" type="color" value="#111111"></label>
 </div>
-<p class="hint">中文站名以楷體顯示（裝置有楷體時）並以明體後備；英文及路線號用 Archivo Narrow。列印為滿版 A4 直向。</p>
+<p class="hint">中文站名以楷體顯示（裝置有楷體時）並以明體後備；英文用 Archivo Narrow、路線號試用 Oswald Bold（數字 1 無底橫）。列印為滿版 A4 直向。</p>
 <div class="row">
 <button type="button" id="signDownload" class="primary">下載 PNG</button>
 <button type="button" id="signPrint">列印</button>
@@ -70,7 +70,7 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 </div>
 <footer><p>非官方工具。站牌款式按用家提供的參考相片復刻，只供參考。</p></footer>
 </div>
-<script src="js/stoppoles.js?v=415"></script>
-<script src="js/stopsign.js?v=415"></script>
+<script src="js/stoppoles.js?v=416"></script>
+<script src="js/stopsign.js?v=416"></script>
 </body>
 </html>

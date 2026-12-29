@@ -38,13 +38,14 @@
         }
         return size;
     }
-    /* 路線號：數字後字母約六成高、貼底線；整體貼下格線。
+    /* 路線號用 Oswald Bold（數字 1 無底橫，Lo 2026-12-29 試用）；
+       其他英文維持 Archivo Narrow。數字後字母約六成高、貼底線；整體貼下格線。
        數字大小只按前置字母＋數字本身決定，不因尾字母縮細：
        如 101R 的 101 與 101 同大，整體左移留位給細 R。
        連同尾字母超出格仔實闊時只橫向壓窄入格，數字高度不變。 */
     function drawRoute(route, cx, bottom, cellW, maxH, color, fillRatio) {
         var m = /^([A-Z]*)(\d+)([A-Z]*)$/.exec(route);
-        var fam = "'Archivo Narrow','Arial Narrow',sans-serif";
+        var fam = "'Oswald','Archivo Narrow','Arial Narrow',sans-serif";
         var size = maxH;
         var maxW = cellW * fillRatio;
         function mainWidth(s) {
