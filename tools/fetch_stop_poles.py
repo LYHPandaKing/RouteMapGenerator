@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "assets", "stop-poles.json")
+COLOR_OUT = os.path.join(ROOT, "assets", "route-sign-colors.json")
 UA = "RouteMapGenerator-StopPoles/1.0 (+https://lyhpandaking.github.io/RouteMapGenerator/)"
 OPEN = "https://data.etabus.gov.hk/v1/transport/kmb"
 SEARCH = "http://search.kmb.hk/KMBWebSite/Function/FunctionRequest.ashx"
@@ -118,6 +119,7 @@ def main():
         seq_by_variant[(rs["route"], rs["bound"], str(rs["service_type"]))].append(rs["stop"])
 
     poles = {}
+    route_colors = {"green": set(), "red": set()}
     stats = Counter()
     platform_conflicts = set()
     hex_conflicts = set()
@@ -163,6 +165,14 @@ def main():
                     stats["stop_no_pole_code"] += 1
                     continue
                 name_tc, platform = split_platform(s.get("CName"))
+                # 站牌格底色：按實際停靠隧道轉車站判定。
+                # 「西隧轉車站 - 雅翔道」及「紅隧轉車站 - 紅磡站」
+                # 位於九龍側、路線未過海，必須排除，不能只看前綴。
+                if name_tc == "西隧轉車站":
+                    route_colors["green"].add(route)
+                elif name_tc in ("紅隧轉車站", "東隧轉車站",
+                                 "紅磡(紅隧轉車站)"):
+                    route_colors["red"].add(route)
                 name_en, _ = split_platform(s.get("EName"))
                 entry = pole_entry(code)
                 if platform:
@@ -226,7 +236,22 @@ def main():
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
     os.replace(tmp, OUT)
+    color_payload = {
+        "retrievedAt": payload["retrievedAt"],
+        "source": ("Derived from KMB stop-pole snapshot: routes stopping at "
+                   "西隧轉車站 / 紅隧轉車站 / 東隧轉車站"),
+        "green": sorted(route_colors["green"]),
+        "red": sorted(route_colors["red"]),
+    }
+    tmp = COLOR_OUT + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(color_payload, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    os.replace(tmp, COLOR_OUT)
     print("wrote", OUT, os.path.getsize(OUT), "bytes")
+    print("wrote", COLOR_OUT, os.path.getsize(COLOR_OUT), "bytes",
+          "green", len(color_payload["green"]),
+          "red", len(color_payload["red"]))
     return 0
 
 

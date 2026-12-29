@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>站牌（非官方）</title>
 <meta name="description" content="以站名、月台編號或站柱編號整合停靠路線，手動調整後列印圓形站牌。非官方工具。">
-<link rel="stylesheet" href="style.css?v=417">
+<link rel="stylesheet" href="style.css?v=418">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;700&family=Oswald:wght@500&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -43,19 +43,19 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 <input id="signEn" type="text" value="MONGKOK MARKET COMPLEX">
 <label class="field-label" for="signPole">站柱編號</label>
 <input id="signPole" type="text" value="AR01-W-1750-0">
-<label class="field-label" for="signRoutes">路線號（每行一條；通宵線自動黑格）</label>
+<label class="field-label" for="signRoutes">路線號（每行一條；格底色自動判定）</label>
 <textarea id="signRoutes" rows="6">66X
 72X
 87A
 87B
 887</textarea>
-<label class="field-label" for="signCols">格數欄位</label>
-<select id="signCols"><option value="0">自動</option><option value="2">2 欄</option><option value="3">3 欄</option><option value="4">4 欄</option><option value="5">5 欄</option></select>
+<label class="field-label" for="signCols">格數組合</label>
+<select id="signCols"><option value="0">自動（一大格／2×2／3×3／4×4）</option><option value="1">一大格（總站一條路線）</option><option value="2">2×2</option><option value="3">3×3</option><option value="4">4×4</option></select>
+<p id="signGridStatus" class="status" role="status"></p>
+<p class="hint">格底色自動判定：經紅隧／東隧紅底、經西隧綠底、星級尊線 P960／P968 專屬玫瑰金、通宵線黑底、普通線純白底。隧道判定按路線實際停靠隧道轉車站，不按路線號估。</p>
 <div class="row wrap">
 <label>圓牌顏色 <input id="signCircleColor" type="color" value="#c8102e"></label>
 <label>站名牌顏色 <input id="signPlateColor" type="color" value="#c8102e"></label>
-<label>格底色 <input id="signCellColor" type="color" value="#ffffff"></label>
-<label>路線字色 <input id="signRouteColor" type="color" value="#111111"></label>
 </div>
 <p class="hint">中文站名以楷體顯示（裝置有楷體時）並以明體後備；英文用 Archivo Narrow、路線號用 Oswald 500（數字 1 無底橫）。列印為滿版 A4 直向。</p>
 <div class="row">
@@ -70,7 +70,7 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 </div>
 <footer><p>非官方工具。站牌款式按用家提供的參考相片復刻，只供參考。</p></footer>
 </div>
-<script src="js/stoppoles.js?v=417"></script>
-<script src="js/stopsign.js?v=417"></script>
+<script src="js/stoppoles.js?v=418"></script>
+<script src="js/stopsign.js?v=418"></script>
 </body>
 </html>

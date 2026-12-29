@@ -9,6 +9,8 @@
     var ctx = canvas.getContext("2d");
     var W = canvas.width, H = canvas.height, MM = W / 210;
     var logo = null;
+    var routeColors = { green: {}, red: {} };
+    var routeColorsReady = false;
 
     function val(id) { return document.getElementById(id).value; }
     function routes() {
@@ -84,10 +86,37 @@
         ctx.fillText(m[3], mainW, 0);
         ctx.restore();
     }
+    /* 路線格底色判定（Lo 2026-12-29）：
+       星級尊線 P960／P968 專屬玫瑰金，優先於西隧綠；
+       通宵線黑底，優先於隧道色（如 N121 經紅隧仍黑格）；
+       經西隧綠底；經紅隧／東隧紅底；普通線純白底黑字。
+       隧道路線由每日匯出器按實際停靠「西隧轉車站／紅隧轉車站／
+       東隧轉車站」生成 assets/route-sign-colors.json，不按路線號估。 */
     function cellStyle(route) {
-        if (/^N\d/.test(route)) return { bg: "#111111", fg: "#ffffff" };
         if (/^(P960|P968)$/.test(route)) return { bg: "#9a6248", fg: "#ffffff" };
-        return { bg: val("signCellColor"), fg: val("signRouteColor") };
+        if (/^N[A-Z]?\d/.test(route)) return { bg: "#111111", fg: "#ffffff" };
+        if (routeColors.green[route]) return { bg: "#009a44", fg: "#ffffff" };
+        if (routeColors.red[route]) return { bg: "#e60012", fg: "#ffffff" };
+        return { bg: "#ffffff", fg: "#111111" };
+    }
+    function loadRouteColors() {
+        return fetch("assets/route-sign-colors.json", { cache: "no-cache" })
+            .then(function (r) {
+                if (!r.ok) throw new Error("HTTP " + r.status);
+                return r.json();
+            }).then(function (data) {
+                ["green", "red"].forEach(function (key) {
+                    routeColors[key] = {};
+                    (data[key] || []).forEach(function (route) {
+                        routeColors[key][String(route).toUpperCase()] = true;
+                    });
+                });
+                routeColorsReady = true;
+                draw();
+            }).catch(function () {
+                routeColorsReady = false;
+                draw();
+            });
     }
     function draw() {
         var list = routes();
@@ -110,10 +139,28 @@
             var lw = 66 * MM, lh = lw * 71 / 177;
             ctx.drawImage(logo, cx - lw / 2, cy - 88 * MM, lw, lh);
         }
-        /* 白格區 */
+        /* 白格區：已知組合只有一大格、2×2、3×3、4×4。
+           一大格供總站只有一條路線；超過 16 條不靜默截走，
+           顯示警告要分拆或等特別總站款式。 */
         var cols = parseInt(val("signCols"), 10) ||
-            (list.length <= 4 ? 2 : list.length <= 9 ? 3 : list.length <= 16 ? 4 : 5);
-        var rows = Math.max(2, Math.ceil(Math.max(list.length, 1) / cols));
+            (list.length <= 1 ? 1 : list.length <= 4 ? 2 :
+             list.length <= 9 ? 3 : 4);
+        var rows = cols;
+        var status = document.getElementById("signGridStatus");
+        if (status) {
+            var capacity = cols * rows;
+            if (list.length > capacity) {
+                status.textContent = "警告：" + cols + "×" + rows + " 只可顯示 " +
+                    capacity + " 條路線，現有 " + list.length +
+                    " 條，未顯示 " + (list.length - capacity) +
+                    " 條。請分拆成多張站牌，或改用較大格數組合。";
+            } else if (!routeColorsReady) {
+                status.textContent = "隧道底色資料載入中或載入失敗；" +
+                    "未載入前經隧道路線暫以純白格顯示。";
+            } else {
+                status.textContent = "";
+            }
+        }
         var gx = cx - 77 * MM, gw = 154 * MM;
         var gy = cy - 52 * MM, gh = 96 * MM;
         var titleH = 9 * MM;
@@ -125,7 +172,8 @@
         ctx.fillText("ROUTE  NOS.  路線號", cx, gy + titleH / 2 + 1);
         var cellW = gw / cols, cellH = (gh - titleH) / rows;
         var fillRatio = cols <= 2 ? 0.82 : cols === 3 ? 0.90 : 0.96;
-        var hRatio = cols <= 2 ? 0.58 : cols === 3 ? 0.66 : 0.72;
+        var hRatio = cols === 1 ? 0.62 : cols === 2 ? 0.58 :
+            cols === 3 ? 0.66 : 0.72;
         for (var i = 0; i < cols * rows; i++) {
             var x = gx + (i % cols) * cellW, y = gy + titleH + Math.floor(i / cols) * cellH;
             var route = list[i];
@@ -184,7 +232,7 @@
         ctx.fillText(en, cx, py + 40 * MM);
     }
     ["signType", "signTc", "signEn", "signPole", "signRoutes", "signCols",
-     "signCircleColor", "signPlateColor", "signCellColor", "signRouteColor"
+     "signCircleColor", "signPlateColor"
     ].forEach(function (id) {
         document.getElementById(id).addEventListener("input", draw);
         document.getElementById(id).addEventListener("change", draw);
@@ -216,6 +264,7 @@
         win.focus();
         setTimeout(function () { win.print(); }, 400);
     });
+    loadRouteColors();
     if (document.fonts && document.fonts.ready) {
         document.fonts.ready.then(function () { loadLogo().then(draw); });
     } else {
