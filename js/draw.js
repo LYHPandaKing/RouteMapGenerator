@@ -2573,12 +2573,33 @@ function drawNightCrystalRouteMap(ctx, project) {
     roundRect(ctx, M + 8, titleY + 8, 252, titleH - 16, 8);
     ctx.stroke();
     ctx.fillStyle = "#000";
-    ctx.textAlign = "center";
     const routeNo = project.routeNo || "";
-    setNcFont(ctx, fitNcFontSize(ctx, routeNo, 236, 76, "bold", 30), "bold");
-    ctx.fillText(routeNo, M + 134, titleY + titleH / 2 + 2);
+    /* 同雙向圖原理分段：數字前字母同數字一樣大，
+       數字後字母為數字高度 3/4，並與數字底線對齊。 */
+    const routeMatch = routeNo.match(/^([A-Za-z]*)(.*?)([A-Za-z]+)$/);
+    const routeParts = routeMatch && /\d/.test(routeMatch[2])
+        ? [{ t: routeMatch[1] + routeMatch[2], r: 1 },
+           { t: routeMatch[3], r: 3 / 4 }]
+        : [{ t: routeNo, r: 1 }];
+    const routeWidth = size => routeParts.reduce((sum, part) => {
+        setNcFont(ctx, size * part.r, "bold");
+        return sum + ctx.measureText(part.t).width;
+    }, 0);
+    let routeSize = 76;
+    while (routeSize > 30 && routeWidth(routeSize) > 236) routeSize -= 1;
+    let routeX = M + 134 - routeWidth(routeSize) / 2;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    routeParts.forEach(part => {
+        setNcFont(ctx, routeSize * part.r, "bold");
+        ctx.fillText(part.t, routeX,
+            titleY + titleH / 2 + routeSize * 0.36 + 2);
+        routeX += ctx.measureText(part.t).width;
+    });
+    ctx.textBaseline = "middle";
     if (express) {
         ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
         setNcFont(ctx, 15, "bold");
         ctx.fillText("特快 Express", M + 134, titleY + titleH - 14);
     }
