@@ -427,6 +427,11 @@
        （每行一行），用家可再自行改行，繪製按編輯格行數。 */
     var DEST_TC_FAM = "'TW-Kai','DFKai-SB','Noto Serif TC',serif";
     var DEST_EN_FAM = "'Liberation Sans',Arial,sans-serif";
+    /* 往總站中文放大（Lo 2026-12-30 先試部署，不合可回復）：
+       中文基準 15→20mm 封頂，英文 12→10mm 先縮讓位，
+       不再中英文整塊同比例縮細拖累中文。回復舊字級只需
+       將此兩常數改回 15／12 並還原 destBlockH 行距邏輯。 */
+    var DEST_TC_BASE = 20, DEST_EN_BASE = 10;
     function textWidth(text, size, weight, family) {
         ctx.font = weight + " " + size + "px " + family;
         return ctx.measureText(text).width;
@@ -443,15 +448,15 @@
         if (!text) return [];
         if (text.indexOf("往") !== 0) text = "往" + text;
         var maxW = 140 * MM;
-        if (textWidth(text, 15 * MM, "400", DEST_TC_FAM) <= maxW) return [text];
+        if (textWidth(text, DEST_TC_BASE * MM, "400", DEST_TC_FAM) <= maxW) return [text];
         /* 括號補充（如（循環線））整段分行，優先於平均斷字 */
         var paren = text.indexOf("（");
         if (paren >= 3) return [text.slice(0, paren), text.slice(paren)];
         var best = null;
         for (var i = 2; i < text.length; i++) {
             var a = text.slice(0, i), b = text.slice(i);
-            var w = Math.max(textWidth(a, 15 * MM, "400", DEST_TC_FAM),
-                             textWidth(b, 15 * MM, "400", DEST_TC_FAM));
+            var w = Math.max(textWidth(a, DEST_TC_BASE * MM, "400", DEST_TC_FAM),
+                             textWidth(b, DEST_TC_BASE * MM, "400", DEST_TC_FAM));
             var score = w + (b.length === 1 ? 20 * MM : 0);
             if (!best || score < best.score) best = { lines: [a, b], score: score };
         }
@@ -462,14 +467,14 @@
         if (!text) return [];
         if (!/^TO\s/.test(text)) text = "TO " + text;
         var maxW = 140 * MM;
-        if (textWidth(text, 12 * MM, "700", DEST_EN_FAM) <= maxW) return [text];
+        if (textWidth(text, DEST_EN_BASE * MM, "700", DEST_EN_FAM) <= maxW) return [text];
         var paren = text.indexOf(" (");
         if (paren > 3) return [text.slice(0, paren), text.slice(paren + 1)];
         var words = text.split(" "), best = null;
         for (var i = 2; i < words.length; i++) {
             var a = words.slice(0, i).join(" "), b = words.slice(i).join(" ");
-            var w = Math.max(textWidth(a, 12 * MM, "700", DEST_EN_FAM),
-                             textWidth(b, 12 * MM, "700", DEST_EN_FAM));
+            var w = Math.max(textWidth(a, DEST_EN_BASE * MM, "700", DEST_EN_FAM),
+                             textWidth(b, DEST_EN_BASE * MM, "700", DEST_EN_FAM));
             if (!best || w < best.w) best = { lines: [a, b], w: w };
         }
         return best ? best.lines : [text];
@@ -775,19 +780,37 @@
                 enLines = ((document.getElementById("signDestEn") || {}).value || "")
                     .split(/\n+/).map(function (l) { return l.replace(/\s+/g, " ").trim().toUpperCase(); }).filter(Boolean);
                 if (enLines.length && !/^TO\s/.test(enLines[0])) enLines[0] = "TO " + enLines[0];
-                tcSize = fitLines(tcLines, gw - 14 * MM, 15 * MM, "400", DEST_TC_FAM, 9 * MM);
-                enSize = fitLines(enLines, gw - 14 * MM, 12 * MM, "700", DEST_EN_FAM, 8 * MM);
+                tcSize = fitLines(tcLines, gw - 14 * MM, DEST_TC_BASE * MM, "400", DEST_TC_FAM, 11 * MM);
+                enSize = fitLines(enLines, gw - 14 * MM, DEST_EN_BASE * MM, "700", DEST_EN_FAM, 7.8 * MM);
             }
+            /* 總站目的地行距收緊（中文 1.08 倍、中英間距 2mm）；
+               個別落客站維持舊行距，不屬今次放大。 */
+            var tcLineH = isAlightingRoute ? 1.18 : 1.08;
+            var enLineH = isAlightingRoute ? 1.18 : 1.08;
+            var destGap = isAlightingRoute ? 3 * MM : 2 * MM;
             function destBlockH() {
-                return tcLines.length * tcSize * 1.18 +
-                    (tcLines.length && enLines.length ? 3 * MM : 0) +
-                    enLines.length * enSize * 1.18;
+                return tcLines.length * tcSize * tcLineH +
+                    (tcLines.length && enLines.length ? destGap : 0) +
+                    enLines.length * enSize * enLineH;
             }
-            /* 下格放不下先縮下格字，仍放不下才向上擴展、迫路線號上移縮小 */
-            if (destBlockH() > upperH - 4 * MM) {
-                var scale = Math.max(0.62, (upperH - 4 * MM) / destBlockH());
-                tcSize = Math.max(9 * MM, tcSize * scale);
-                enSize = Math.max(8 * MM, enSize * scale);
+            if (isAlightingRoute) {
+                if (destBlockH() > upperH - 4 * MM) {
+                    var scale = Math.max(0.62, (upperH - 4 * MM) / destBlockH());
+                    tcSize = Math.max(9 * MM, tcSize * scale);
+                    enSize = Math.max(8 * MM, enSize * scale);
+                }
+            } else {
+                /* 中文優先、英文讓位：目的地塊可向上借上格空間，
+                   路線號上移適度縮小（保留最少約 30mm 路線區），
+                   頂部永不越標題行下線。塊太高時先縮英文至
+                   下限 7.8mm，仍太高才縮中文，不再同比例齊縮。 */
+                var maxBlockH = contentH - 2 * MM - 2 * MM - 30 * MM;
+                while (destBlockH() > maxBlockH && enSize > 7.8 * MM) {
+                    enSize = Math.max(7.8 * MM, enSize - 0.5 * MM);
+                }
+                while (destBlockH() > maxBlockH && tcSize > 11 * MM) {
+                    tcSize = Math.max(11 * MM, tcSize - 0.5 * MM);
+                }
             }
             var blockH = destBlockH();
             var destTop = blockH <= upperH - 4 * MM
@@ -928,14 +951,14 @@
             ctx.font = (isAlightingRoute ? "700 " : "400 ") + tcSize + "px " +
                 (isAlightingRoute ? "'Noto Sans TC',sans-serif" : DEST_TC_FAM);
             tcLines.forEach(function (line) {
-                ctx.fillText(line, cx, destY + tcSize * 1.18 / 2);
-                destY += tcSize * 1.18;
+                ctx.fillText(line, cx, destY + tcSize * tcLineH / 2);
+                destY += tcSize * tcLineH;
             });
-            if (tcLines.length && enLines.length) destY += 3 * MM;
+            if (tcLines.length && enLines.length) destY += destGap;
             ctx.font = "700 " + enSize + "px " + DEST_EN_FAM;
             enLines.forEach(function (line) {
-                ctx.fillText(line, cx, destY + enSize * 1.18 / 2);
-                destY += enSize * 1.18;
+                ctx.fillText(line, cx, destY + enSize * enLineH / 2);
+                destY += enSize * enLineH;
             });
         }
         setGroup("路線格");
