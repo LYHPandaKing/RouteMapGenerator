@@ -18,9 +18,14 @@
     /* 路線號可用換行或逗號分隔（Lo 2026-12-30）：個別落客牌與
        其他路線分享時可寫 3D, N3D。 */
     function routes() {
-        return val("signRoutes").split(/[\n,，]+/).map(function (s) {
-            return s.trim().toUpperCase();
-        }).filter(Boolean);
+        /* 重複路線只計一次（2026-12-30 全面測試）：普通站不佔多格，
+           分拆總數與兩張合計一致，不靜默消失。 */
+        var seen = {}, out = [];
+        val("signRoutes").split(/[\n,，]+/).forEach(function (s) {
+            var r = s.trim().toUpperCase();
+            if (r && !seen[r]) { seen[r] = 1; out.push(r); }
+        });
+        return out;
     }
     /* 每條路線獨立格底色（Lo 2026-12-30）：以路線號記住自訂色，
        排序／重排後仍跟該路線；未自訂就用自動判定。 */
@@ -38,21 +43,58 @@
        目的地選擇，選特別班次預填右方附加字「特別班次」。 */
     var originChoices = [], selectedOrigin = 0, autoNotePrefill = false;
     var CORRIDORS = [
-        ["新界東", ["沙田","馬鞍山","大埔","粉嶺","上水","北區","西貢","火炭","大圍","小瀝源","石門","第一城","禾輋","瀝源","秦石","顯徑","隆亨","美林","美田","大水坑","恆安","耀安","錦英","頌安","利安","烏溪沙","泥涌","西沙","黃泥頭","廣源","穗禾","愉翠","乙明","博康","水泉澳","沙角","新田圍","圓洲角","濱景","欣安","富亨","太和","富善","廣福","大元","汀角","大尾篤","沙頭角","打鼓嶺","聯和墟","祥華","華明","欣盛","清河","天平","彩園","皇后山","山麗","大埔墟","太和","運頭塘","新峰","富蝶","頌雅","水圍","粉嶺站","上水站","羅湖","落馬洲站","科學園","教育大學","中文大學","白石角","大埔工業邨"]],
-        ["新界西", ["屯門","元朗","天水圍","荃灣","葵涌","葵芳","葵興","青衣","深井","汀九","大嶼山","東涌","機場","愉景灣","梅窩","大澳","昂坪","迪士尼","朗屏","屏山","洪水橋","廈村","流浮山","錦田","八鄉","石崗","上村","大棠","新田","落馬洲","皇崗","深圳灣","寶田","良景","田景","建生","兆康","欣田","和田","菁田","富泰","掃管笏","黃金海岸","三聖","置樂","友愛","安定","湖景","蝴蝶","龍門","新墟","大興","山景","景峰","翠寧","澤豐","長青","長亨","長康","青華","翠怡","偉景","藍澄","宏福","荔景","葵盛","石籬","石蔭","梨木樹","象山","大窩口","福來","愉景新城","荃景","麗城","灣景","海濱花園","石圍角","老圍","川龍","大帽山","城門","油柑頭","麗都","浪翠","青龍頭","豪景","大欖","小欖","屯門碼頭","碼頭區","兆麟","三聖邨","海翠","悅湖","新圍苑","大興邨","田景邨","良景邨","建生邨","寶田邨","欣田邨","和田邨","菁田邨","富泰邨","元朗站","朗屏站","天水圍站","兆康站","屯門站","荃灣站","葵芳站","青衣站","東涌站","機場站","天富","天頌","天恩","天慈","天耀","天瑞","天華","天澤","天恒","天逸","天晴","天悅","祖堯","嶺南大學","青山公路"]],
-        ["九龍／將軍澳", ["將軍澳","寶琳","坑口","調景嶺","康城","尚德","廣明","唐明","富康","翠林","景林","欣明","厚德","明德","煜明","顯明","健明","善明","雍明","彩明","維景","峻瀅","清水灣","日出康城","九龍","觀塘","藍田","油塘","秀茂坪","順天","順利","順安","安泰","安達","寶達","彩雲","彩虹","牛頭角","九龍灣","啟德","新蒲崗","鑽石山","黃大仙","慈雲山","樂富","橫頭磡","竹園","天馬","慈正","慈民","慈愛","蒲崗","斧山","坪石","彩霞","佐敦谷","麗港城","匯景","高超","高翔","油麗","油翠","鯉魚門","茶果嶺","廣播道","九龍塘","又一村","石硤尾","深水埗","長沙灣","荔枝角","美孚","旺角","太子","油麻地","佐敦","尖沙咀","紅磡","土瓜灣","何文田","黃埔","九龍城","樂民","馬頭圍","馬頭角","啟晴","德朗","晴朗","宋皇臺","大坑東","南山","白田","澤安","李鄭屋","蘇屋","元州","保安道","海達","海盈","凱樂","凱德","維港灣","奧運","大角咀","櫻桃街","海富","柏景","帝柏","君匯","浪澄","南昌","深旺","通州街","欽州街","西九龍","柯士甸","高鐵","中港城","海港城","天星碼頭","尖沙咀東","紅磡站","九龍站","奧運站","南昌站","美孚站","荔枝角站","長沙灣站","深水埗站","太子站","旺角站","油麻地站","佐敦站","尖沙咀站","黃大仙站","鑽石山站","彩虹站","九龍灣站","牛頭角站","觀塘站","藍田站","油塘站","調景嶺站","將軍澳站","坑口站","寶琳站","康城站","啟德站","宋皇臺站","土瓜灣站","何文田站","黃埔站","平田","德田","康華","康逸","啟田","藍田站","科技大學","浸會大學","理工大學","城市大學","都會大學"]],
+        ["新界東", ["大美督","梧桐寨","嘉道理農場","古洞北","北潭涌","鳳凰嶺","沙田","馬鞍山","大埔","粉嶺","上水","北區","西貢","火炭","大圍","小瀝源","石門","第一城","禾輋","瀝源","秦石","顯徑","隆亨","美林","美田","大水坑","恆安","耀安","錦英","頌安","利安","烏溪沙","泥涌","西沙","黃泥頭","廣源","穗禾","愉翠","乙明","博康","水泉澳","沙角","新田圍","圓洲角","濱景","欣安","富亨","太和","富善","廣福","大元","汀角","大尾篤","沙頭角","打鼓嶺","聯和墟","祥華","華明","欣盛","清河","天平","彩園","皇后山","山麗","大埔墟","太和","運頭塘","新峰","富蝶","頌雅","水圍","粉嶺站","上水站","羅湖","落馬洲站","科學園","教育大學","中文大學","白石角","大埔工業邨"]],
+        ["新界西", ["港珠澳大橋香港口岸","國泰城","航天城","青富苑","青發街","馬灣","屯門","元朗","天水圍","荃灣","葵涌","葵芳","葵興","青衣","深井","汀九","大嶼山","東涌","機場","愉景灣","梅窩","大澳","昂坪","迪士尼","朗屏","屏山","洪水橋","廈村","流浮山","錦田","八鄉","石崗","上村","大棠","新田","落馬洲","皇崗","深圳灣","寶田","良景","田景","建生","兆康","欣田","和田","菁田","富泰","掃管笏","黃金海岸","三聖","置樂","友愛","安定","湖景","蝴蝶","龍門","新墟","大興","山景","景峰","翠寧","澤豐","長青","長亨","長康","青華","翠怡","偉景","藍澄","宏福","荔景","葵盛","石籬","石蔭","梨木樹","象山","大窩口","福來","愉景新城","荃景","麗城","灣景","海濱花園","石圍角","老圍","川龍","大帽山","城門","油柑頭","麗都","浪翠","青龍頭","豪景","大欖","小欖","屯門碼頭","碼頭區","兆麟","三聖邨","海翠","悅湖","新圍苑","大興邨","田景邨","良景邨","建生邨","寶田邨","欣田邨","和田邨","菁田邨","富泰邨","元朗站","朗屏站","天水圍站","兆康站","屯門站","荃灣站","葵芳站","青衣站","東涌站","機場站","天富","天頌","天恩","天慈","天耀","天瑞","天華","天澤","天恒","天逸","天晴","天悅","祖堯","嶺南大學","青山公路"]],
+        ["九龍／將軍澳", ["寶林","彩福","樂華","啟業","愛民","康盛花園","富山邨","將軍澳","寶琳","坑口","調景嶺","康城","尚德","廣明","唐明","富康","翠林","景林","欣明","厚德","明德","煜明","顯明","健明","善明","雍明","彩明","維景","峻瀅","清水灣","日出康城","九龍","觀塘","藍田","油塘","秀茂坪","順天","順利","順安","安泰","安達","寶達","彩雲","彩虹","牛頭角","九龍灣","啟德","新蒲崗","鑽石山","黃大仙","慈雲山","樂富","橫頭磡","竹園","天馬","慈正","慈民","慈愛","蒲崗","斧山","坪石","彩霞","佐敦谷","麗港城","匯景","高超","高翔","油麗","油翠","鯉魚門","茶果嶺","廣播道","九龍塘","又一村","石硤尾","深水埗","長沙灣","荔枝角","美孚","旺角","太子","油麻地","佐敦","尖沙咀","紅磡","土瓜灣","何文田","黃埔","九龍城","樂民","馬頭圍","馬頭角","啟晴","德朗","晴朗","宋皇臺","大坑東","南山","白田","澤安","李鄭屋","蘇屋","元州","保安道","海達","海盈","凱樂","凱德","維港灣","奧運","大角咀","櫻桃街","海富","柏景","帝柏","君匯","浪澄","南昌","深旺","通州街","欽州街","西九龍","柯士甸","高鐵","中港城","海港城","天星碼頭","尖沙咀東","紅磡站","九龍站","奧運站","南昌站","美孚站","荔枝角站","長沙灣站","深水埗站","太子站","旺角站","油麻地站","佐敦站","尖沙咀站","黃大仙站","鑽石山站","彩虹站","九龍灣站","牛頭角站","觀塘站","藍田站","油塘站","調景嶺站","將軍澳站","坑口站","寶琳站","康城站","啟德站","宋皇臺站","土瓜灣站","何文田站","黃埔站","平田","德田","康華","康逸","啟田","藍田站","科技大學","浸會大學","理工大學","城市大學","都會大學"]],
         ["港島", ["中環","上環","西環","堅尼地城","金鐘","灣仔","銅鑼灣","天后","炮台山","北角","鰂魚涌","太古","西灣河","筲箕灣","柴灣","小西灣","杏花邨","跑馬地","大坑","渣甸山","寶馬山","雲景","柏架山","康怡","康山","太古城","愛秩序灣","阿公岩","明華","耀東","興東","東熹","峰華","環翠","茵翠","翠灣","藍灣","富欣","香港仔","鴨脷洲","利東","海怡","田灣","華富","華貴","薄扶林","瑪麗醫院","沙灣","數碼港","貝沙灣","赤柱","石澳","大浪灣","淺水灣","深水灣","壽臣山","黃泥涌","大潭","紅山","陽明","畢拉山","山頂","太平山","寶雲道","司徒拔","摩理臣山","禮頓山","掃桿埔","大球場","維園","興發街","清風街","英皇道","電氣道","渣華道","春秧街","糖水道","北角碼頭","健康村","模範邨","丹拿山","寶峰園","天后廟道","炮台山道","中環站","金鐘站","灣仔站","銅鑼灣站","天后站","炮台山站","北角站","鰂魚涌站","太古站","西灣河站","筲箕灣站","柴灣站","杏花邨站","堅尼地城站","香港大學站","西營盤站","上環站","海洋公園","黃竹坑","利東站","海怡半島","會展","會展站","灣仔北","中環碼頭","西區海底隧道"]]
     ];
-    function corridorOf(route) {
-        var dest = (routeDests[route] || {}).tc || "";
-        if (!dest) return "";
+    function corridorOfDest(dest) {
+        /* 最長關鍵字優先（2026-12-30）：「天水圍」勝「水圍」、
+           「黃大仙」勝「廣源」，不再因子字串先命中判錯大方向。 */
+        var best = "", bestLen = 0;
         for (var i = 0; i < CORRIDORS.length; i++) {
             var kws = CORRIDORS[i][1];
             for (var j = 0; j < kws.length; j++) {
-                if (dest.indexOf(kws[j]) >= 0) return CORRIDORS[i][0];
+                if (kws[j].length > bestLen && dest.indexOf(kws[j]) >= 0) {
+                    best = CORRIDORS[i][0]; bestLen = kws[j].length;
+                }
             }
         }
-        return "";
+        return best;
+    }
+    function corridorOf(route) {
+        var info = routeDests[route] || {};
+        var dests = info.all && info.all.length ? info.all : (info.tc ? [info.tc] : []);
+        var found = {};
+        dests.forEach(function (d) {
+            var c = corridorOfDest(d || "");
+            if (c) found[c] = 1;
+        });
+        var keys = Object.keys(found);
+        /* 同路線多目的地屬不同大方向：不按第一筆亂分，
+           標地區待確認由用家手動移組（2026-12-30）。 */
+        return keys.length === 1 ? keys[0] : "";
+    }
+    function splitLabelFor(group, idx) {
+        var counts = {};
+        group.forEach(function (r) {
+            var c = corridorOf(r);
+            if (c) counts[c] = (counts[c] || 0) + 1;
+        });
+        var labels = Object.keys(counts).sort(function (a, b) {
+            return counts[b] - counts[a];
+        });
+        if (!labels.length) return idx === 0 ? "第一張" : "第二張";
+        /* 標籤按本張實際包含方向寫，溢出／手動移組後即時更新，
+           不再標少數方向誤導（2026-12-30）。 */
+        return "往" + labels.slice(0, 3).join("／") +
+            (labels.length > 3 ? "等方向" : "");
+    }
+    function refreshSplitLabels() {
+        splitLabels = splitGroups.map(function (g, i) {
+            return splitLabelFor(g, i);
+        });
+        splitUnknown = routes().filter(function (r) { return !corridorOf(r); });
     }
     function gridForCount(count) {
         if (count <= 4) return [2, 2];
@@ -110,10 +152,11 @@
             groups[small].push(groups[big].pop());
             groups[small] = sortRoutes(groups[small]);
         }
-        var outLabels = best.binLabels.map(function (ls, i) {
-            return ls.length ? "往" + ls.join("／") : (i === 0 ? "第一張" : "第二張");
+        var outLabels = groups.map(function (g, i) {
+            return splitLabelFor(g, i);
         });
-        return { groups: groups, labels: outLabels, unknown: unknown };
+        return { groups: groups, labels: outLabels,
+                 unknown: list.filter(function (r) { return !corridorOf(r); }) };
     }
     function startSplit() {
         var list = routes();
@@ -145,6 +188,7 @@
             if (!corridorOf(r) && splitUnknown.indexOf(r) < 0) splitUnknown.push(r);
         });
         splitGroups = splitGroups.map(function (g) { return sortRoutes(g); });
+        refreshSplitLabels();
     }
     function sheetRoutes(sheet) {
         if (!splitMode) return routes();
@@ -451,6 +495,9 @@
                     " 條，未顯示 " + (list.length - capacity) +
                     " 條。請" + (splitMode ? "移去另一張" : "分拆成多張站牌") +
                     "，或改用較大格數組合。";
+            } else if (signKind === "alighting-route" && list.length > 3) {
+                status.textContent = "提示：個別落客站現有 " + list.length +
+                    " 條分享路線，字級會縮細；如屬多路線共用，建議改用落客站（多路線）。";
             } else if (signKind !== "alighting" && list.length && !routeColorsReady) {
                 status.textContent = "隧道底色資料載入中或載入失敗；" +
                     "未載入前經隧道路線暫以純白格顯示。";
@@ -472,8 +519,8 @@
         ctx.textBaseline = "middle";
         /* 個別落客站一大格，分享路線（逗號分隔）同格並列；
            標題行一條路線用 NO.，多條用 NOS.。 */
-        var singleCell = list.length >= 1 &&
-            (signKind === "alighting-route" || (terminus && list.length === 1));
+        var singleCell = signKind === "alighting-route" ||
+            (terminus && list.length <= 1);
         var singleTitle = (terminus || signKind === "alighting-route") && list.length <= 1;
         ctx.font = "400 " + 7 * MM + "px 'Liberation Sans',Arial,sans-serif";
         try { ctx.letterSpacing = (1.2 * MM) + "px"; } catch (e) {}
@@ -602,7 +649,7 @@
                 }
                 return w;
             }
-            var routeGap = 9 * MM;
+            var routeGap = 12 * MM; /* 色格左右留白各 4mm，間距須大於 8mm 才不重疊 */
             function routesWidth(size) {
                 return list.reduce(function (sum, route) {
                     return sum + routeTextWidth(route, size);
@@ -964,24 +1011,60 @@
         });
     }
     /* 空白狀態：預覽提示，下載停用並講明原因，不出空白檔 */
+    function downloadBlockReason() {
+        var kind = val("signType"), n = routes().length;
+        if (!val("signTc").trim() && !val("signEn").trim() &&
+            !val("signPole").trim() && !n) {
+            return "未有內容：搜尋站柱或手動填入後才可下載。";
+        }
+        if ((kind === "terminus" || kind === "alighting-route") && !n) {
+            return "請先輸入路線號，才可下載。";
+        }
+        if (splitMode) {
+            if (!splitGroups[0].length || !splitGroups[1].length) {
+                return "分拆有一張沒有路線，請移回路線或取消分拆，才可下載。";
+            }
+            if (splitGroups[0].length > 30 || splitGroups[1].length > 30) {
+                return "分拆後仍有一張超過 30 條（" + splitGroups[0].length +
+                    "／" + splitGroups[1].length +
+                    " 條），兩張不足以顯示全部；請減少路線或分多張手動製作。";
+            }
+        } else if (kind === "stop" && n > 30) {
+            return "現有 " + n + " 條路線，超過一張 30 格；請先分拆兩張，才可下載，避免下載截斷版。";
+        } else if (kind === "stop" || (kind === "terminus" && n > 1)) {
+            var manual = /^(\d+)x(\d+)$/.exec(val("signCols"));
+            var cap = manual ? parseInt(manual[1], 10) * parseInt(manual[2], 10)
+                : (n <= 4 ? 4 : n <= 8 ? 9 : n <= 13 ? 16 : n <= 20 ? 20 : 30);
+            if (n > cap) {
+                return "現有 " + n + " 條路線，超出所選格數 " + cap +
+                    " 格；請改用較大格數或分拆，才可下載。";
+            }
+        }
+        return "";
+    }
     function syncBlankState() {
         var blank = !val("signTc").trim() && !val("signEn").trim() &&
             !val("signPole").trim() && !routes().length;
         var hint = document.getElementById("signBlankHint");
         if (hint) hint.hidden = !blank;
+        var block = downloadBlockReason();
         ["signDownload", "signDownloadSvg", "signDownloadPdf",
          "signDownload2", "signDownloadSvg2", "signDownloadPdf2"]
             .forEach(function (id) {
                 var el = document.getElementById(id);
-                if (el) el.disabled = blank;
+                if (el) el.disabled = !!block;
             });
         document.querySelectorAll("[data-dl]").forEach(function (btn) {
-            btn.disabled = blank;
+            btn.disabled = !!block;
         });
         var dlHint = document.getElementById("signDownloadHint");
-        if (dlHint) dlHint.textContent = blank
-            ? "未有內容：搜尋站柱或手動填入後才可下載。"
-            : "";
+        if (dlHint) {
+            var en = val("signEn").trim();
+            var trunc = en.length >= 50 && en.indexOf("(") >= 0 &&
+                en.lastIndexOf("(") > en.lastIndexOf(")");
+            dlHint.textContent = block ||
+                (trunc ? "英文站名可能被資料來源截斷，請核對並手動補全後才列印。" : "");
+        }
     }
     /* 分拆介面同步：提示／面板 chips／預覽分頁／下載六掣 */
     function syncSplitUI() {
@@ -995,7 +1078,11 @@
                 (n > 30 || !splitDismissed);
             prompt.hidden = !showPrompt;
             if (showPrompt) {
-                document.getElementById("signSplitPromptText").textContent = n > 30
+                document.getElementById("signSplitPromptText").textContent = n > 60
+                    ? "現有 " + n + " 條路線，兩張每張 30 格亦不足以顯示全部；分拆兩張後仍會阻止下載，請分多張手動製作或減少路線。"
+                    : n > 40
+                    ? "現有 " + n + " 條路線，必須分拆兩張；兩張仍會較密（每張超過 20 條），如要跟官方每張不超過 20 條，建議分多張。自動按目的地大方向分組，可手動移組。"
+                    : n > 30
                     ? "現有 " + n + " 條路線，超過一張橫6×直5／橫5×直6 的 30 格，必須分拆兩張。自動按目的地大方向分組，通宵線跟目的地，不平均分；分拆後可手動移組。"
                     : "路線較多（" + n + " 條），建議分拆兩張，格仔較大較易讀。自動按目的地大方向分組，通宵線跟目的地，不平均分；亦可維持一張橫6×直5 或橫5×直6。";
                 var keep = document.getElementById("signSplitKeep");
@@ -1019,7 +1106,9 @@
                         chip.className = "route-chip split-chip";
                         chip.setAttribute("aria-pressed",
                             route === selectedSplitRoute ? "true" : "false");
-                        var dest = (routeDests[route] || {}).tc || "";
+                        var dinfo = routeDests[route] || {};
+                        var dest = dinfo.all && dinfo.all.length > 1
+                            ? dinfo.all.join("／") : (dinfo.tc || "");
                         chip.title = dest ? route + " 往" + dest : route;
                         var dot = document.createElement("span");
                         dot.className = "chip-dot";
@@ -1035,9 +1124,10 @@
                     });
                 });
                 var moveBtn = document.getElementById("signSplitMove");
+                var fromGroup = splitGroups[0].indexOf(selectedSplitRoute) >= 0 ? 0
+                    : splitGroups[1].indexOf(selectedSplitRoute) >= 0 ? 1 : -1;
                 if (moveBtn) moveBtn.disabled = !selectedSplitRoute ||
-                    (splitGroups[0].indexOf(selectedSplitRoute) < 0 &&
-                     splitGroups[1].indexOf(selectedSplitRoute) < 0);
+                    fromGroup < 0 || splitGroups[fromGroup].length <= 1;
                 var note = document.getElementById("signSplitNote");
                 if (note) {
                     var unknownHere = splitUnknown.filter(function (r) {
@@ -1125,7 +1215,7 @@
         var box = document.getElementById("signOriginChoice");
         if (!field || !box) return;
         field.hidden = !(val("signType") === "terminus" &&
-                         originChoices.length > 1);
+                         routes().length <= 1 && originChoices.length > 1);
         box.textContent = "";
         originChoices.forEach(function (o, idx) {
             var btn = document.createElement("button");
@@ -1166,7 +1256,9 @@
         var kind = val("signType");
         syncTypeSegmented();
         var dest = document.getElementById("signDestFields");
-        if (dest) dest.hidden = kind !== "terminus";
+        /* 總站多路線圓牌變多格、不繪目的地，欄位一併收起，
+           避免填了不顯示（2026-12-30）。 */
+        if (dest) dest.hidden = !(kind === "terminus" && routes().length <= 1);
         renderOriginChoice();
         var noteField = document.getElementById("signRouteNoteField");
         if (noteField) noteField.hidden = !(kind === "terminus" || kind === "alighting-route");
@@ -1227,11 +1319,21 @@
         document.getElementById("signTc").value = d.tc || "";
         document.getElementById("signEn").value = (d.en || "").toUpperCase();
         document.getElementById("signPole").value = d.code || "";
+        /* 切換站柱先清舊目的地／附加字，再按新站柱站種預選，
+           不保留上一支站柱的總站／落客狀態（2026-12-30）。 */
+        document.getElementById("signDestTc").value = "";
+        document.getElementById("signDestEn").value = "";
+        document.getElementById("signRouteNote").value = "";
+        autoNotePrefill = false;
+        var suggestedType = d.isAlighting
+            ? (d.routes.length <= 1 ? "alighting-route" : "alighting")
+            : (d.isOriginTerminus || d.allOrigin) ? "terminus" : "stop";
+        document.getElementById("signType").value = suggestedType;
         document.getElementById("signRoutes").value = d.routes.join(
-            document.getElementById("signType").value === "alighting-route" ? ", " : "\n");
+            suggestedType === "alighting-route" ? ", " : "\n");
         originChoices = d.origins || [];
         selectedOrigin = 0;
-        if (d.isOriginTerminus) {
+        if (d.isOriginTerminus && !d.isAlighting) {
             /* 只有一條路線而站序是 1：開出總站，自動預選總站並
                預填目的地（預設常規；只有特別班次時預填附加字）。
                多個開出總站時在圓牌內容卡提供目的地選擇。 */
@@ -1243,8 +1345,6 @@
                 if (d.destEn) document.getElementById("signDestEn").value = d.destEn.toUpperCase();
                 normalizeDestFields();
             }
-        } else if (document.getElementById("signType").value === "terminus" && d.routes.length !== 1) {
-            document.getElementById("signType").value = "stop";
         }
         /* 超過 30 條必須分拆：搜尋載入即自動分拆兩張 */
         if (document.getElementById("signType").value === "stop" &&
@@ -1260,7 +1360,9 @@
             summary.appendChild(strong);
             summary.appendChild(document.createTextNode(
                 (d.code ? "・" + d.code : "") +
-                "・" + d.routes.length + " 條路線（已載入，可在下面調整）"));
+                "・" + d.routes.length + " 條路線（已載入，可在下面調整）" +
+                (d.enTruncated ? "。英文站名可能被資料來源截斷，已去掉未完整尾段，請核對補全" : "") +
+                (d.isAlighting ? "。已按落客站預選站牌類型" : "")));
         }
         syncDestFields();
         draw();

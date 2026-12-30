@@ -128,19 +128,59 @@
             });
             origin = origins[0] || null;
         }
-        /* 每條路線目的地（分拆兩張時按大方向自動分組用）：
-           取該路線第一筆紀錄的目的地中英文。 */
+        /* 每條路線全部目的地（分拆分組用）：同路線多目的地
+           全部保留，不只取第一筆（2026-12-30 全面測試）。 */
         var routeDests = {};
         e.r.forEach(function (r) {
-            if (!routeDests[r[0]]) routeDests[r[0]] = { tc: r[5] || "", en: r[7] || "" };
+            if (!routeDests[r[0]]) {
+                routeDests[r[0]] = { tc: r[5] || "", en: r[7] || "", all: [] };
+            }
+            if (r[5] && routeDests[r[0]].all.indexOf(r[5]) < 0) {
+                routeDests[r[0]].all.push(r[5]);
+            }
         });
-        return { code: code, tc: e.tc[0] || "", en: e.en || "",
+        /* 站種建議（2026-12-30）：站名寫明落客站，或全部紀錄
+           都是尾站，即落客站；全部站序 1 即開出總站。
+           落客站名鐵牌不帶「（落客站）」字眼。 */
+        var rawTc = e.tc[0] || "", rawEn = e.en || "";
+        var allTail = e.r.length > 0 && e.r.every(function (r) {
+            return r[3] === r[4] && r[4] > 1;
+        });
+        var allOrigin = e.r.length > 0 && e.r.every(function (r) {
+            return r[3] === 1;
+        });
+        var isAlighting = rawTc.indexOf("落客站") >= 0 || allTail;
+        var cleanTc = rawTc.replace(/[（(]\s*落客站\s*[）)]/g, "").trim();
+        var cleanEn = rawEn.replace(/\(ALIGHTING( STOP| ONLY)?\)/gi, "")
+            .replace(/\s+/g, " ").trim();
+        /* 英文名被來源截斷（50 字元、括號未閉合）：去掉未完整
+           括號尾段，頁面另提示核對補全，不照印殘缺英文。 */
+        var enTruncated = cleanEn.length >= 50 &&
+            cleanEn.lastIndexOf("(") > cleanEn.lastIndexOf(")");
+        if (enTruncated) {
+            cleanEn = cleanEn.slice(0, cleanEn.lastIndexOf("(")).trim();
+        }
+        /* 開出總站選擇按目的地去重（2026-12-30）：同目的地不同
+           serviceType 不再誤標特別班次；只有目的地不同而班次
+           非 1，或資料寫明特別班次，才標特別班次。 */
+        var seenDest = {}, uniqOrigins = [];
+        origins.forEach(function (r) {
+            var key = (r[5] || "") + "|" + (r[7] || "");
+            if (!seenDest[key]) { seenDest[key] = 1; uniqOrigins.push(r); }
+        });
+        var multiDest = uniqOrigins.length > 1;
+        return { code: code, tc: cleanTc, en: cleanEn,
+                 enTruncated: enTruncated,
                  platform: e.p || "", routes: list, routeDests: routeDests,
                  isOriginTerminus: !!origin,
-                 origins: origins.map(function (r) {
-                     return { destTc: r[5] || "", destEn: r[7] || "",
+                 isAlighting: isAlighting,
+                 allOrigin: allOrigin,
+                 origins: uniqOrigins.map(function (r) {
+                     var written = /特別班次/.test(r[5] || "");
+                     return { destTc: (r[5] || "").replace(/[（(]特別班次[）)]/g, "").trim(),
+                              destEn: r[7] || "",
                               serviceType: r[2],
-                              special: r[2] !== "1" };
+                              special: written || (multiDest && r[2] !== "1") };
                  }),
                  destTc: origin ? (origin[5] || "") : "",
                  destEn: origin ? (origin[7] || "") : "" };

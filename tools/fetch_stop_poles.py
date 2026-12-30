@@ -114,6 +114,10 @@ def main():
             prev_hex = {}
 
     variants = [(r["route"], r["bound"], str(r["service_type"])) for r in routes]
+    # 官網搜尋英文名上限約 50 字元會截斷（2026-12-30 全面測試
+    # 發現 62 支站柱英文殘缺）；開放數據英文名完整，優先採用。
+    open_dest_en = {(r["route"], r["bound"], str(r["service_type"])):
+                    (r.get("dest_en") or "").strip() for r in routes}
     seq_by_variant = defaultdict(list)
     for rs in sorted(route_stops, key=lambda x: int(x["seq"])):
         seq_by_variant[(rs["route"], rs["bound"], str(rs["service_type"]))].append(rs["stop"])
@@ -158,7 +162,8 @@ def main():
             else:
                 stats["variant_count_mismatch"] += 1
             dest_tc = (info.get("DestCName") or "").strip()
-            dest_en = (info.get("DestEName") or "").strip()
+            dest_en = (open_dest_en.get(variant)
+                       or (info.get("DestEName") or "").strip())
             total = len(stops)
             for i, s in enumerate(stops):
                 code = (s.get("BSICode") or "").strip()
@@ -175,6 +180,11 @@ def main():
                                  "紅磡(紅隧轉車站)"):
                     route_colors["red"].add(route)
                 name_en, _ = split_platform(s.get("EName"))
+                if aligned:
+                    open_en = (open_stops.get(hex_seq[i], {})
+                               .get("name_en") or "").strip()
+                    if open_en and len(open_en) >= len(name_en):
+                        name_en = open_en
                 entry = pole_entry(code)
                 if platform:
                     if entry["p"] and entry["p"] != platform:
@@ -182,7 +192,7 @@ def main():
                     entry["p"] = platform
                 if name_tc:
                     entry["_tc_count"][name_tc] += 1
-                if name_en and not entry["en"]:
+                if name_en and len(name_en) > len(entry["en"]):
                     entry["en"] = name_en
                 loc = (s.get("CLocation") or "").strip()
                 if loc and not entry["loc"]:
