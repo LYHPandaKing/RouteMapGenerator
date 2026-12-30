@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>站牌（非官方）</title>
 <meta name="description" content="以站名、月台編號或站柱編號整合停靠路線，手動調整後列印圓形站牌。非官方工具。">
-<link rel="stylesheet" href="style.css?v=433">
+<link rel="stylesheet" href="style.css?v=434">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -64,6 +64,20 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 .sign-custom-row .hex{width:92px;padding:7px 6px;border:1px solid var(--input-border);border-radius:6px;background:var(--input-bg);color:var(--text);font-size:14px;font-family:ui-monospace,Menlo,Consolas,monospace}
 .sign-custom-row .cmyk{width:52px;padding:7px 6px;border:1px solid var(--input-border);border-radius:6px;background:var(--input-bg);color:var(--text);font-size:14px}
 .sign-custom-row .cmyk-label{font-size:12px;color:var(--label)}
+.split-prompt{border:1px solid #c0392b;border-radius:8px;padding:10px 12px;margin-top:10px}
+.split-prompt[hidden]{display:none}
+.split-prompt p{margin:0 0 8px;line-height:1.6}
+.split-panel{border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-top:10px}
+.split-panel[hidden]{display:none}
+.split-panel-head{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.split-panel-head b{margin-right:auto}
+.split-group{border-top:1px solid var(--border);padding:8px 0}
+.split-group-title{font-weight:700;margin-bottom:4px}
+.split-chip[aria-pressed="true"]{border-color:#c0392b;box-shadow:inset 0 0 0 1px #c0392b;font-weight:700}
+.sheet-tabs{display:flex;gap:8px;margin-bottom:10px}
+.sheet-tabs[hidden]{display:none}
+.sheet-tabs button{flex:1;padding:9px 6px;border:1px solid var(--input-border);border-radius:8px;background:var(--btn-bg);color:var(--text);font-size:15px}
+.sheet-tabs button[aria-pressed="true"]{background:#b02a2a;border-color:#b02a2a;color:#fff;font-weight:700}
 .download-row{display:flex;gap:8px;flex-wrap:wrap}
 .download-row button{flex:1 1 auto}
 button:disabled{opacity:.5;cursor:not-allowed}
@@ -119,7 +133,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <p>搜尋站柱整合路線，或手動填入，調整佈局及顏色後列印。舊款圓形站牌只顯示站柱編號，不顯示月台編號。</p>
 <p>輸入站名、月台編號（例如 KA522）或站柱編號（例如 MU03-S-1050-0），整合同一站柱／月台停靠的九巴、龍運路線。資料每日由九巴官方路線搜尋及開放數據整理；港島段部分站柱官方未有月台編號。</p>
 <p>排序方法：先按數字大小，數字相同按尾字母順序（無尾字母在先）；通宵 N 車放常規路線之後。</p>
-<p>自動格數：總站 1 條一大格；中途站 1 條及 2–4 條 2×2；5–8 條 3×3；9–13 條 4×4；14–20 條橫4×直5；21–30 條橫6×直5（昔日栢麗購物大道 30 條曾用此組合，其後分拆為 18 條橫4×直5 及 12 條 4×4 兩塊）。8 條及 11 條亦可手動改用橫4×直3。超過 30 條要分拆成多張站牌。</p>
+<p>自動格數：總站 1 條一大格；中途站 1 條及 2–4 條 2×2；5–8 條 3×3；9–13 條 4×4；14–20 條橫4×直5；21–30 條橫6×直5（昔日栢麗購物大道 27 條曾用橫5×直6、30 條曾用橫6×直5，其後分拆為 18 條橫4×直5 及 12 條 4×4 兩塊）。8 條及 11 條亦可手動改用橫4×直3，21–30 條亦可手動改用橫5×直6。路線較多可分拆兩張：自動按目的地大方向分組（通宵線跟目的地，不平均分），亦可手動移組；超過 30 條必須分拆。</p>
 <p>格底色自動判定：經紅隧／東隧紅底、經西隧綠底、星級尊線 P960／P968 專屬玫瑰金、通宵線黑底、普通線純白底。隧道判定按路線實際停靠隧道轉車站，不按路線號估。撳路線號可獨立更改底色：常用紅、綠、黑、星級尊線色一撳套用，亦可自訂顏色，按「自動」還原判定。</p>
 <p>落客站（個別路線）只需站名中英文、路線號、右方附加字及站柱編號；同一落客牌與其他路線分享時，路線號可用逗號分隔，例如 3D, N3D。落客站（多路線共用）不需輸入路線號。</p>
 <p>中文站名用全字庫正楷體 TW-Kai 子集（中華民國數位發展部全字庫，政府資料開放授權條款 https://data.gov.tw/license ）；標題行「路線號」及左右「巴士站／總站」統一用一點明體傳承字形（糸部作「小」）；英文用正常闊度 Liberation Sans、路線號用 Oswald 500（數字 1 無底橫）。列印為滿版 A4 直向。個別路線落客站兩側及下方字眼待近照確認，暫跟巴士站。</p>
@@ -153,6 +167,17 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <label class="field-label" id="signRoutesLabel" for="signRoutes">路線號（每行一條；格底色自動判定，可逐條更改）</label>
 <textarea id="signRoutes" rows="6"></textarea>
 <div class="row" id="signSortRow"><button type="button" id="signSortRoutes">按路線號排序</button></div>
+<div id="signSplitPrompt" class="split-prompt" hidden>
+<p id="signSplitPromptText"></p>
+<div class="row"><button type="button" id="signSplitStart" class="primary">分拆兩張</button><button type="button" id="signSplitKeep">維持一張</button></div>
+</div>
+<div id="signSplitPanel" class="split-panel" hidden>
+<div class="split-panel-head"><b>分拆兩張</b><button type="button" id="signSplitAuto">自動分拆</button><button type="button" id="signSplitCancel">取消分拆</button></div>
+<div class="split-group"><div class="split-group-title" id="signSplitTitle1"></div><div id="signSplitGroup1" class="route-chips" role="group" aria-label="第一張路線"></div></div>
+<div class="split-group"><div class="split-group-title" id="signSplitTitle2"></div><div id="signSplitGroup2" class="route-chips" role="group" aria-label="第二張路線"></div></div>
+<div class="row"><button type="button" id="signSplitMove" disabled>移去另一張</button></div>
+<p class="hint" id="signSplitNote"></p>
+</div>
 <label class="field-label" id="signRouteColorsLabel">路線格底色（撳路線號更改）</label>
 <div id="signRouteColors" class="route-chips" role="group" aria-label="揀路線更改格底色"></div>
 <div id="signRouteColorPanel" class="route-color-panel" hidden>
@@ -203,7 +228,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <h2 id="cardLayoutTitle" tabindex="0" role="button" aria-expanded="false">5. 版面及顏色</h2>
 <div id="signGridField">
 <label class="field-label" for="signCols">格數組合</label>
-<select id="signCols"><option value="0">自動（按路線數目）</option><option value="1x1">一大格（總站一條路線）</option><option value="2x2">2×2</option><option value="3x3">3×3</option><option value="4x3">橫4×直3</option><option value="4x4">4×4</option><option value="4x5">橫4×直5</option><option value="6x5">橫6×直5</option></select>
+<select id="signCols"><option value="0">自動（按路線數目）</option><option value="1x1">一大格（總站一條路線）</option><option value="2x2">2×2</option><option value="3x3">3×3</option><option value="4x3">橫4×直3</option><option value="4x4">4×4</option><option value="4x5">橫4×直5</option><option value="5x6">橫5×直6</option><option value="6x5">橫6×直5</option></select>
 <p class="hint" id="signGridAutoText"></p>
 </div>
 <div class="row wrap">
@@ -218,6 +243,11 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <button type="button" id="signDownloadSvg">SVG</button>
 <button type="button" id="signDownloadPdf">A4 PDF</button>
 </div>
+<div class="download-row" id="signDownloadRow2" hidden style="margin-top:8px">
+<button type="button" id="signDownload2" class="primary">PNG-2</button>
+<button type="button" id="signDownloadSvg2">SVG-2</button>
+<button type="button" id="signDownloadPdf2">A4 PDF-2</button>
+</div>
 <p class="hint" id="signDownloadHint"></p>
 </section>
 </div>
@@ -226,6 +256,13 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <button type="button" class="primary" data-dl="signDownload">PNG</button>
 <button type="button" data-dl="signDownloadSvg">SVG</button>
 <button type="button" data-dl="signDownloadPdf">A4 PDF</button>
+<button type="button" class="primary" data-dl="signDownload2" hidden>PNG-2</button>
+<button type="button" data-dl="signDownloadSvg2" hidden>SVG-2</button>
+<button type="button" data-dl="signDownloadPdf2" hidden>A4 PDF-2</button>
+</div>
+<div class="sheet-tabs" id="signSheetTabs" hidden role="group" aria-label="站牌預覽分頁">
+<button type="button" data-sheet="0" aria-pressed="true">第一張</button>
+<button type="button" data-sheet="1" aria-pressed="false">第二張</button>
 </div>
 <div class="canvas-wrapper canvas-wrap-rel"><canvas id="signCanvas" width="1240" height="1754" aria-label="站牌預覽"></canvas>
 <div class="sign-blank-hint" id="signBlankHint">搜尋站柱或手動填入，預覽會即時更新。</div>
@@ -234,9 +271,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </div>
 <footer><p>非官方工具。站牌款式按用家提供的參考相片復刻，只供參考。</p></footer>
 </div>
-<script src="js/stoppoles.js?v=433"></script>
-<script src="js/stopsign.js?v=433"></script>
-<script src="js/theme.js?v=433"></script>
+<script src="js/stoppoles.js?v=434"></script>
+<script src="js/stopsign.js?v=434"></script>
+<script src="js/theme.js?v=434"></script>
 <script>
 (function(){var b=document.getElementById("signInfoBtn"),p=document.getElementById("signInfo");
 if(b&&p)b.addEventListener("click",function(){var open=p.hidden;p.hidden=!open;b.setAttribute("aria-expanded",open?"true":"false");});

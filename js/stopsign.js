@@ -25,6 +25,129 @@
     /* 每條路線獨立格底色（Lo 2026-12-30）：以路線號記住自訂色，
        排序／重排後仍跟該路線；未自訂就用自動判定。 */
     var routeColorOverrides = {};
+    /* 分拆兩張（Lo 2026-12-30 批准預想圖）：官方栢麗購物大道
+       30 條分拆為往新界東 18 條、往九龍／將軍澳／新界西 12 條，
+       按目的地大方向分，通宵線跟目的地，不平均分。
+       自動分組按目的地走廊群集（同走廊不拆散），手動可移組；
+       手機預覽分頁切換第一／第二張，下載六掣（每張 PNG／SVG／A4 PDF）。 */
+    var splitMode = false, splitGroups = [[], []];
+    var splitLabels = ["第一張", "第二張"], splitUnknown = [];
+    var splitDismissed = false, activeSheet = 0, selectedSplitRoute = "";
+    var routeDests = {};
+    var CORRIDORS = [
+        ["新界東", ["沙田","馬鞍山","大埔","粉嶺","上水","北區","西貢","火炭","大圍","小瀝源","石門","第一城","禾輋","瀝源","秦石","顯徑","隆亨","美林","美田","大水坑","恆安","耀安","錦英","頌安","利安","烏溪沙","泥涌","西沙","黃泥頭","廣源","穗禾","愉翠","乙明","博康","水泉澳","沙角","新田圍","圓洲角","濱景","欣安","富亨","太和","富善","廣福","大元","汀角","大尾篤","沙頭角","打鼓嶺","聯和墟","祥華","華明","欣盛","清河","天平","彩園","皇后山","山麗","大埔墟","太和","運頭塘","新峰","富蝶","頌雅","水圍","粉嶺站","上水站","羅湖","落馬洲站","科學園","教育大學","中文大學","白石角","大埔工業邨"]],
+        ["新界西", ["屯門","元朗","天水圍","荃灣","葵涌","葵芳","葵興","青衣","深井","汀九","大嶼山","東涌","機場","愉景灣","梅窩","大澳","昂坪","迪士尼","朗屏","屏山","洪水橋","廈村","流浮山","錦田","八鄉","石崗","上村","大棠","新田","落馬洲","皇崗","深圳灣","寶田","良景","田景","建生","兆康","欣田","和田","菁田","富泰","掃管笏","黃金海岸","三聖","置樂","友愛","安定","湖景","蝴蝶","龍門","新墟","大興","山景","景峰","翠寧","澤豐","長青","長亨","長康","青華","翠怡","偉景","藍澄","宏福","荔景","葵盛","石籬","石蔭","梨木樹","象山","大窩口","福來","愉景新城","荃景","麗城","灣景","海濱花園","石圍角","老圍","川龍","大帽山","城門","油柑頭","麗都","浪翠","青龍頭","豪景","大欖","小欖","屯門碼頭","碼頭區","兆麟","三聖邨","海翠","悅湖","新圍苑","大興邨","田景邨","良景邨","建生邨","寶田邨","欣田邨","和田邨","菁田邨","富泰邨","元朗站","朗屏站","天水圍站","兆康站","屯門站","荃灣站","葵芳站","青衣站","東涌站","機場站","天富","天頌","天恩","天慈","天耀","天瑞","天華","天澤","天恒","天逸","天晴","天悅","祖堯","嶺南大學","青山公路"]],
+        ["九龍／將軍澳", ["將軍澳","寶琳","坑口","調景嶺","康城","尚德","廣明","唐明","富康","翠林","景林","欣明","厚德","明德","煜明","顯明","健明","善明","雍明","彩明","維景","峻瀅","清水灣","日出康城","九龍","觀塘","藍田","油塘","秀茂坪","順天","順利","順安","安泰","安達","寶達","彩雲","彩虹","牛頭角","九龍灣","啟德","新蒲崗","鑽石山","黃大仙","慈雲山","樂富","橫頭磡","竹園","天馬","慈正","慈民","慈愛","蒲崗","斧山","坪石","彩霞","佐敦谷","麗港城","匯景","高超","高翔","油麗","油翠","鯉魚門","茶果嶺","廣播道","九龍塘","又一村","石硤尾","深水埗","長沙灣","荔枝角","美孚","旺角","太子","油麻地","佐敦","尖沙咀","紅磡","土瓜灣","何文田","黃埔","九龍城","樂民","馬頭圍","馬頭角","啟晴","德朗","晴朗","宋皇臺","大坑東","南山","白田","澤安","李鄭屋","蘇屋","元州","保安道","海達","海盈","凱樂","凱德","維港灣","奧運","大角咀","櫻桃街","海富","柏景","帝柏","君匯","浪澄","南昌","深旺","通州街","欽州街","西九龍","柯士甸","高鐵","中港城","海港城","天星碼頭","尖沙咀東","紅磡站","九龍站","奧運站","南昌站","美孚站","荔枝角站","長沙灣站","深水埗站","太子站","旺角站","油麻地站","佐敦站","尖沙咀站","黃大仙站","鑽石山站","彩虹站","九龍灣站","牛頭角站","觀塘站","藍田站","油塘站","調景嶺站","將軍澳站","坑口站","寶琳站","康城站","啟德站","宋皇臺站","土瓜灣站","何文田站","黃埔站","平田","德田","康華","康逸","啟田","藍田站","科技大學","浸會大學","理工大學","城市大學","都會大學"]],
+        ["港島", ["中環","上環","西環","堅尼地城","金鐘","灣仔","銅鑼灣","天后","炮台山","北角","鰂魚涌","太古","西灣河","筲箕灣","柴灣","小西灣","杏花邨","跑馬地","大坑","渣甸山","寶馬山","雲景","柏架山","康怡","康山","太古城","愛秩序灣","阿公岩","明華","耀東","興東","東熹","峰華","環翠","茵翠","翠灣","藍灣","富欣","香港仔","鴨脷洲","利東","海怡","田灣","華富","華貴","薄扶林","瑪麗醫院","沙灣","數碼港","貝沙灣","赤柱","石澳","大浪灣","淺水灣","深水灣","壽臣山","黃泥涌","大潭","紅山","陽明","畢拉山","山頂","太平山","寶雲道","司徒拔","摩理臣山","禮頓山","掃桿埔","大球場","維園","興發街","清風街","英皇道","電氣道","渣華道","春秧街","糖水道","北角碼頭","健康村","模範邨","丹拿山","寶峰園","天后廟道","炮台山道","中環站","金鐘站","灣仔站","銅鑼灣站","天后站","炮台山站","北角站","鰂魚涌站","太古站","西灣河站","筲箕灣站","柴灣站","杏花邨站","堅尼地城站","香港大學站","西營盤站","上環站","海洋公園","黃竹坑","利東站","海怡半島","會展","會展站","灣仔北","中環碼頭","西區海底隧道"]]
+    ];
+    function corridorOf(route) {
+        var dest = (routeDests[route] || {}).tc || "";
+        if (!dest) return "";
+        for (var i = 0; i < CORRIDORS.length; i++) {
+            var kws = CORRIDORS[i][1];
+            for (var j = 0; j < kws.length; j++) {
+                if (dest.indexOf(kws[j]) >= 0) return CORRIDORS[i][0];
+            }
+        }
+        return "";
+    }
+    function gridForCount(count) {
+        if (count <= 4) return [2, 2];
+        if (count <= 8) return [3, 3];
+        if (count <= 13) return [4, 4];
+        if (count <= 20) return [4, 5];
+        return [6, 5];
+    }
+    function autoSplitGroups(list) {
+        var by = {}, unknown = [];
+        list.forEach(function (r) {
+            var c = corridorOf(r);
+            if (c) (by[c] = by[c] || []).push(r); else unknown.push(r);
+        });
+        var labels = Object.keys(by);
+        if (!labels.length) {
+            var sorted = sortRoutes(list);
+            var half = Math.ceil(sorted.length / 2);
+            return { groups: [sorted.slice(0, half), sorted.slice(half)],
+                     labels: ["第一張", "第二張"], unknown: list.slice() };
+        }
+        /* 走廊群集整組分配兩張：先求每張不超過 20 條，
+           其次較大一張盡量細；不為平均而拆散同一大方向。 */
+        var best = null;
+        for (var mask = 0; mask < (1 << labels.length); mask++) {
+            var bins = [[], []], binLabels = [[], []];
+            labels.forEach(function (label, i) {
+                var b = (mask >> i) & 1;
+                bins[b] = bins[b].concat(by[label]);
+                binLabels[b].push(label);
+            });
+            var overflow = Math.max(0, bins[0].length - 20) +
+                           Math.max(0, bins[1].length - 20);
+            var maxSize = Math.max(bins[0].length, bins[1].length);
+            var diff = Math.abs(bins[0].length - bins[1].length);
+            var score = [overflow, maxSize, diff];
+            if (!best || score[0] < best.score[0] ||
+                (score[0] === best.score[0] && (score[1] < best.score[1] ||
+                 (score[1] === best.score[1] && score[2] < best.score[2])))) {
+                best = { groups: bins, binLabels: binLabels, score: score };
+            }
+        }
+        var groups = best.groups;
+        unknown.forEach(function (r) {
+            groups[groups[0].length <= groups[1].length ? 0 : 1].push(r);
+        });
+        /* 單一大方向已超過 20 條：由較多一張移尾段去另一張，
+           直至每張不超過 20 條（用家可再手動移組）。 */
+        groups = groups.map(function (g) { return sortRoutes(g); });
+        var guard = 0;
+        while (guard++ < 100) {
+            var big = groups[0].length >= groups[1].length ? 0 : 1;
+            var small = 1 - big;
+            if (groups[big].length <= 20 || groups[small].length >= 20) break;
+            groups[small].push(groups[big].pop());
+            groups[small] = sortRoutes(groups[small]);
+        }
+        var outLabels = best.binLabels.map(function (ls, i) {
+            return ls.length ? "往" + ls.join("／") : (i === 0 ? "第一張" : "第二張");
+        });
+        return { groups: groups, labels: outLabels, unknown: unknown };
+    }
+    function startSplit() {
+        var list = routes();
+        if (list.length < 2) return;
+        var res = autoSplitGroups(list);
+        splitGroups = res.groups;
+        splitLabels = res.labels;
+        splitUnknown = res.unknown;
+        splitMode = true;
+        splitDismissed = false;
+        activeSheet = 0;
+        selectedSplitRoute = "";
+    }
+    function reconcileSplit() {
+        if (!splitMode) return;
+        var list = routes();
+        if (list.length < 2) { splitMode = false; return; }
+        var seen = {};
+        splitGroups = splitGroups.map(function (g) {
+            return g.filter(function (r) {
+                if (list.indexOf(r) < 0 || seen[r]) return false;
+                seen[r] = 1; return true;
+            });
+        });
+        list.forEach(function (r) {
+            if (seen[r]) return;
+            splitGroups[splitGroups[0].length <= splitGroups[1].length ? 0 : 1].push(r);
+            seen[r] = 1;
+            if (!corridorOf(r) && splitUnknown.indexOf(r) < 0) splitUnknown.push(r);
+        });
+        splitGroups = splitGroups.map(function (g) { return sortRoutes(g); });
+    }
+    function sheetRoutes(sheet) {
+        if (!splitMode) return routes();
+        var idx = sheet == null ? activeSheet : sheet;
+        return (splitGroups[idx] || []).slice();
+    }
     /* 路線排序（Lo 2026-12-29）：先按數字大小，數字相同按尾字母順序
        （無尾字母在先，如 26 先於 26X；87D 先於 87E）；
        通宵 N 車放常規路線之後，N 車之間同樣按數字及尾字母排。
@@ -258,9 +381,9 @@
                 draw();
             });
     }
-    function draw() {
+    function draw(sheet) {
         setGroup("背景");
-        var list = routes();
+        var list = sheetRoutes(sheet);
         var signKind = val("signType");
         var terminus = signKind === "terminus";
         ctx.fillStyle = "#ffffff";
@@ -297,13 +420,9 @@
         function autoGrid(count) {
             if (signKind === "alighting" || signKind === "alighting-route") return [1, 1];
             if (count <= 1) return terminus ? [1, 1] : [2, 2];
-            if (count <= 4) return [2, 2];
-            if (count <= 8) return [3, 3];
-            if (count <= 13) return [4, 4];
-            if (count <= 20) return [4, 5];
-            return [6, 5];
+            return gridForCount(count);
         }
-        var manual = /^(\d+)x(\d+)$/.exec(val("signCols"));
+        var manual = splitMode ? null : /^(\d+)x(\d+)$/.exec(val("signCols"));
         var grid = (manual && signKind !== "alighting" && signKind !== "alighting-route")
             ? [parseInt(manual[1], 10), parseInt(manual[2], 10)]
             : autoGrid(list.length);
@@ -312,18 +431,23 @@
         if (gridAutoText) {
             gridAutoText.textContent = (signKind === "alighting" || signKind === "alighting-route")
                 ? "一大格固定。"
-                : (manual ? "手動格數：橫" + cols + "×直" + rows + "。"
-                          : "自動判定：橫" + cols + "×直" + rows +
-                            "（" + list.length + " 條路線）。");
+                : splitMode
+                    ? "分拆兩張：每張按其路線數目自動判定格數，本張橫" + cols +
+                      "×直" + rows + "（" + list.length + " 條路線）。"
+                    : (manual ? "手動格數：橫" + cols + "×直" + rows + "。"
+                              : "自動判定：橫" + cols + "×直" + rows +
+                                "（" + list.length + " 條路線）。");
         }
         var status = document.getElementById("signGridStatus");
         if (status) {
             var capacity = cols * rows;
             if (signKind !== "alighting" && signKind !== "alighting-route" && list.length > capacity) {
-                status.textContent = "警告：橫" + cols + "×直" + rows + " 只可顯示 " +
+                status.textContent = "警告：" + (splitMode ? "本張" : "") +
+                    "橫" + cols + "×直" + rows + " 只可顯示 " +
                     capacity + " 條路線，現有 " + list.length +
                     " 條，未顯示 " + (list.length - capacity) +
-                    " 條。請分拆成多張站牌，或改用較大格數組合。";
+                    " 條。請" + (splitMode ? "移去另一張" : "分拆成多張站牌") +
+                    "，或改用較大格數組合。";
             } else if (signKind !== "alighting" && list.length && !routeColorsReady) {
                 status.textContent = "隧道底色資料載入中或載入失敗；" +
                     "未載入前經隧道路線暫以純白格顯示。";
@@ -818,7 +942,8 @@
             !val("signPole").trim() && !routes().length;
         var hint = document.getElementById("signBlankHint");
         if (hint) hint.hidden = !blank;
-        ["signDownload", "signDownloadSvg", "signDownloadPdf"]
+        ["signDownload", "signDownloadSvg", "signDownloadPdf",
+         "signDownload2", "signDownloadSvg2", "signDownloadPdf2"]
             .forEach(function (id) {
                 var el = document.getElementById(id);
                 if (el) el.disabled = blank;
@@ -831,6 +956,143 @@
             ? "未有內容：搜尋站柱或手動填入後才可下載。"
             : "";
     }
+    /* 分拆介面同步：提示／面板 chips／預覽分頁／下載六掣 */
+    function syncSplitUI() {
+        var kind = val("signType");
+        if (kind !== "stop" && splitMode) splitMode = false;
+        reconcileSplit();
+        var n = routes().length;
+        var prompt = document.getElementById("signSplitPrompt");
+        if (prompt) {
+            var showPrompt = kind === "stop" && !splitMode && n >= 21 &&
+                (n > 30 || !splitDismissed);
+            prompt.hidden = !showPrompt;
+            if (showPrompt) {
+                document.getElementById("signSplitPromptText").textContent = n > 30
+                    ? "現有 " + n + " 條路線，超過一張橫6×直5／橫5×直6 的 30 格，必須分拆兩張。自動按目的地大方向分組，通宵線跟目的地，不平均分；分拆後可手動移組。"
+                    : "路線較多（" + n + " 條），建議分拆兩張，格仔較大較易讀。自動按目的地大方向分組，通宵線跟目的地，不平均分；亦可維持一張橫6×直5 或橫5×直6。";
+                var keep = document.getElementById("signSplitKeep");
+                if (keep) keep.hidden = n > 30;
+            }
+        }
+        var panel = document.getElementById("signSplitPanel");
+        if (panel) {
+            panel.hidden = !splitMode;
+            if (splitMode) {
+                [0, 1].forEach(function (idx) {
+                    var g = gridForCount(Math.max(1, splitGroups[idx].length));
+                    document.getElementById("signSplitTitle" + (idx + 1)).textContent =
+                        (idx === 0 ? "第一張" : "第二張") + "・" + splitLabels[idx] +
+                        "・" + splitGroups[idx].length + " 條・橫" + g[0] + "×直" + g[1];
+                    var box = document.getElementById("signSplitGroup" + (idx + 1));
+                    box.textContent = "";
+                    splitGroups[idx].forEach(function (route) {
+                        var chip = document.createElement("button");
+                        chip.type = "button";
+                        chip.className = "route-chip split-chip";
+                        chip.setAttribute("aria-pressed",
+                            route === selectedSplitRoute ? "true" : "false");
+                        var dest = (routeDests[route] || {}).tc || "";
+                        chip.title = dest ? route + " 往" + dest : route;
+                        var dot = document.createElement("span");
+                        dot.className = "chip-dot";
+                        dot.style.background = cellStyle(route).bg;
+                        chip.appendChild(dot);
+                        chip.appendChild(document.createTextNode(route));
+                        chip.addEventListener("click", function () {
+                            selectedSplitRoute =
+                                selectedSplitRoute === route ? "" : route;
+                            syncDestFields();
+                        });
+                        box.appendChild(chip);
+                    });
+                });
+                var moveBtn = document.getElementById("signSplitMove");
+                if (moveBtn) moveBtn.disabled = !selectedSplitRoute ||
+                    (splitGroups[0].indexOf(selectedSplitRoute) < 0 &&
+                     splitGroups[1].indexOf(selectedSplitRoute) < 0);
+                var note = document.getElementById("signSplitNote");
+                if (note) {
+                    var unknownHere = splitUnknown.filter(function (r) {
+                        return routes().indexOf(r) >= 0;
+                    });
+                    note.textContent = !Object.keys(routeDests).length
+                        ? "手動輸入沒有目的地資料，自動分組只按排序分半；撳路線再按「移去另一張」手動確認分組。"
+                        : unknownHere.length
+                            ? "地區待確認：" + unknownHere.slice(0, 8).join("、") +
+                              (unknownHere.length > 8
+                                  ? " 等 " + unknownHere.length + " 條" : "") +
+                              "（已放入較少路線一張，請撳路線移組確認）。其餘按目的地大方向分組，通宵線跟目的地。"
+                            : "自動按目的地大方向分組，通宵線跟目的地，不平均分；撳路線再按「移去另一張」可手動調整，底色跟路線號保留。";
+                }
+            }
+        }
+        var tabs = document.getElementById("signSheetTabs");
+        if (tabs) {
+            tabs.hidden = !splitMode;
+            tabs.querySelectorAll("[data-sheet]").forEach(function (btn) {
+                var idx = parseInt(btn.getAttribute("data-sheet"), 10);
+                btn.textContent = (idx === 0 ? "第一張" : "第二張") +
+                    (splitMode ? "（" + splitGroups[idx].length + " 條）" : "");
+                btn.setAttribute("aria-pressed",
+                    idx === activeSheet ? "true" : "false");
+            });
+        }
+        var row2 = document.getElementById("signDownloadRow2");
+        if (row2) row2.hidden = !splitMode;
+        [["signDownload", "PNG"], ["signDownloadSvg", "SVG"],
+         ["signDownloadPdf", "A4 PDF"]].forEach(function (pair) {
+            var el = document.getElementById(pair[0]);
+            if (el) el.textContent = splitMode ? pair[1] + "-1" : pair[1];
+            var el2 = document.getElementById(pair[0] + "2");
+            if (el2) el2.textContent = pair[1] + "-2";
+        });
+        document.querySelectorAll("[data-dl]").forEach(function (btn) {
+            var id = btn.getAttribute("data-dl");
+            var base = id.indexOf("Svg") >= 0 ? "SVG"
+                : id.indexOf("Pdf") >= 0 ? "A4 PDF" : "PNG";
+            var second = /2$/.test(id);
+            btn.hidden = second && !splitMode;
+            btn.textContent = splitMode ? base + (second ? "-2" : "-1") : base;
+        });
+        var gridField = document.getElementById("signGridField");
+        if (gridField && splitMode) gridField.hidden = true;
+        var count = document.getElementById("signRouteCount");
+        if (count && splitMode) {
+            count.textContent = n + " 條路線・分拆兩張";
+        }
+    }
+    (function wireSplit() {
+        function on(id, fn) {
+            var el = document.getElementById(id);
+            if (el) el.addEventListener("click", fn);
+        }
+        on("signSplitStart", function () { startSplit(); syncDestFields(); draw(); });
+        on("signSplitKeep", function () { splitDismissed = true; syncDestFields(); });
+        on("signSplitAuto", function () { startSplit(); syncDestFields(); draw(); });
+        on("signSplitCancel", function () {
+            splitMode = false; selectedSplitRoute = "";
+            if (routes().length <= 30) splitDismissed = true;
+            syncDestFields(); draw();
+        });
+        on("signSplitMove", function () {
+            if (!selectedSplitRoute) return;
+            var from = splitGroups[0].indexOf(selectedSplitRoute) >= 0 ? 0 : 1;
+            splitGroups[from] = splitGroups[from].filter(function (r) {
+                return r !== selectedSplitRoute;
+            });
+            splitGroups[1 - from] = sortRoutes(
+                splitGroups[1 - from].concat([selectedSplitRoute]));
+            activeSheet = 1 - from;
+            syncDestFields(); draw();
+        });
+        document.querySelectorAll("[data-sheet]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                activeSheet = parseInt(btn.getAttribute("data-sheet"), 10);
+                syncDestFields(); draw();
+            });
+        });
+    })();
     function syncDestFields() {
         var kind = val("signType");
         syncTypeSegmented();
@@ -857,6 +1119,7 @@
                 n ? n + " 條路線" : "";
         }
         renderRouteColorEditors();
+        syncSplitUI();
         syncBlankState();
     }
     ["signType", "signTc", "signEn", "signPole", "signRoutes", "signCols", "signDestTc", "signDestEn",
@@ -882,6 +1145,9 @@
     });
     document.addEventListener("pole-selected", function (ev) {
         var d = ev.detail;
+        routeDests = d.routeDests || {};
+        splitMode = false; splitDismissed = false;
+        activeSheet = 0; selectedSplitRoute = "";
         document.getElementById("signTc").value = d.tc || "";
         document.getElementById("signEn").value = (d.en || "").toUpperCase();
         document.getElementById("signPole").value = d.code || "";
@@ -896,6 +1162,11 @@
             normalizeDestFields();
         } else if (document.getElementById("signType").value === "terminus" && d.routes.length !== 1) {
             document.getElementById("signType").value = "stop";
+        }
+        /* 超過 30 條必須分拆：搜尋載入即自動分拆兩張 */
+        if (document.getElementById("signType").value === "stop" &&
+            d.routes.length > 30) {
+            startSplit();
         }
         var summary = document.getElementById("poleLoadedSummary");
         if (summary) {
@@ -931,22 +1202,31 @@
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
     }
     /* 以倍率重繪至離屏 canvas（座標不變，ctx 縮放） */
-    function renderScaled(scale) {
+    function renderScaled(scale, sheet) {
         var c = document.createElement("canvas");
         c.width = W * scale; c.height = H * scale;
         var cctx = c.getContext("2d");
         cctx.scale(scale, scale);
         var old = ctx; ctx = cctx;
-        try { draw(); } finally { ctx = old; }
+        try { draw(sheet); } finally { ctx = old; }
         return c;
     }
-    document.getElementById("signDownload").addEventListener("click", function () {
-        renderScaled(2).toBlob(function (blob) {
-            if (blob) downloadBlob(blob, signFileBase() + "-A4-300dpi.png");
+    function sheetSuffix(sheet) {
+        return splitMode ? "-" + ((sheet == null ? activeSheet : sheet) + 1) : "";
+    }
+    function downloadPng(sheet) {
+        renderScaled(2, sheet).toBlob(function (blob) {
+            if (blob) downloadBlob(blob,
+                signFileBase() + sheetSuffix(sheet) + "-A4-300dpi.png");
         }, "image/png");
+    }
+    document.getElementById("signDownload").addEventListener("click", function () {
+        downloadPng(splitMode ? 0 : null);
     });
+    var dlPng2 = document.getElementById("signDownload2");
+    if (dlPng2) dlPng2.addEventListener("click", function () { downloadPng(1); });
     /* 分圖層向量 SVG：錄製繪圖指令，按元素分類群組，文字可編輯 */
-    function buildLayeredSVG() {
+    function buildLayeredSVG(sheet) {
         var esc = function (t) {
             return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;")
                 .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -1113,7 +1393,7 @@
             }
         };
         var old = ctx; ctx = rec;
-        try { draw(); } finally { ctx = old; }
+        try { draw(sheet); } finally { ctx = old; }
         var body = groups.map(function (g) {
             return '<g id="' + esc(g[0]) + '">\n' + g[1].join("\n") + "\n</g>";
         }).join("\n");
@@ -1123,14 +1403,19 @@
             (defs.length ? "<defs>\n" + defs.join("\n") + "\n</defs>\n" : "") +
             body + "\n</svg>";
     }
+    function downloadSvg(sheet) {
+        downloadBlob(new Blob([buildLayeredSVG(sheet)], { type: "image/svg+xml" }),
+            signFileBase() + sheetSuffix(sheet) + "-A4.svg");
+    }
     document.getElementById("signDownloadSvg").addEventListener("click", function () {
-        downloadBlob(new Blob([buildLayeredSVG()], { type: "image/svg+xml" }),
-            signFileBase() + "-A4.svg");
+        downloadSvg(splitMode ? 0 : null);
     });
+    var dlSvg2 = document.getElementById("signDownloadSvg2");
+    if (dlSvg2) dlSvg2.addEventListener("click", function () { downloadSvg(1); });
     /* A4 PDF：滿版 210×297mm，600 dpi 分條嵌入（同路線圖做法） */
-    function makeSignPDFBlob() {
+    function makeSignPDFBlob(sheet) {
         var scale = 4, tiles = 6;
-        var big = renderScaled(scale);
+        var big = renderScaled(scale, sheet);
         var tileH = Math.ceil(big.height / tiles), tileBytes = [];
         for (var t = 0; t < tiles; t++) {
             var c = document.createElement("canvas");
@@ -1194,9 +1479,15 @@
             xrefPos + "\n%%EOF");
         return new Blob(parts, { type: "application/pdf" });
     }
+    function downloadPdf(sheet) {
+        downloadBlob(makeSignPDFBlob(sheet),
+            signFileBase() + sheetSuffix(sheet) + "-A4.pdf");
+    }
     document.getElementById("signDownloadPdf").addEventListener("click", function () {
-        downloadBlob(makeSignPDFBlob(), signFileBase() + "-A4.pdf");
+        downloadPdf(splitMode ? 0 : null);
     });
+    var dlPdf2 = document.getElementById("signDownloadPdf2");
+    if (dlPdf2) dlPdf2.addEventListener("click", function () { downloadPdf(1); });
     loadRouteColors();
     if (document.fonts && document.fonts.load) {
         Promise.all([

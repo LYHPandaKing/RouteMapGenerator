@@ -121,8 +121,14 @@
                 if (r[3] === 1 && (!origin || r[2] === "1")) origin = r;
             });
         }
+        /* 每條路線目的地（分拆兩張時按大方向自動分組用）：
+           取該路線第一筆紀錄的目的地中英文。 */
+        var routeDests = {};
+        e.r.forEach(function (r) {
+            if (!routeDests[r[0]]) routeDests[r[0]] = { tc: r[5] || "", en: r[7] || "" };
+        });
         return { code: code, tc: e.tc[0] || "", en: e.en || "",
-                 platform: e.p || "", routes: list,
+                 platform: e.p || "", routes: list, routeDests: routeDests,
                  isOriginTerminus: !!origin,
                  destTc: origin ? (origin[5] || "") : "",
                  destEn: origin ? (origin[7] || "") : "" };
