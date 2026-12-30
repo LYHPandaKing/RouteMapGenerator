@@ -511,12 +511,17 @@
         ctx.fillText(m[3], mainW, 0);
         ctx.restore();
     }
-    /* 路線格底色判定（Lo 2026-12-29）：
+    /* 路線格底色判定（Lo 2026-12-29，龍運色 2026-12-30）：
        星級尊線 P960／P968 專屬玫瑰金，優先於西隧綠；
-       通宵線黑底，優先於隧道色（如 N121 經紅隧仍黑格）；
+       通宵線黑底，優先於隧道色（如 N121 經紅隧仍黑格，
+       NA43／N42A 龍運通宵同樣黑底白字）；
+       龍運 E 線橙底白字、S 線橙底深藍字、A 線深藍底黃字
+       （按實物站牌相：E43／S64P／S1／A43）；
        經西隧綠底；經紅隧／東隧紅底；普通線純白底黑字。
        隧道路線由每日匯出器按實際停靠「西隧轉車站／紅隧轉車站／
-       東隧轉車站」生成 assets/route-sign-colors.json，不按路線號估。 */
+       東隧轉車站」生成 assets/route-sign-colors.json，不按路線號估。
+       站柱資料屬九巴／龍運，A／E／S 開頭即龍運機場／對外／
+       機場穿梭線；SP 等特別線不屬 S 線，不套橙底。 */
     function contrastFg(hex) {
         var m = /^#([0-9a-f]{6})$/i.exec(hex || "");
         if (!m) return "#111111";
@@ -525,16 +530,26 @@
         var lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
         return lum > 0.62 ? "#111111" : "#ffffff";
     }
+    var LWB_ORANGE = "#f26522", LWB_BLUE = "#003087", LWB_YELLOW = "#ffe600";
     function autoCellStyle(route) {
         if (/^(P960|P968)$/.test(route)) return { bg: "#9a6248", fg: "#ffffff" };
         if (/^N[A-Z]?\d/.test(route)) return { bg: "#111111", fg: "#ffffff" };
+        if (/^E\d/.test(route)) return { bg: LWB_ORANGE, fg: "#ffffff" };
+        if (/^S\d/.test(route)) return { bg: LWB_ORANGE, fg: LWB_BLUE };
+        if (/^A\d/.test(route)) return { bg: LWB_BLUE, fg: LWB_YELLOW };
         if (routeColors.green[route]) return { bg: "#009a44", fg: "#ffffff" };
         if (routeColors.red[route]) return { bg: "#e60012", fg: "#ffffff" };
         return { bg: "#ffffff", fg: "#111111" };
     }
     function cellStyle(route) {
         var custom = routeColorOverrides[route];
-        if (custom) return { bg: custom, fg: contrastFg(custom) };
+        if (custom) {
+            /* 手動揀返自動判定底色時保留自動字色，
+               令 S 線橙底仍深藍字、A 線深藍底仍黃字 */
+            var auto = autoCellStyle(route);
+            if (custom.toLowerCase() === auto.bg) return auto;
+            return { bg: custom, fg: contrastFg(custom) };
+        }
         return autoCellStyle(route);
     }
     function loadRouteColors() {
@@ -970,13 +985,15 @@
        普通中途站：收起前往總站及附加字，其餘不變。 */
     /* 路線 chips＋單一底色面板（Lo 2026-12-30 預想圖 v2）：
        撳路線 chip 選中一條，下方只展開該條一個面板；
-       色片跟路線圖路線牌底色：自動／白／紅／綠／黑／星級尊線／自訂，
+       色片跟路線圖路線牌底色：自動／白／紅／綠／黑／星級尊線／
+       龍運橙／龍運深藍／自訂，
        常用色一撳套用，自訂展開色輪＋色碼＋CMYK，保留手動權利。
        色值用站牌判定色，保證同自動判定一致；
        手動／自訂色以路線號記住，排序後仍跟該路線。 */
     var SIGN_SWATCHES = [
         ["#ffffff", "白"], ["#e60012", "紅"], ["#009a44", "綠"],
-        ["#111111", "黑"], ["#9a6248", "星級尊線"]
+        ["#111111", "黑"], ["#9a6248", "星級尊線"],
+        ["#f26522", "龍運橙"], ["#003087", "龍運深藍"]
     ];
     var selectedColorRoute = "";
     var customColorOpen = false;
