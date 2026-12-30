@@ -834,11 +834,27 @@
                 }
                 return w;
             }
-            var routeGap = 12 * MM; /* 色格左右留白各 4mm，間距須大於 8mm 才不重疊 */
+            /* 逗號細小、不踏底色（Lo 2026-12-30，3D, N3D 實物）：
+               逗號只佔路線號之間白位，字級約路線號三分一；
+               間距按前後路線有無色格計算，保證逗號與色格
+               兩邊各留白位，不再用固定大間距加大逗號。 */
+            var commaSizeRatio = 0.34;
+            function commaWidth(size) {
+                ctx.font = "500 " + Math.round(size * commaSizeRatio) +
+                    "px " + routeFam;
+                return ctx.measureText(",").width;
+            }
+            function gapAfter(idx, size) {
+                if (idx >= list.length - 1) return 0;
+                var prevPad = cellStyle(list[idx]).bg === "#ffffff" ? 0 : 4 * MM;
+                var nextPad = cellStyle(list[idx + 1]).bg === "#ffffff" ? 0 : 4 * MM;
+                return prevPad + 0.8 * MM + commaWidth(size) +
+                    1.0 * MM + nextPad;
+            }
             function routesWidth(size) {
-                return list.reduce(function (sum, route) {
-                    return sum + routeTextWidth(route, size);
-                }, 0) + routeGap * (list.length - 1);
+                return list.reduce(function (sum, route, idx) {
+                    return sum + routeTextWidth(route, size) + gapAfter(idx, size);
+                }, 0);
             }
             var nWrap = note ? wrapFit(note, 34 * MM, 11 * MM, "700", "'Noto Sans TC',sans-serif") : null;
             var noteW = 0;
@@ -864,7 +880,7 @@
                更不填下格目的地位置。分享路線每條各自一格。 */
             var boxPadX = 4 * MM, boxPadY = 2.5 * MM;
             var boxX = routesX;
-            list.forEach(function (route) {
+            list.forEach(function (route, idx) {
                 var bw = routeTextWidth(route, routeSize);
                 var stBox = cellStyle(route);
                 if (stBox.bg !== "#ffffff") {
@@ -873,7 +889,7 @@
                         routeBaseline - routeCap - boxPadY,
                         bw + boxPadX * 2, routeCap + boxPadY * 2);
                 }
-                boxX += bw + routeGap;
+                boxX += bw + gapAfter(idx, routeSize);
             });
             var drawX = routesX;
             list.forEach(function (route, idx) {
@@ -881,14 +897,18 @@
                 drawRoute(route, drawX + w / 2, routeBaseline, w + 4 * MM,
                     routeSize, cellStyle(route).fg, 1, routeSize);
                 if (idx < list.length - 1) {
+                    /* 細逗號置於色格外白位：前路線有色格就由格邊
+                       再留 0.8mm，無色格就貼路線號後 0.8mm，
+                       與下一色格亦留 1mm，兩邊都不踏底色。 */
                     ctx.fillStyle = "#111111";
-                    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-                    ctx.font = "500 " + routeSize + "px " + routeFam;
-                    var commaPad = cellStyle(route).bg === "#ffffff"
-                        ? 1.2 * MM : boxPadX + 1.2 * MM;
-                    ctx.fillText(",", drawX + w + commaPad, routeBaseline);
+                    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+                    ctx.font = "500 " +
+                        Math.round(routeSize * commaSizeRatio) + "px " + routeFam;
+                    var prevPad = cellStyle(route).bg === "#ffffff" ? 0 : boxPadX;
+                    ctx.fillText(",", drawX + w + prevPad + 0.8 * MM,
+                        routeBaseline);
                 }
-                drawX += w + routeGap;
+                drawX += w + gapAfter(idx, routeSize);
             });
             if (note) {
                 /* 附加字在路線格外白底，黑字（960B「特別班次」實物） */
@@ -1591,6 +1611,10 @@
         document.getElementById("signDestEn").value = "";
         document.getElementById("signRouteNote").value = "";
         autoNotePrefill = false;
+        /* 手動底色亦不帶到新站柱（Lo 2026-12-30 截圖 3D 變橙）：
+           載入新站柱回復自動判定，龍運 E／S／A、通宵、隧道色
+           即時生效，不被上一支站柱手動揀色殘留覆蓋。 */
+        routeColorOverrides = {};
         poleRecords = d.records || [];
         var retEl = document.getElementById("signSetReturn");
         if (retEl) retEl.checked = false;
