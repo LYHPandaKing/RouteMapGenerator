@@ -15,12 +15,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Fetch KMB routes/stops/route-stops (3 bulk requests, 429 stops, stale kept)
-        run: python3 tools/fetch_kmb_data.py
+        run: |
+          python3 tools/fetch_kmb_data.py
+          python3 tools/build_dest_corridors.py
       - name: Commit snapshot if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add assets/kmb-data.json
+          git add assets/kmb-data.json assets/dest-corridors.json
           if git diff --cached --quiet; then
             echo "no change"
           else

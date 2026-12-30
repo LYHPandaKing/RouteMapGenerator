@@ -39,6 +39,10 @@
     var splitLabels = ["第一張", "第二張"], splitUnknown = [];
     var splitDismissed = false, activeSheet = 0, selectedSplitRoute = "";
     var routeDests = {};
+    /* 目的地大方向對照表（Lo 2026-12-30 批准 TPU 離線預算）：
+       tools/build_dest_corridors.py 用尾站座標入 TPU 多邊形預算，
+       前端查表優先，關鍵字做後備，兩者都冇先地區待確認。 */
+    var destCorridors = {}, splitManualMoved = false;
     /* 同一站柱多個開出總站（Lo 2026-12-30 B11）：常規＋特別班次
        目的地選擇，選特別班次預填右方附加字「特別班次」。 */
     var originChoices = [], selectedOrigin = 0, autoNotePrefill = false;
@@ -49,6 +53,7 @@
         ["港島", ["中環","上環","西環","堅尼地城","金鐘","灣仔","銅鑼灣","天后","炮台山","北角","鰂魚涌","太古","西灣河","筲箕灣","柴灣","小西灣","杏花邨","跑馬地","大坑","渣甸山","寶馬山","雲景","柏架山","康怡","康山","太古城","愛秩序灣","阿公岩","明華","耀東","興東","東熹","峰華","環翠","茵翠","翠灣","藍灣","富欣","香港仔","鴨脷洲","利東","海怡","田灣","華富","華貴","薄扶林","瑪麗醫院","沙灣","數碼港","貝沙灣","赤柱","石澳","大浪灣","淺水灣","深水灣","壽臣山","黃泥涌","大潭","紅山","陽明","畢拉山","山頂","太平山","寶雲道","司徒拔","摩理臣山","禮頓山","掃桿埔","大球場","維園","興發街","清風街","英皇道","電氣道","渣華道","春秧街","糖水道","北角碼頭","健康村","模範邨","丹拿山","寶峰園","天后廟道","炮台山道","中環站","金鐘站","灣仔站","銅鑼灣站","天后站","炮台山站","北角站","鰂魚涌站","太古站","西灣河站","筲箕灣站","柴灣站","杏花邨站","堅尼地城站","香港大學站","西營盤站","上環站","海洋公園","黃竹坑","利東站","海怡半島","會展","會展站","灣仔北","中環碼頭","西區海底隧道"]]
     ];
     function corridorOfDest(dest) {
+        if (destCorridors[dest]) return destCorridors[dest];
         /* 最長關鍵字優先（2026-12-30）：「天水圍」勝「水圍」、
            「黃大仙」勝「廣源」，不再因子字串先命中判錯大方向。 */
         var best = "", bestLen = 0;
@@ -166,6 +171,7 @@
         splitLabels = res.labels;
         splitUnknown = res.unknown;
         splitMode = true;
+        splitManualMoved = false;
         splitDismissed = false;
         activeSheet = 0;
         selectedSplitRoute = "";
@@ -1201,6 +1207,7 @@
             splitGroups[1 - from] = sortRoutes(
                 splitGroups[1 - from].concat([selectedSplitRoute]));
             activeSheet = 1 - from;
+            splitManualMoved = true;
             syncDestFields(); draw();
         });
         document.querySelectorAll("[data-sheet]").forEach(function (btn) {
@@ -1674,6 +1681,20 @@
     var dlPdf2 = document.getElementById("signDownloadPdf2");
     if (dlPdf2) dlPdf2.addEventListener("click", function () { downloadPdf(1); });
     loadRouteColors();
+    fetch("assets/dest-corridors.json", { cache: "no-cache" })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (data) {
+            destCorridors = data.corridors || {};
+            if (splitMode && !splitManualMoved) {
+                var res = autoSplitGroups(routes());
+                splitGroups = res.groups;
+                splitLabels = res.labels;
+                splitUnknown = res.unknown;
+            } else if (splitMode) {
+                refreshSplitLabels();
+            }
+            syncDestFields(); draw();
+        }).catch(function () { /* 查表失敗退回關鍵字判定 */ });
     if (document.fonts && document.fonts.load) {
         Promise.all([
             document.fonts.load("400 40px 'TW-Kai'"), document.fonts.load("400 40px 'I.Ming'"),
