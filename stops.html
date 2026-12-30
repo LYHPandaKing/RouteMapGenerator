@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>站牌（非官方）</title>
 <meta name="description" content="以站名、月台編號或站柱編號整合停靠路線，手動調整後列印圓形站牌。非官方工具。">
-<link rel="stylesheet" href="style.css?v=430">
+<link rel="stylesheet" href="style.css?v=431">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -21,18 +21,85 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 @font-face{font-family:'Liberation Sans';src:url('assets/liberation-bold.woff2') format('woff2');font-weight:700;font-display:swap}
 </style>
 <style>
+/* 站牌頁重新設計（Lo 2026-12-30 批准預想圖 v2）：
+   編號卡 1 搜尋站柱 → 2 站牌類型 → 3 圓牌內容 → 4 站名鐵牌
+   → 5 版面及顏色（摺疊）→ 6 下載，跟路線圖頁統一。 */
 .sign-title-row{display:flex;align-items:center;gap:8px}
 .sign-info-btn{flex:none;width:26px;height:26px;padding:0;border:1px solid var(--border,#ccc);border-radius:50%;background:transparent;color:var(--muted,#666);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .sign-info-btn svg{width:16px;height:16px}
 .sign-info{border:1px solid var(--border,#ddd);border-radius:10px;padding:10px 14px;margin:8px 0 4px}
 .sign-info[hidden]{display:none}
 .sign-info p{font-size:13px;color:var(--muted,#666);line-height:1.6;margin:6px 0}
-.route-color-list{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
-.route-color-list[hidden]{display:none}
-.route-color-item{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border);border-radius:999px;padding:3px 6px 3px 10px;font-size:13px;background:var(--input-bg)}
-.route-color-item input[type=color]{width:30px;height:24px;padding:0;border:0;background:transparent;cursor:pointer}
-.route-color-item button{padding:2px 7px;font-size:12px;border-radius:999px}
-.route-color-item .route-color-state{color:var(--muted);font-size:12px}
+.card-title-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.card-title-row h2{margin:0 0 10px}
+.card-title-side{color:var(--muted);font-size:13px;white-space:nowrap}
+.pole-loaded{border:1px solid var(--border);border-radius:8px;background:var(--db-bg);padding:8px 10px;font-size:14px;margin-top:10px;line-height:1.6}
+.pole-loaded[hidden]{display:none}
+.pole-loaded b{font-size:15px}
+/* 類型四格分段掣（手機 2×2、電腦一行），代替下拉 */
+.sign-type-seg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.sign-type-seg button{padding:10px 6px;border:1px solid var(--input-border);border-radius:8px;background:var(--btn-bg);color:var(--text);font-size:14px;line-height:1.35;white-space:normal}
+.sign-type-seg button small{display:block;color:var(--muted);font-size:12px}
+.sign-type-seg button[aria-pressed="true"]{background:#b02a2a;border-color:#b02a2a;color:#fff;font-weight:700}
+.sign-type-seg button[aria-pressed="true"] small{color:#f3d9d9}
+/* 路線 chips：撳選中一條，下方只展開該條底色面板 */
+.route-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.route-chips[hidden]{display:none}
+.route-chip{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;min-height:40px;border:1px solid var(--input-border);border-radius:8px;background:var(--btn-bg);color:var(--text);font-size:14px}
+.route-chip .chip-dot{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--input-border);flex:none}
+.route-chip[aria-pressed="true"]{border-color:#c0392b;box-shadow:inset 0 0 0 1px #c0392b;font-weight:700}
+.route-color-panel{border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-top:8px}
+.route-color-panel[hidden]{display:none}
+.route-color-panel-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
+.route-color-panel-head b{font-size:15px}
+.route-color-state{color:var(--muted);font-size:13px;white-space:nowrap}
+/* 底色色片跟路線圖路線牌底色樣式：自動／白／紅／綠／黑／星級尊線／自訂 */
+.sign-swatches{display:flex;flex-wrap:wrap;gap:6px}
+.sign-swatches button{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;min-height:40px;border:1px solid var(--input-border);border-radius:8px;background:var(--btn-bg);color:var(--text);font-size:14px}
+.sign-swatches button .chip-dot{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--input-border);flex:none}
+.sign-swatches button[aria-pressed="true"]{border-color:#c0392b;box-shadow:inset 0 0 0 1px #c0392b;font-weight:700}
+.sign-custom-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px}
+.sign-custom-row[hidden]{display:none}
+.sign-custom-row input[type=color]{width:42px;height:32px;padding:0;border:1px solid var(--input-border)}
+.sign-custom-row .hex{width:92px;padding:7px 6px;border:1px solid var(--input-border);border-radius:6px;background:var(--input-bg);color:var(--text);font-size:14px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.sign-custom-row .cmyk{width:52px;padding:7px 6px;border:1px solid var(--input-border);border-radius:6px;background:var(--input-bg);color:var(--text);font-size:14px}
+.sign-custom-row .cmyk-label{font-size:12px;color:var(--label)}
+.download-row{display:flex;gap:8px;flex-wrap:wrap}
+.download-row button{flex:1 1 auto}
+button:disabled{opacity:.5;cursor:not-allowed}
+.preview-download-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.preview-download-row button{flex:1 1 auto}
+.canvas-wrap-rel{position:relative}
+.sign-blank-hint{position:absolute;inset:auto 12px 12px 12px;text-align:center;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--muted);font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.sign-blank-hint[hidden]{display:none}
+.sign-bottom-bar{display:none}
+@media (min-width:981px){
+  /* 站牌頁電腦版：頁面正常捲動，右欄預覽固定（覆蓋路線圖全高版面） */
+  html,body{height:auto;overflow:auto}
+  .container{height:auto}
+  .stops-preview{position:sticky;top:12px}
+}
+@media (max-width:900px){
+  .sign-type-seg{grid-template-columns:repeat(2,1fr)}
+  /* 手機：搜尋＋類型之後即見預覽，再捲動編輯 */
+  .stops-layout{flex-direction:column}
+  .stops-controls{display:contents}
+  .stops-controls>.card{width:100%}
+  #cardSearch{order:1}
+  #cardType{order:2}
+  .stops-preview{order:3;width:100%}
+  #cardCircle{order:4}
+  #cardPlate{order:5}
+  #cardLayout{order:6}
+  #cardDownload{order:7}
+  .preview-download-row{display:none}
+  /* 手機下載列固定底部常駐 */
+  .sign-bottom-bar{display:flex;gap:8px;position:fixed;left:0;right:0;bottom:0;z-index:60;
+    padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    background:var(--card);border-top:1px solid var(--border);box-shadow:0 -2px 10px rgba(0,0,0,.12)}
+  .sign-bottom-bar button{flex:1;padding:10px 6px}
+  body{padding-bottom:76px}
+}
 </style>
 </head>
 <body>
@@ -45,25 +112,63 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 <p>輸入站名、月台編號（例如 KA522）或站柱編號（例如 MU03-S-1050-0），整合同一站柱／月台停靠的九巴、龍運路線。資料每日由九巴官方路線搜尋及開放數據整理；港島段部分站柱官方未有月台編號。</p>
 <p>排序方法：先按數字大小，數字相同按尾字母順序（無尾字母在先）；通宵 N 車放常規路線之後。</p>
 <p>自動格數：總站 1 條一大格；中途站 1 條及 2–4 條 2×2；5–8 條 3×3；9–13 條 4×4；14–20 條橫4×直5；21–30 條橫6×直5（昔日栢麗購物大道 30 條曾用此組合，其後分拆為 18 條橫4×直5 及 12 條 4×4 兩塊）。8 條及 11 條亦可手動改用橫4×直3。超過 30 條要分拆成多張站牌。</p>
-<p>格底色自動判定：經紅隧／東隧紅底、經西隧綠底、星級尊線 P960／P968 專屬玫瑰金、通宵線黑底、普通線純白底。隧道判定按路線實際停靠隧道轉車站，不按路線號估。每條路線亦可在路線號下方獨立更改底色，按「自動」還原判定。</p>
+<p>格底色自動判定：經紅隧／東隧紅底、經西隧綠底、星級尊線 P960／P968 專屬玫瑰金、通宵線黑底、普通線純白底。隧道判定按路線實際停靠隧道轉車站，不按路線號估。撳路線號可獨立更改底色：常用紅、綠、黑、星級尊線色一撳套用，亦可自訂顏色，按「自動」還原判定。</p>
 <p>落客站（個別路線）只需站名中英文、路線號、右方附加字及站柱編號；同一落客牌與其他路線分享時，路線號可用逗號分隔，例如 3D, N3D。落客站（多路線共用）不需輸入路線號。</p>
 <p>中文站名用全字庫正楷體 TW-Kai 子集（中華民國數位發展部全字庫，政府資料開放授權條款 https://data.gov.tw/license ）；標題行「路線號」及左右「巴士站／總站」統一用一點明體傳承字形（糸部作「小」）；英文用正常闊度 Liberation Sans、路線號用 Oswald 500（數字 1 無底橫）。列印為滿版 A4 直向。個別路線落客站兩側及下方字眼待近照確認，暫跟巴士站。</p>
 </div>
 </header>
 <div class="stops-layout">
 <div class="stops-controls">
-<section class="card">
-<h2>搜尋站柱</h2>
+<section class="card" id="cardSearch">
+<h2>1. 搜尋站柱</h2>
 <div class="pole-search-row">
 <input id="poleSearch" type="search" placeholder="站名／KA522／MU03-S-1050-0" aria-label="搜尋站名、月台編號或站柱編號">
 <button type="button" id="poleSearchBtn">搜尋</button>
 </div>
 <div id="poleResult" class="status"></div>
+<div id="poleLoadedSummary" class="pole-loaded" hidden></div>
+<p class="hint">或直接手動填入下面各項，預設全部空白。</p>
 </section>
-<section class="card">
-<h2>手動填入及調整</h2>
-<label class="field-label" for="signType">站牌類型</label>
-<select id="signType"><option value="stop">巴士站 BUS STOP</option><option value="terminus">總站 TERMINUS</option><option value="alighting">落客站（多路線共用）</option><option value="alighting-route">落客站（個別路線）</option></select>
+<section class="card" id="cardType">
+<h2>2. 站牌類型</h2>
+<div class="sign-type-seg" role="group" aria-label="站牌類型">
+<button type="button" data-sign-type="stop" aria-pressed="true">巴士站<small>BUS STOP</small></button>
+<button type="button" data-sign-type="terminus" aria-pressed="false">總站<small>TERMINUS</small></button>
+<button type="button" data-sign-type="alighting" aria-pressed="false">落客站（多路線）<small>ALIGHTING ONLY</small></button>
+<button type="button" data-sign-type="alighting-route" aria-pressed="false">落客站（個別）<small>單一／分享路線</small></button>
+</div>
+<select id="signType" hidden aria-hidden="true" tabindex="-1"><option value="stop">巴士站 BUS STOP</option><option value="terminus">總站 TERMINUS</option><option value="alighting">落客站（多路線共用）</option><option value="alighting-route">落客站（個別路線）</option></select>
+</section>
+<section class="card" id="cardCircle">
+<div class="card-title-row"><h2>3. 圓牌內容</h2><span class="card-title-side" id="signRouteCount"></span></div>
+<div id="signRoutesField">
+<label class="field-label" id="signRoutesLabel" for="signRoutes">路線號（每行一條；格底色自動判定，可逐條更改）</label>
+<textarea id="signRoutes" rows="6"></textarea>
+<div class="row" id="signSortRow"><button type="button" id="signSortRoutes">按路線號排序</button></div>
+<label class="field-label" id="signRouteColorsLabel">路線格底色（撳路線號更改）</label>
+<div id="signRouteColors" class="route-chips" role="group" aria-label="揀路線更改格底色"></div>
+<div id="signRouteColorPanel" class="route-color-panel" hidden>
+<div class="route-color-panel-head"><b id="signColorPanelRoute"></b><span class="route-color-state" id="signColorPanelState"></span></div>
+<div class="sign-swatches" role="group" aria-label="格底色">
+<button type="button" data-sign-swatch="auto" aria-pressed="true">自動</button>
+<button type="button" data-sign-swatch="#ffffff" aria-pressed="false"><span class="chip-dot" style="background:#ffffff"></span>白</button>
+<button type="button" data-sign-swatch="#e60012" aria-pressed="false"><span class="chip-dot" style="background:#e60012"></span>紅</button>
+<button type="button" data-sign-swatch="#009a44" aria-pressed="false"><span class="chip-dot" style="background:#009a44"></span>綠</button>
+<button type="button" data-sign-swatch="#111111" aria-pressed="false"><span class="chip-dot" style="background:#111111"></span>黑</button>
+<button type="button" data-sign-swatch="#9a6248" aria-pressed="false"><span class="chip-dot" style="background:#9a6248"></span>星級尊線</button>
+<button type="button" data-sign-swatch="custom" aria-pressed="false">自訂</button>
+</div>
+<div class="sign-custom-row" id="signCustomColorRow" hidden>
+<span class="cmyk-label">自訂底色</span>
+<input type="color" id="signCustomColor" value="#111111" aria-label="自訂格底色">
+<input type="text" class="hex" id="signCustomHex" value="#111111" maxlength="7" aria-label="自訂格底色色碼" spellcheck="false">
+<span class="cmyk-label">C</span><input class="cmyk" type="number" min="0" max="100" id="signCustomC" aria-label="CMYK C">
+<span class="cmyk-label">M</span><input class="cmyk" type="number" min="0" max="100" id="signCustomM" aria-label="CMYK M">
+<span class="cmyk-label">Y</span><input class="cmyk" type="number" min="0" max="100" id="signCustomY" aria-label="CMYK Y">
+<span class="cmyk-label">K</span><input class="cmyk" type="number" min="0" max="100" id="signCustomK" aria-label="CMYK K">
+</div>
+</div>
+</div>
 <div id="signDestFields" hidden>
 <label class="field-label" for="signDestTc">前往總站（自動分行會如實列出，可自行改行）</label>
 <textarea id="signDestTc" rows="2"></textarea>
@@ -74,47 +179,76 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 <label class="field-label" for="signRouteNote">路線號右方附加字（例如：特別班次）</label>
 <input id="signRouteNote" type="text" value="" placeholder="沒有可留空">
 </div>
-<label class="field-label" for="signTc">中文站名（下方站名鐵牌）</label>
+<p id="signGridStatus" class="status" role="status"></p>
+</section>
+<section class="card" id="cardPlate">
+<h2>4. 站名鐵牌</h2>
+<label class="field-label" for="signTc">中文站名</label>
 <input id="signTc" type="text" value="">
 <label class="field-label" for="signEn">英文站名</label>
 <input id="signEn" type="text" value="">
 <label class="field-label" for="signPole">站柱編號</label>
 <input id="signPole" type="text" value="">
-<div id="signRoutesField">
-<label class="field-label" id="signRoutesLabel" for="signRoutes">路線號（每行一條；格底色自動判定）</label>
-<textarea id="signRoutes" rows="6"></textarea>
-<div id="signRouteColors" class="route-color-list" aria-label="每條路線格底色"></div>
-<div class="row" id="signSortRow"><button type="button" id="signSortRoutes">按路線號排序</button></div>
-</div>
+<p class="hint">舊款站牌只顯示站柱編號，不顯示月台編號。</p>
+</section>
+<section class="card collapsible" id="cardLayout">
+<h2 id="cardLayoutTitle" tabindex="0" role="button" aria-expanded="false">5. 版面及顏色</h2>
 <div id="signGridField">
 <label class="field-label" for="signCols">格數組合</label>
 <select id="signCols"><option value="0">自動（按路線數目）</option><option value="1x1">一大格（總站一條路線）</option><option value="2x2">2×2</option><option value="3x3">3×3</option><option value="4x3">橫4×直3</option><option value="4x4">4×4</option><option value="4x5">橫4×直5</option><option value="6x5">橫6×直5</option></select>
+<p class="hint" id="signGridAutoText"></p>
 </div>
-<p id="signGridStatus" class="status" role="status"></p>
 <div class="row wrap">
 <label>圓牌顏色 <input id="signCircleColor" type="color" value="#c8102e"></label>
 <label>站名牌顏色 <input id="signPlateColor" type="color" value="#c8102e"></label>
 </div>
-<div class="row wrap">
+</section>
+<section class="card" id="cardDownload">
+<h2>6. 下載</h2>
+<div class="download-row">
 <button type="button" id="signDownload" class="primary">PNG</button>
 <button type="button" id="signDownloadSvg">SVG 分圖層</button>
 <button type="button" id="signDownloadPdf">A4 PDF</button>
 <button type="button" id="signPrint">列印</button>
 </div>
+<p class="hint" id="signDownloadHint"></p>
 </section>
 </div>
 <main class="stops-preview">
-<div class="canvas-wrapper"><canvas id="signCanvas" width="1240" height="1754" aria-label="站牌預覽"></canvas></div>
+<div class="preview-download-row">
+<button type="button" class="primary" data-dl="signDownload">PNG</button>
+<button type="button" data-dl="signDownloadSvg">SVG 分圖層</button>
+<button type="button" data-dl="signDownloadPdf">A4 PDF</button>
+<button type="button" data-dl="signPrint">列印</button>
+</div>
+<div class="canvas-wrapper canvas-wrap-rel"><canvas id="signCanvas" width="1240" height="1754" aria-label="站牌預覽"></canvas>
+<div class="sign-blank-hint" id="signBlankHint">搜尋站柱或手動填入，預覽會即時更新。</div>
+</div>
 </main>
 </div>
 <footer><p>非官方工具。站牌款式按用家提供的參考相片復刻，只供參考。</p></footer>
 </div>
-<script src="js/stoppoles.js?v=430"></script>
-<script src="js/stopsign.js?v=430"></script>
-<script src="js/theme.js?v=430"></script>
+<div class="sign-bottom-bar" aria-label="下載站牌">
+<button type="button" class="primary" data-dl="signDownload">PNG</button>
+<button type="button" data-dl="signDownloadSvg">SVG 分圖層</button>
+<button type="button" data-dl="signDownloadPdf">A4 PDF</button>
+<button type="button" data-dl="signPrint">列印</button>
+</div>
+<script src="js/stoppoles.js?v=431"></script>
+<script src="js/stopsign.js?v=431"></script>
+<script src="js/theme.js?v=431"></script>
 <script>
 (function(){var b=document.getElementById("signInfoBtn"),p=document.getElementById("signInfo");
-if(b&&p)b.addEventListener("click",function(){var open=p.hidden;p.hidden=!open;b.setAttribute("aria-expanded",open?"true":"false");});})();
+if(b&&p)b.addEventListener("click",function(){var open=p.hidden;p.hidden=!open;b.setAttribute("aria-expanded",open?"true":"false");});
+/* 5. 版面及顏色摺疊，跟路線圖卡片一致 */
+var card=document.getElementById("cardLayout"),title=document.getElementById("cardLayoutTitle");
+function toggleLayout(){var open=card.classList.toggle("open");title.setAttribute("aria-expanded",open?"true":"false");}
+if(card&&title){title.addEventListener("click",toggleLayout);
+title.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();toggleLayout();}});}
+/* 預覽頂／手機底部下載列，轉交 6. 下載卡同一功能 */
+document.querySelectorAll("[data-dl]").forEach(function(btn){
+btn.addEventListener("click",function(){var t=document.getElementById(btn.getAttribute("data-dl"));if(t&&!t.disabled)t.click();});});
+})();
 </script>
 </body>
 </html>

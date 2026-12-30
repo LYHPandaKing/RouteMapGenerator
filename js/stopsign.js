@@ -308,6 +308,14 @@
             ? [parseInt(manual[1], 10), parseInt(manual[2], 10)]
             : autoGrid(list.length);
         var cols = grid[0], rows = grid[1];
+        var gridAutoText = document.getElementById("signGridAutoText");
+        if (gridAutoText) {
+            gridAutoText.textContent = (signKind === "alighting" || signKind === "alighting-route")
+                ? "一大格固定。"
+                : (manual ? "手動格數：橫" + cols + "×直" + rows + "。"
+                          : "自動判定：橫" + cols + "×直" + rows +
+                            "（" + list.length + " 條路線）。");
+        }
         var status = document.getElementById("signGridStatus");
         if (status) {
             var capacity = cols * rows;
@@ -632,78 +640,200 @@
        收起前往總站、排序及格數。
        多路線落客站：不需路線號輸入，收起路線號、排序及格數。
        普通中途站：收起前往總站及附加字，其餘不變。 */
-    var lastRouteColorSignature = "";
-    function routeColorSignature(kind, uniq) {
-        return kind + "|" + uniq.join(",") + "|" + (routeColorsReady ? "1" : "0") + "|" +
-            uniq.map(function (r) { return routeColorOverrides[r] || ""; }).join(",");
+    /* 路線 chips＋單一底色面板（Lo 2026-12-30 預想圖 v2）：
+       撳路線 chip 選中一條，下方只展開該條一個面板；
+       色片跟路線圖路線牌底色：自動／白／紅／綠／黑／星級尊線／自訂，
+       常用色一撳套用，自訂展開色輪＋色碼＋CMYK，保留手動權利。
+       色值用站牌判定色，保證同自動判定一致；
+       手動／自訂色以路線號記住，排序後仍跟該路線。 */
+    var SIGN_SWATCHES = [
+        ["#ffffff", "白"], ["#e60012", "紅"], ["#009a44", "綠"],
+        ["#111111", "黑"], ["#9a6248", "星級尊線"]
+    ];
+    var selectedColorRoute = "";
+    var customColorOpen = false;
+    function hexToCmyk(hex) {
+        var m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+        if (!m) return { c: 0, m: 0, y: 0, k: 0 };
+        var n = parseInt(m[1], 16);
+        var r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+        var k = 1 - Math.max(r, g, b);
+        if (k >= 1) return { c: 0, m: 0, y: 0, k: 100 };
+        return {
+            c: Math.round((1 - r - k) / (1 - k) * 100),
+            m: Math.round((1 - g - k) / (1 - k) * 100),
+            y: Math.round((1 - b - k) / (1 - k) * 100),
+            k: Math.round(k * 100)
+        };
     }
-    /* 每條路線獨立改底色：路線號下方逐條色掣，未改顯示自動判定色，
-       改了標「自訂」，按「自動」還原。文字色按底色深淺自動配。 */
-    function renderRouteColorEditors(force) {
+    function cmykToHex(c, m, y, k) {
+        function f(v) { return Math.max(0, Math.min(100, Number(v) || 0)) / 100; }
+        var rgb = [255 * (1 - f(c)) * (1 - f(k)),
+                   255 * (1 - f(m)) * (1 - f(k)),
+                   255 * (1 - f(y)) * (1 - f(k))];
+        return "#" + rgb.map(function (v) {
+            return Math.round(v).toString(16).padStart(2, "0");
+        }).join("");
+    }
+    function swatchName(hex) {
+        for (var i = 0; i < SIGN_SWATCHES.length; i++) {
+            if (SIGN_SWATCHES[i][0] === hex) return SIGN_SWATCHES[i][1];
+        }
+        return "";
+    }
+    function refreshColorPanel() {
+        var panel = document.getElementById("signRouteColorPanel");
+        if (!panel) return;
+        var route = selectedColorRoute;
+        if (!route) { panel.hidden = true; return; }
+        panel.hidden = false;
+        var override = routeColorOverrides[route] || "";
+        var effective = override || autoCellStyle(route).bg;
+        document.getElementById("signColorPanelRoute").textContent = route + " 格底色";
+        document.getElementById("signColorPanelState").textContent = !override
+            ? "自動判定"
+            : "手動：" + (swatchName(override) || "自訂");
+        panel.querySelectorAll("[data-sign-swatch]").forEach(function (btn) {
+            var v = btn.getAttribute("data-sign-swatch");
+            var active = v === "auto" ? !override
+                : v === "custom" ? (!!override && !swatchName(override)) || customColorOpen
+                : override === v;
+            btn.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+        var row = document.getElementById("signCustomColorRow");
+        if (row) row.hidden = !customColorOpen;
+        /* 自訂欄同步現時底色，但不覆蓋用家正輸入的欄位 */
+        var cmyk = hexToCmyk(effective);
+        [["signCustomColor", effective], ["signCustomHex", effective],
+         ["signCustomC", cmyk.c], ["signCustomM", cmyk.m],
+         ["signCustomY", cmyk.y], ["signCustomK", cmyk.k]].forEach(function (pair) {
+            var el = document.getElementById(pair[0]);
+            if (el && document.activeElement !== el) el.value = pair[1];
+        });
+    }
+    function renderRouteColorEditors() {
         var box = document.getElementById("signRouteColors");
         if (!box) return;
         var kind = val("signType");
         var uniq = [];
         routes().forEach(function (r) { if (uniq.indexOf(r) < 0) uniq.push(r); });
+        var label = document.getElementById("signRouteColorsLabel");
         if (kind === "alighting" || !uniq.length) {
             box.hidden = true;
             box.textContent = "";
-            lastRouteColorSignature = "";
+            if (label) label.hidden = true;
+            selectedColorRoute = "";
+            refreshColorPanel();
             return;
         }
-        var sig = routeColorSignature(kind, uniq);
-        if (!force && sig === lastRouteColorSignature && box.childNodes.length) {
-            box.hidden = false;
-            return;
-        }
-        lastRouteColorSignature = sig;
+        if (label) label.hidden = false;
+        if (uniq.indexOf(selectedColorRoute) < 0) selectedColorRoute = uniq[0];
         box.hidden = false;
         box.textContent = "";
         uniq.forEach(function (route) {
-            var item = document.createElement("span");
-            item.className = "route-color-item";
-            var name = document.createElement("span");
-            name.textContent = route;
-            var input = document.createElement("input");
-            input.type = "color";
-            input.value = routeColorOverrides[route] || autoCellStyle(route).bg;
-            input.setAttribute("aria-label", route + " 格底色");
-            input.title = route + " 格底色";
-            var state = document.createElement("span");
-            state.className = "route-color-state";
-            state.textContent = routeColorOverrides[route] ? "自訂" : "自動";
-            var reset = document.createElement("button");
-            reset.type = "button";
-            reset.textContent = "自動";
-            reset.disabled = !routeColorOverrides[route];
-            reset.setAttribute("aria-label", route + " 還原自動底色");
-            function refreshSig() {
-                lastRouteColorSignature = routeColorSignature(val("signType"), uniq);
-            }
-            input.addEventListener("input", function () {
-                routeColorOverrides[route] = input.value;
-                state.textContent = "自訂";
-                reset.disabled = false;
-                refreshSig();
-                draw();
+            var chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = "route-chip";
+            chip.setAttribute("aria-pressed",
+                route === selectedColorRoute ? "true" : "false");
+            chip.setAttribute("aria-label", "更改 " + route + " 格底色");
+            var dot = document.createElement("span");
+            dot.className = "chip-dot";
+            dot.style.background = cellStyle(route).bg;
+            chip.appendChild(dot);
+            chip.appendChild(document.createTextNode(route));
+            chip.addEventListener("click", function () {
+                selectedColorRoute = route;
+                var override = routeColorOverrides[route] || "";
+                customColorOpen = !!override && !swatchName(override);
+                renderRouteColorEditors();
             });
-            reset.addEventListener("click", function () {
-                delete routeColorOverrides[route];
-                input.value = autoCellStyle(route).bg;
-                state.textContent = "自動";
-                reset.disabled = true;
-                refreshSig();
-                draw();
-            });
-            item.appendChild(name);
-            item.appendChild(input);
-            item.appendChild(state);
-            item.appendChild(reset);
-            box.appendChild(item);
+            box.appendChild(chip);
         });
+        refreshColorPanel();
+    }
+    function applySelectedRouteColor(hex) {
+        if (!selectedColorRoute) return;
+        if (hex) routeColorOverrides[selectedColorRoute] = hex;
+        else delete routeColorOverrides[selectedColorRoute];
+        renderRouteColorEditors();
+        draw();
+    }
+    (function wireColorPanel() {
+        var panel = document.getElementById("signRouteColorPanel");
+        if (!panel) return;
+        panel.querySelectorAll("[data-sign-swatch]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                var v = btn.getAttribute("data-sign-swatch");
+                if (v === "auto") {
+                    customColorOpen = false;
+                    applySelectedRouteColor("");
+                } else if (v === "custom") {
+                    customColorOpen = true;
+                    refreshColorPanel();
+                } else {
+                    customColorOpen = false;
+                    applySelectedRouteColor(v);
+                }
+            });
+        });
+        var color = document.getElementById("signCustomColor");
+        if (color) color.addEventListener("input", function () {
+            applySelectedRouteColor(color.value);
+        });
+        var hex = document.getElementById("signCustomHex");
+        if (hex) hex.addEventListener("input", function () {
+            var v = hex.value.trim();
+            if (/^#[0-9a-f]{6}$/i.test(v)) applySelectedRouteColor(v.toLowerCase());
+        });
+        ["signCustomC", "signCustomM", "signCustomY", "signCustomK"].forEach(function (id) {
+            var el = document.getElementById(id);
+            if (el) el.addEventListener("input", function () {
+                applySelectedRouteColor(cmykToHex(
+                    val("signCustomC"), val("signCustomM"),
+                    val("signCustomY"), val("signCustomK")));
+            });
+        });
+    })();
+    /* 類型分段掣與隱藏 select 同步；搜尋自動預選總站亦經此更新 */
+    (function wireTypeSegmented() {
+        document.querySelectorAll("[data-sign-type]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                var sel = document.getElementById("signType");
+                sel.value = btn.getAttribute("data-sign-type");
+                sel.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+        });
+    })();
+    function syncTypeSegmented() {
+        var kind = val("signType");
+        document.querySelectorAll("[data-sign-type]").forEach(function (btn) {
+            btn.setAttribute("aria-pressed",
+                btn.getAttribute("data-sign-type") === kind ? "true" : "false");
+        });
+    }
+    /* 空白狀態：預覽提示，下載停用並講明原因，不出空白檔 */
+    function syncBlankState() {
+        var blank = !val("signTc").trim() && !val("signEn").trim() &&
+            !val("signPole").trim() && !routes().length;
+        var hint = document.getElementById("signBlankHint");
+        if (hint) hint.hidden = !blank;
+        ["signDownload", "signDownloadSvg", "signDownloadPdf", "signPrint"]
+            .forEach(function (id) {
+                var el = document.getElementById(id);
+                if (el) el.disabled = blank;
+            });
+        document.querySelectorAll("[data-dl]").forEach(function (btn) {
+            btn.disabled = blank;
+        });
+        var dlHint = document.getElementById("signDownloadHint");
+        if (dlHint) dlHint.textContent = blank
+            ? "未有內容：搜尋站柱或手動填入後才可下載。"
+            : "";
     }
     function syncDestFields() {
         var kind = val("signType");
+        syncTypeSegmented();
         var dest = document.getElementById("signDestFields");
         if (dest) dest.hidden = kind !== "terminus";
         var noteField = document.getElementById("signRouteNoteField");
@@ -720,7 +850,14 @@
             : "路線號（每行一條；格底色自動判定，可逐條更改）";
         var routesEl = document.getElementById("signRoutes");
         if (routesEl) routesEl.rows = kind === "alighting-route" ? 2 : 6;
-        renderRouteColorEditors(false);
+        var count = document.getElementById("signRouteCount");
+        if (count) {
+            var n = routes().length;
+            count.textContent = kind === "alighting" ? "" :
+                n ? n + " 條路線" : "";
+        }
+        renderRouteColorEditors();
+        syncBlankState();
     }
     ["signType", "signTc", "signEn", "signPole", "signRoutes", "signCols", "signDestTc", "signDestEn",
      "signRouteNote", "signCircleColor", "signPlateColor"
@@ -759,6 +896,17 @@
             normalizeDestFields();
         } else if (document.getElementById("signType").value === "terminus" && d.routes.length !== 1) {
             document.getElementById("signType").value = "stop";
+        }
+        var summary = document.getElementById("poleLoadedSummary");
+        if (summary) {
+            summary.hidden = false;
+            summary.textContent = "";
+            var strong = document.createElement("b");
+            strong.textContent = d.tc || "";
+            summary.appendChild(strong);
+            summary.appendChild(document.createTextNode(
+                (d.code ? "・" + d.code : "") +
+                "・" + d.routes.length + " 條路線（已載入，可在下面調整）"));
         }
         syncDestFields();
         draw();
