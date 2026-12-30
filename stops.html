@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>站牌（非官方）</title>
 <meta name="description" content="以站名、月台編號或站柱編號整合停靠路線，手動調整後列印圓形站牌。非官方工具。">
-<link rel="stylesheet" href="style.css?v=432">
+<link rel="stylesheet" href="style.css?v=433">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -72,7 +72,6 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .canvas-wrap-rel{position:relative}
 .sign-blank-hint{position:absolute;inset:auto 12px 12px 12px;text-align:center;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--muted);font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .sign-blank-hint[hidden]{display:none}
-.sign-bottom-bar{display:none}
 @media (min-width:901px){
   /* 站牌頁電腦版符合高度（Lo 2026-12-30）：跟路線圖電腦版一樣，
      成頁固定一屏高，左欄獨立捲動，右欄預覽按高度縮入，
@@ -108,12 +107,6 @@ button:disabled{opacity:.5;cursor:not-allowed}
   #cardLayout{order:6}
   #cardDownload{order:7}
   .preview-download-row{display:none}
-  /* 手機下載列固定底部常駐 */
-  .sign-bottom-bar{display:flex;gap:8px;position:fixed;left:0;right:0;bottom:0;z-index:60;
-    padding:10px 12px calc(10px + env(safe-area-inset-bottom));
-    background:var(--card);border-top:1px solid var(--border);box-shadow:0 -2px 10px rgba(0,0,0,.12)}
-  .sign-bottom-bar button{flex:1;padding:10px 6px}
-  body{padding-bottom:76px}
 }
 </style>
 </head>
@@ -222,9 +215,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <h2>6. 下載</h2>
 <div class="download-row">
 <button type="button" id="signDownload" class="primary">PNG</button>
-<button type="button" id="signDownloadSvg">SVG 分圖層</button>
+<button type="button" id="signDownloadSvg">SVG</button>
 <button type="button" id="signDownloadPdf">A4 PDF</button>
-<button type="button" id="signPrint">列印</button>
 </div>
 <p class="hint" id="signDownloadHint"></p>
 </section>
@@ -232,9 +224,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <main class="stops-preview">
 <div class="preview-download-row">
 <button type="button" class="primary" data-dl="signDownload">PNG</button>
-<button type="button" data-dl="signDownloadSvg">SVG 分圖層</button>
+<button type="button" data-dl="signDownloadSvg">SVG</button>
 <button type="button" data-dl="signDownloadPdf">A4 PDF</button>
-<button type="button" data-dl="signPrint">列印</button>
 </div>
 <div class="canvas-wrapper canvas-wrap-rel"><canvas id="signCanvas" width="1240" height="1754" aria-label="站牌預覽"></canvas>
 <div class="sign-blank-hint" id="signBlankHint">搜尋站柱或手動填入，預覽會即時更新。</div>
@@ -243,15 +234,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </div>
 <footer><p>非官方工具。站牌款式按用家提供的參考相片復刻，只供參考。</p></footer>
 </div>
-<div class="sign-bottom-bar" aria-label="下載站牌">
-<button type="button" class="primary" data-dl="signDownload">PNG</button>
-<button type="button" data-dl="signDownloadSvg">SVG 分圖層</button>
-<button type="button" data-dl="signDownloadPdf">A4 PDF</button>
-<button type="button" data-dl="signPrint">列印</button>
-</div>
-<script src="js/stoppoles.js?v=432"></script>
-<script src="js/stopsign.js?v=432"></script>
-<script src="js/theme.js?v=432"></script>
+<script src="js/stoppoles.js?v=433"></script>
+<script src="js/stopsign.js?v=433"></script>
+<script src="js/theme.js?v=433"></script>
 <script>
 (function(){var b=document.getElementById("signInfoBtn"),p=document.getElementById("signInfo");
 if(b&&p)b.addEventListener("click",function(){var open=p.hidden;p.hidden=!open;b.setAttribute("aria-expanded",open?"true":"false");});
@@ -260,7 +245,7 @@ var card=document.getElementById("cardLayout"),title=document.getElementById("ca
 function toggleLayout(){var open=card.classList.toggle("open");title.setAttribute("aria-expanded",open?"true":"false");}
 if(card&&title){title.addEventListener("click",toggleLayout);
 title.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();toggleLayout();}});}
-/* 預覽頂／手機底部下載列，轉交 6. 下載卡同一功能 */
+/* 電腦預覽頂下載列，轉交 6. 下載卡同一功能 */
 document.querySelectorAll("[data-dl]").forEach(function(btn){
 btn.addEventListener("click",function(){var t=document.getElementById(btn.getAttribute("data-dl"));if(t&&!t.disabled)t.click();});});
 })();

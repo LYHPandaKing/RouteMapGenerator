@@ -818,7 +818,7 @@
             !val("signPole").trim() && !routes().length;
         var hint = document.getElementById("signBlankHint");
         if (hint) hint.hidden = !blank;
-        ["signDownload", "signDownloadSvg", "signDownloadPdf", "signPrint"]
+        ["signDownload", "signDownloadSvg", "signDownloadPdf"]
             .forEach(function (id) {
                 var el = document.getElementById(id);
                 if (el) el.disabled = blank;
@@ -1196,17 +1196,6 @@
     }
     document.getElementById("signDownloadPdf").addEventListener("click", function () {
         downloadBlob(makeSignPDFBlob(), signFileBase() + "-A4.pdf");
-    });
-    document.getElementById("signPrint").addEventListener("click", function () {
-        draw();
-        var win = window.open("", "_blank");
-        if (!win) return;
-        win.document.write("<title>站牌列印</title><style>@page{size:A4 portrait;margin:0}" +
-            "body{margin:0}img{width:210mm;height:297mm;display:block}</style>" +
-            '<img src="' + canvas.toDataURL("image/png") + '">');
-        win.document.close();
-        win.focus();
-        setTimeout(function () { win.print(); }, 400);
     });
     loadRouteColors();
     if (document.fonts && document.fonts.load) {
