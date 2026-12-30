@@ -17,7 +17,21 @@ const COL = {
     signBlack: "#000000",
     signRed: "#e60012",
     signGreen: "#009a44",
-    signChampagne: "#b9975b"
+    signChampagne: "#b9975b",
+    lwbOrange: "#f26522",
+    lwbBlue: "#003087",
+    lwbYellow: "#ffe600",
+    lwbLightBlue: "#0096d6",
+    lwbPurple: "#6d1f8c"
+};
+/* 龍運系列路線牌底色／字色，站牌格仔用同一色值 */
+const LWB_SIGN_STYLES = {
+    lwbE: { bg: COL.lwbOrange, fg: "#ffffff" },
+    lwbS: { bg: COL.lwbOrange, fg: COL.lwbBlue },
+    lwbA: { bg: COL.lwbBlue, fg: COL.lwbYellow },
+    lwbR: { bg: COL.lwbLightBlue, fg: "#ffffff" },
+    lwbNA: { bg: "#111111", fg: COL.lwbYellow },
+    lwbX: { bg: COL.lwbPurple, fg: COL.lwbYellow }
 };
 
 /* 繪圖警告機制：內容因空間不足未能完整顯示時不可靜默遺失。
@@ -959,13 +973,15 @@ function drawRightHeader(ctx, project, x, y, w) {
     }
     const signX = x + 190, signW = w - 190;
     const colorName = resolveSignColor(project);
+    const lwbStyle = LWB_SIGN_STYLES[colorName];
     ctx.fillStyle = colorName === "custom"
         ? (project.signCustomColor || "#000000")
+        : lwbStyle ? lwbStyle.bg
         : colorName === "red" ? COL.signRed
         : colorName === "green" ? COL.signGreen
         : colorName === "premium" ? COL.signChampagne : COL.signBlack;
     ctx.fillRect(signX, y, signW, h);
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = lwbStyle ? lwbStyle.fg : "#ffffff";
     ctx.textAlign = "center";
     const routeNo = project.routeNo || "—";
     /* 路線號碼：方正字迹-学贞简帛繁体（子集 webfont）；
@@ -2983,15 +2999,18 @@ function drawNightCrystalRouteMap(ctx, project) {
             destEntry && destEntry.long)
         : { lat: destEntry && destEntry.lat,
             long: destEntry && destEntry.long };
-    /* P960／P968 用香檳金底色，同舊款路線牌一致 */
+    /* P960／P968 香檳金、龍運系列色作夜水晶主色，同舊款路線牌一致 */
     const premium = settings.brand === "auto" &&
         ["P960", "P968"].includes(String(project.routeNo || "").toUpperCase());
+    const lwbMain = settings.brand === "auto"
+        ? (LWB_SIGN_STYLES[resolveSignColor(project)] || {}).bg : "";
     let mainColor = settings.mainColor ||
         (premium ? COL.signChampagne
+            : lwbMain ? lwbMain
             : destDistrict ? destDistrict.color
             : ncRegionColorOfCoord(destCoord.lat, destCoord.long) ||
                 "#555555");
-    if (!settings.mainColor && !destDistrict && !premium &&
+    if (!settings.mainColor && !destDistrict && !premium && !lwbMain &&
         !ncRegionColorOfCoord(destCoord.lat, destCoord.long))
         warnings.push("夜水晶未能判定目的地地區，主色暫用灰色；請在預覽上方選擇主色。");
     const brand = settings.brand;

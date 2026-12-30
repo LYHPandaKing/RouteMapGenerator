@@ -3666,6 +3666,9 @@ function renderRouteSettingsMobile() {
     const chips = el("div", "rs-chips");
     [["auto", "自動", null], ["black", "黑", "#000"], ["red", "紅", "#c0272d"],
      ["green", "綠", "#0a7a42"], ["premium", "香檳金", "#b9975b"],
+     ["lwbE", "龍運E橙", "#f26522"], ["lwbS", "龍運S橙", "#f26522"],
+     ["lwbA", "龍運A深藍", "#003087"], ["lwbR", "龍運R淺藍", "#0096d6"],
+     ["lwbNA", "龍運NA黑黃", "#111111"], ["lwbX", "龍運X紫", "#6d1f8c"],
      ["custom", "自訂", null]].forEach(([value, text, dot]) => {
         const b = btn("", () => {
             $("signColor").value = value;

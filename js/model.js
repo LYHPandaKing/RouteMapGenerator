@@ -381,13 +381,29 @@ function parseEntries(text, existing) {
 
 /* ---------- 路線牌底色 ---------- */
 
-/* 按走線：西區海底隧道綠底；紅磡／東區海底隧道紅底；其餘黑底 */
+/* 路線牌底色：龍運系列色優先，其次按走線隧道色，其餘黑底。
+   龍運 E 橙底白字、S 橙底深藍字、A 深藍底黃字、R 淺藍底白字、
+   NA 黑底黃字、博覽館 X 紫底黃字（Lo 2026-12-30／31 附圖）。
+   E／S／A 與城巴同字頭但顏色不同，只在龍運預設時自動套用；
+   NA、R33／R42 及博覽館 X 線編號本身已可識別，手動輸入亦套用。
+   九巴特快 X6C／X42C／X42P／X89D 不屬龍運博覽館 X 線，不套紫底。 */
 function resolveSignColor(project) {
     if (project.signColor && project.signColor !== "auto") {
         return project.signColor;
     }
+    const routeNo = (project.routeNo || "").trim().toUpperCase();
     /* P960／P968 香檳金底，優先於隧道色 */
-    if (/^P(960|968)$/i.test((project.routeNo || "").trim())) return "premium";
+    if (/^P(960|968)$/.test(routeNo)) return "premium";
+    if (/^NA\d/.test(routeNo)) return "lwbNA";
+    if (/^R(33|42)$/.test(routeNo)) return "lwbR";
+    if (/^X(1|33|34|36|40|41|43|47|48)$/.test(routeNo)) return "lwbX";
+    if (project.companyPreset === "lwb") {
+        if (/^R\d/.test(routeNo)) return "lwbR";
+        if (/^X\d/.test(routeNo)) return "lwbX";
+        if (/^E\d/.test(routeNo)) return "lwbE";
+        if (/^S\d/.test(routeNo)) return "lwbS";
+        if (/^A\d/.test(routeNo)) return "lwbA";
+    }
     /* 按走線分析：西隧綠底，紅隧／東隧紅底，其餘黑底 */
     const all = (project.outbound || []).concat(project.inbound || []);
     const names = all.map(e => e.tc || "").join(" ");
