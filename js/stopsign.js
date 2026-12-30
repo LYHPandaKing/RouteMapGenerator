@@ -469,10 +469,12 @@
         return { lines: best.lines, size: size };
     }
 
-    /* 前往總站分行（Lo 2026-12-30）：先按長短，太長才分行；
-       分行按性質，（循環線）／(CIRCULAR) 等括號補充整段落下一行，
-       不拆散括號內容；英文按詞斷行。自動分行結果如實寫回編輯格
-       （每行一行），用家可再自行改行，繪製按編輯格行數。 */
+    /* 前往總站分行／壓字（Lo 2026-12-31）：中文、英文分拆獨立
+       處理，英文分行不掛鈎迫中文分行，中文一行放得落就一行。
+       太長先自動橫向壓字入白色內容格，不爆出格外；壓至下限
+       仍太長才按該語言本身分行（括號補充整段落下一行、英文
+       按詞斷行）。用家手動分行後逐行判斷：該行放得落即回復
+       不壓字，仍太長只壓該行。自動分行結果如實寫回編輯格。 */
     var DEST_TC_FAM = "'TW-Kai','DFKai-SB','Noto Serif TC',serif";
     var DEST_EN_FAM = "'Liberation Sans',Arial,sans-serif";
     /* 往總站中文放大（Lo 2026-12-30 先試部署，不合可回復）：
@@ -480,6 +482,10 @@
        不再中英文整塊同比例縮細拖累中文。回復舊字級只需
        將此兩常數改回 15／12 並還原 destBlockH 行距邏輯。 */
     var DEST_TC_BASE = 20, DEST_EN_BASE = 10;
+    /* 白格闊 154mm，目的地左右各留 7mm；壓字下限約 0.65，
+       超出先適度縮字級再壓，極端長行最後仍壓至剛好入格，
+       永不爆出白色內容格。 */
+    var DEST_MAX_W_MM = 140, DEST_CONDENSE_MIN = 0.65;
     function textWidth(text, size, weight, family) {
         ctx.font = weight + " " + size + "px " + family;
         return ctx.measureText(text).width;
@@ -491,12 +497,36 @@
         })) size -= 0.5;
         return size;
     }
+    /* 目的地字級：容許橫向壓至 0.65 才縮字級，保留字高；
+       中英各自呼叫、各自縮壓，互不掛鈎。 */
+    function fitDestSize(lines, maxW, base, weight, family, minSize) {
+        return fitLines(lines, maxW / DEST_CONDENSE_MIN,
+            base, weight, family, minSize);
+    }
+    function destCondense(line, size, weight, family, maxW) {
+        var w = textWidth(line, size, weight, family);
+        return w > maxW ? maxW / w : 1;
+    }
+    function drawDestLine(line, cx, y, size, weight, family, maxW) {
+        var scaleX = destCondense(line, size, weight, family, maxW);
+        ctx.save();
+        ctx.translate(cx, y);
+        ctx.scale(scaleX, 1);
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = weight + " " + size + "px " + family;
+        ctx.fillText(line, 0, 0);
+        ctx.restore();
+        return scaleX;
+    }
     function wrapDestTc(raw) {
         var text = String(raw || "").replace(/\s+/g, "").trim();
         if (!text) return [];
         if (text.indexOf("往") !== 0) text = "往" + text;
-        var maxW = 140 * MM;
-        if (textWidth(text, DEST_TC_BASE * MM, "400", DEST_TC_FAM) <= maxW) return [text];
+        var maxW = DEST_MAX_W_MM * MM;
+        /* 中文獨立判斷：壓至約 0.62 仍可一行就不分行，
+           不因英文長／分行而強行跟住分行。 */
+        if (textWidth(text, DEST_TC_BASE * MM, "400", DEST_TC_FAM) <=
+            maxW / 0.62) return [text];
         /* 括號補充（如（循環線））整段分行，優先於平均斷字 */
         var paren = text.indexOf("（");
         if (paren >= 3) return [text.slice(0, paren), text.slice(paren)];
@@ -514,8 +544,11 @@
         var text = String(raw || "").replace(/\s+/g, " ").trim().toUpperCase();
         if (!text) return [];
         if (!/^TO\s/.test(text)) text = "TO " + text;
-        var maxW = 140 * MM;
-        if (textWidth(text, DEST_EN_BASE * MM, "700", DEST_EN_FAM) <= maxW) return [text];
+        var maxW = DEST_MAX_W_MM * MM;
+        /* 英文獨立判斷：縮至下限 7.8mm 再壓至約 0.65 放得落
+           就保持一行壓字（如 268 長英文名），再長才英文分行。 */
+        if (textWidth(text, 7.8 * MM, "700", DEST_EN_FAM) <=
+            maxW / DEST_CONDENSE_MIN) return [text];
         var paren = text.indexOf(" (");
         if (paren > 3) return [text.slice(0, paren), text.slice(paren + 1)];
         var words = text.split(" "), best = null;
@@ -841,8 +874,8 @@
                 enLines = ((document.getElementById("signDestEn") || {}).value || "")
                     .split(/\n+/).map(function (l) { return l.replace(/\s+/g, " ").trim().toUpperCase(); }).filter(Boolean);
                 if (enLines.length && !/^TO\s/.test(enLines[0])) enLines[0] = "TO " + enLines[0];
-                tcSize = fitLines(tcLines, gw - 14 * MM, DEST_TC_BASE * MM, "400", DEST_TC_FAM, 11 * MM);
-                enSize = fitLines(enLines, gw - 14 * MM, DEST_EN_BASE * MM, "700", DEST_EN_FAM, 7.8 * MM);
+                tcSize = fitDestSize(tcLines, gw - 14 * MM, DEST_TC_BASE * MM, "400", DEST_TC_FAM, 11 * MM);
+                enSize = fitDestSize(enLines, gw - 14 * MM, DEST_EN_BASE * MM, "700", DEST_EN_FAM, 7.8 * MM);
             }
             /* 總站目的地行距收緊（中文 1.08 倍、中英間距 2mm）；
                個別落客站維持舊行距，不屬今次放大。 */
@@ -1065,16 +1098,19 @@
             ctx.fillStyle = "#111111";
             ctx.textAlign = "center"; ctx.textBaseline = "middle";
             var destY = destTop;
-            /* 落客中文跟大隊：TW-Kai 同往總站，大小行距不退讓 */
-            ctx.font = "400 " + tcSize + "px " + DEST_TC_FAM;
+            /* 落客中文跟大隊：TW-Kai 同往總站，大小行距不退讓。
+               總站目的地逐行壓字（Lo 2026-12-31）：每行獨立量度，
+               超出白格可用闊度才橫向壓該行入格；手動分行後
+               該行放得落，壓字比例回復 1（不壓字）。中英互不掛鈎。 */
             tcLines.forEach(function (line) {
-                ctx.fillText(line, cx, destY + tcSize * tcLineH / 2);
+                drawDestLine(line, cx, destY + tcSize * tcLineH / 2,
+                    tcSize, "400", DEST_TC_FAM, gw - 14 * MM);
                 destY += tcSize * tcLineH;
             });
             if (tcLines.length && enLines.length) destY += destGap;
-            ctx.font = "700 " + enSize + "px " + DEST_EN_FAM;
             enLines.forEach(function (line) {
-                ctx.fillText(line, cx, destY + enSize * enLineH / 2);
+                drawDestLine(line, cx, destY + enSize * enLineH / 2,
+                    enSize, "700", DEST_EN_FAM, gw - 14 * MM);
                 destY += enSize * enLineH;
             });
         }
