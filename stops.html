@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>站牌（非官方）</title>
 <meta name="description" content="以站名、月台編號或站柱編號整合停靠路線，手動調整後列印圓形站牌。非官方工具。">
-<link rel="stylesheet" href="style.css?v=428">
+<link rel="stylesheet" href="style.css?v=429">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -81,8 +81,10 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 <label>圓牌顏色 <input id="signCircleColor" type="color" value="#c8102e"></label>
 <label>站名牌顏色 <input id="signPlateColor" type="color" value="#c8102e"></label>
 </div>
-<div class="row">
-<button type="button" id="signDownload" class="primary">下載 PNG</button>
+<div class="row wrap">
+<button type="button" id="signDownload" class="primary">PNG</button>
+<button type="button" id="signDownloadSvg">SVG 分圖層</button>
+<button type="button" id="signDownloadPdf">A4 PDF</button>
 <button type="button" id="signPrint">列印</button>
 </div>
 </section>
@@ -93,9 +95,9 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 </div>
 <footer><p>非官方工具。站牌款式按用家提供的參考相片復刻，只供參考。</p></footer>
 </div>
-<script src="js/stoppoles.js?v=428"></script>
-<script src="js/stopsign.js?v=428"></script>
-<script src="js/theme.js?v=428"></script>
+<script src="js/stoppoles.js?v=429"></script>
+<script src="js/stopsign.js?v=429"></script>
+<script src="js/theme.js?v=429"></script>
 <script>
 (function(){var b=document.getElementById("signInfoBtn"),p=document.getElementById("signInfo");
 if(b&&p)b.addEventListener("click",function(){var open=p.hidden;p.hidden=!open;b.setAttribute("aria-expanded",open?"true":"false");});})();

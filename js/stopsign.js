@@ -6,13 +6,15 @@
     "use strict";
     var canvas = document.getElementById("signCanvas");
     if (!canvas) return;
-    var ctx = canvas.getContext("2d");
+    var ctx = canvas.getContext("2d"); /* SVG 匯出時暫換錄製 ctx */
     var W = canvas.width, H = canvas.height, MM = W / 210;
     var logo = null;
     var routeColors = { green: {}, red: {} };
     var routeColorsReady = false;
 
     function val(id) { return document.getElementById(id).value; }
+    /* 分圖層 SVG：繪製時標記圖層，普通 canvas 無 setGroup 即略過 */
+    function setGroup(name) { if (ctx.setGroup) ctx.setGroup(name); }
     function routes() {
         return val("signRoutes").split(/\n+/).map(function (s) {
             return s.trim().toUpperCase();
@@ -237,6 +239,7 @@
             });
     }
     function draw() {
+        setGroup("背景");
         var list = routes();
         var terminus = val("signType") === "terminus";
         ctx.fillStyle = "#ffffff";
@@ -249,9 +252,11 @@
             ctx.moveTo(p[0], p[1] - 18); ctx.lineTo(p[0], p[1] + 18);
             ctx.stroke();
         });
+        setGroup("圓牌");
         var cx = W / 2, cy = 108 * MM, R = 100 * MM;
         ctx.fillStyle = val("signCircleColor");
         ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+        setGroup("標誌");
         /* logo 全白，較貼白格、與圓頂留距離 */
         if (logo) {
             var lw = 62.7 * MM, lh = lw * 71 / 177;
@@ -298,11 +303,13 @@
         var gx = cx - 77 * MM, gw = 154 * MM;
         var gy = cy - 52 * MM, gh = 96 * MM;
         var titleH = 9 * MM;
+        setGroup("路線格");
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(gx, gy, gw, gh);
         /* 標題行跟原版（Lo 2026-12-29）：英文正常闊度常規字體加大加字距，
            ROUTE 由左起、NOS./NO. 置中對正中間格線；
            中文一點明體「線」糸部作「小」，字距拉開右置。 */
+        setGroup("標題行");
         ctx.fillStyle = "#111111";
         ctx.textBaseline = "middle";
         var single = (terminus || val("signType") === "alighting-route") && list.length <= 1;
@@ -339,6 +346,7 @@
                 uniformSize -= 2;
             }
         })();
+        setGroup("路線號");
         var signKind = val("signType");
         if (signKind === "alighting") {
             ctx.fillStyle = "#111111"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -404,6 +412,7 @@
                         routeAreaTop + routeAreaH / 2 + (li - (nWrap.lines.length - 1) / 2) * nWrap.size * 1.25);
                 });
             }
+            setGroup("目的地");
             ctx.fillStyle = st1.bg === "#ffffff" ? "#111111" : st1.fg;
             ctx.textAlign = "center"; ctx.textBaseline = "middle";
             var destY = destTop;
@@ -419,9 +428,11 @@
                 destY += enSize * 1.18;
             });
         }
+        setGroup("路線格");
         for (var i = 0; (signKind !== "alighting" && !single) && i < cols * rows; i++) {
             var x = gx + (i % cols) * cellW, y = gy + titleH + Math.floor(i / cols) * cellH;
             var route = list[i];
+            setGroup("路線格");
             if (route) {
                 var st = cellStyle(route);
                 if (st.bg !== "#ffffff") {
@@ -430,18 +441,21 @@
                     ctx.fillStyle = st.bg;
                     ctx.fillRect(x + inset, y + inset, cellW - inset * 2, cellH - inset * 2);
                 }
+                setGroup("路線號");
                 drawRoute(route, x + cellW / 2, y + cellH - cellH * 0.06,
                     cellW, cellH * hRatio, st.fg, fillRatio, uniformSize);
             }
             ctx.strokeStyle = "#333333"; ctx.lineWidth = 2;
             ctx.strokeRect(x, y, cellW, cellH);
         }
+        setGroup("格線");
         ctx.strokeRect(gx, gy, gw, gh);
         ctx.beginPath(); ctx.moveTo(gx, gy + titleH);
         ctx.lineTo(gx + gw, gy + titleH); ctx.stroke();
         /* 兩側直寫，超貼白格與圓邊 */
         /* 兩側直寫（Lo 2026-12-29 藍線）：13.5mm，士中心對正格區中線，
            巴頂站底掂藍線；總站「總」糸部作「小」用一點明體加描邊加粗。 */
+        setGroup("兩側字");
         var side = terminus ? "總站" : "巴士站";
         /* 左右字統一傳承字體（Lo 2026-12-30）：「巴士站／總站」全用
            一點明體同一粗幼，「總／線」糸部作「小」，不再總細站粗。 */
@@ -458,11 +472,13 @@
                 ctx.fillText(ch, x, startY + i * 16.9 * MM);
             });
         });
+        setGroup("下方字");
         /* 下方英文 */
         var foot = terminus ? "TERMINUS" : "BUS STOP";
         var footSize = fitFont(foot, 128 * MM, 24 * MM, "700", "'Liberation Sans',Arial,sans-serif");
         ctx.font = "700 " + footSize + "px 'Liberation Sans',Arial,sans-serif";
         ctx.fillText(foot, cx, gy + gh + 17 * MM);
+        setGroup("站名鐵牌");
         /* 站名牌：上白下紅，右上角站柱編號 */
         var px = cx - 78 * MM, pw = 156 * MM, py = cy + R + 8 * MM, ph = 48 * MM;
         /* 站名鐵牌圓角，跟隨原版（Lo 2026-12-29） */
@@ -554,12 +570,290 @@
         draw();
         canvas.scrollIntoView({ behavior: "smooth", block: "start" });
     });
-    document.getElementById("signDownload").addEventListener("click", function () {
-        draw();
+    /* 下載：PNG（300 dpi）／分圖層 SVG／A4 PDF（600 dpi），
+       檔名按站柱編號，其次中文站名，其次路線號。 */
+    function signFileBase() {
+        var raw = val("signPole").trim() || val("signTc").trim() ||
+            routes().join("-") || "manual";
+        return "stop-sign-" + raw.replace(/[\\/:*?"<>|\s]+/g, "-");
+    }
+    function downloadBlob(blob, filename) {
         var a = document.createElement("a");
-        a.download = "stop-sign-" + (val("signPole").trim() || "manual") + ".png";
-        a.href = canvas.toDataURL("image/png");
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        a.target = "_blank";
+        a.rel = "noopener";
+        document.body.appendChild(a);
         a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+    }
+    /* 以倍率重繪至離屏 canvas（座標不變，ctx 縮放） */
+    function renderScaled(scale) {
+        var c = document.createElement("canvas");
+        c.width = W * scale; c.height = H * scale;
+        var cctx = c.getContext("2d");
+        cctx.scale(scale, scale);
+        var old = ctx; ctx = cctx;
+        try { draw(); } finally { ctx = old; }
+        return c;
+    }
+    document.getElementById("signDownload").addEventListener("click", function () {
+        renderScaled(2).toBlob(function (blob) {
+            if (blob) downloadBlob(blob, signFileBase() + "-A4-300dpi.png");
+        }, "image/png");
+    });
+    /* 分圖層向量 SVG：錄製繪圖指令，按元素分類群組，文字可編輯 */
+    function buildLayeredSVG() {
+        var esc = function (t) {
+            return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        };
+        var measureCtx = document.createElement("canvas").getContext("2d");
+        var groups = [], groupMap = {}, group = "背景", defs = [], clipSeq = 0;
+        var imgCache = {};
+        function imageHref(img) {
+            var key = img.src || "";
+            if (!imgCache[key]) {
+                var c = document.createElement("canvas");
+                c.width = img.naturalWidth || img.width;
+                c.height = img.naturalHeight || img.height;
+                c.getContext("2d").drawImage(img, 0, 0);
+                imgCache[key] = c.toDataURL("image/png");
+            }
+            return imgCache[key];
+        }
+        var rec = {
+            fillStyle: "#000", strokeStyle: "#000", lineWidth: 1,
+            font: "10px sans-serif", textAlign: "left",
+            textBaseline: "alphabetic", letterSpacing: "0px",
+            globalAlpha: 1, _m: [1, 0, 0, 1, 0, 0], _stack: [], _path: [],
+            _clip: null,
+            setGroup: function (name) { group = name; },
+            _add: function (el) {
+                if (this._clip) el = el.replace(/\/>$/,
+                    ' clip-path="url(#' + this._clip + ')"/>');
+                if (!groupMap[group]) {
+                    groupMap[group] = [];
+                    groups.push([group, groupMap[group]]);
+                }
+                groupMap[group].push(el);
+            },
+            _pt: function (x, y) {
+                var m = this._m;
+                return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+            },
+            _transformAttr: function () {
+                var m = this._m;
+                return (m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 &&
+                    m[4] === 0 && m[5] === 0) ? ""
+                    : ' transform="matrix(' + m.map(function (v) {
+                        return +v.toFixed(3);
+                    }).join(" ") + ')"';
+            },
+            save: function () {
+                this._stack.push({ m: this._m.slice(),
+                    fillStyle: this.fillStyle, strokeStyle: this.strokeStyle,
+                    lineWidth: this.lineWidth, font: this.font,
+                    textAlign: this.textAlign, textBaseline: this.textBaseline,
+                    letterSpacing: this.letterSpacing, clip: this._clip });
+            },
+            restore: function () {
+                var s = this._stack.pop();
+                if (!s) return;
+                this._m = s.m; this.fillStyle = s.fillStyle;
+                this.strokeStyle = s.strokeStyle; this.lineWidth = s.lineWidth;
+                this.font = s.font; this.textAlign = s.textAlign;
+                this.textBaseline = s.textBaseline;
+                this.letterSpacing = s.letterSpacing; this._clip = s.clip;
+            },
+            translate: function (x, y) {
+                var m = this._m;
+                this._m = [m[0], m[1], m[2], m[3],
+                    m[4] + m[0] * x + m[2] * y, m[5] + m[1] * x + m[3] * y];
+            },
+            scale: function (x, y) {
+                var m = this._m;
+                this._m = [m[0] * x, m[1] * x, m[2] * y, m[3] * y, m[4], m[5]];
+            },
+            measureText: function (t) {
+                measureCtx.font = this.font;
+                return measureCtx.measureText(t);
+            },
+            beginPath: function () { this._path = []; },
+            moveTo: function (x, y) {
+                var p = this._pt(x, y);
+                this._path.push("M" + p[0].toFixed(1) + " " + p[1].toFixed(1));
+            },
+            lineTo: function (x, y) {
+                var p = this._pt(x, y);
+                this._path.push("L" + p[0].toFixed(1) + " " + p[1].toFixed(1));
+            },
+            arcTo: function (x1, y1, x2, y2, r) {
+                var p1 = this._pt(x1, y1), p2 = this._pt(x2, y2);
+                var dx = p2[0] - p1[0], dy = p2[1] - p1[1];
+                var len = Math.hypot(dx, dy) || 1;
+                this._path.push("Q" + p1[0].toFixed(1) + " " + p1[1].toFixed(1) +
+                    " " + (p1[0] + dx / len * r).toFixed(1) + " " +
+                    (p1[1] + dy / len * r).toFixed(1));
+            },
+            arc: function (x, y, r, a0, a1) {
+                var steps = 48;
+                for (var i = 0; i <= steps; i++) {
+                    var a = a0 + (a1 - a0) * i / steps;
+                    var px = x + r * Math.cos(a), py = y + r * Math.sin(a);
+                    if (i === 0 && !this._path.length) this.moveTo(px, py);
+                    else this.lineTo(px, py);
+                }
+            },
+            closePath: function () { this._path.push("Z"); },
+            clip: function () {
+                clipSeq++;
+                this._clip = "clip" + clipSeq;
+                defs.push('<clipPath id="' + this._clip + '"><path d="' +
+                    this._path.join(" ") + '"/></clipPath>');
+            },
+            fill: function () {
+                if (this._path.length) this._add('<path d="' +
+                    this._path.join(" ") + '" fill="' + esc(this.fillStyle) + '"/>');
+            },
+            stroke: function () {
+                if (this._path.length) this._add('<path d="' +
+                    this._path.join(" ") + '" fill="none" stroke="' +
+                    esc(this.strokeStyle) + '" stroke-width="' + this.lineWidth + '"/>');
+            },
+            fillRect: function (x, y, w, h) {
+                var p = this._pt(x, y);
+                this._add('<rect x="' + p[0].toFixed(1) + '" y="' + p[1].toFixed(1) +
+                    '" width="' + (w * this._m[0]).toFixed(1) + '" height="' +
+                    (h * this._m[3]).toFixed(1) + '" fill="' + esc(this.fillStyle) + '"/>');
+            },
+            strokeRect: function (x, y, w, h) {
+                var p = this._pt(x, y);
+                this._add('<rect x="' + p[0].toFixed(1) + '" y="' + p[1].toFixed(1) +
+                    '" width="' + (w * this._m[0]).toFixed(1) + '" height="' +
+                    (h * this._m[3]).toFixed(1) + '" fill="none" stroke="' +
+                    esc(this.strokeStyle) + '" stroke-width="' + this.lineWidth + '"/>');
+            },
+            _text: function (text, x, y, stroke) {
+                if (!String(text).trim()) return;
+                var m = /^(?:(\d+|bold|normal)\s+)?([\d.]+)px\s+(.+)$/.exec(this.font);
+                var size = m ? m[2] : 12;
+                var weight = m && m[1] ? (m[1] === "bold" ? "700" : m[1]) : "400";
+                var family = m ? m[3] : "sans-serif";
+                var anchor = this.textAlign === "center" ? "middle"
+                    : this.textAlign === "right" ? "end" : "start";
+                var baseline = this.textBaseline === "middle"
+                    ? ' dominant-baseline="middle"'
+                    : this.textBaseline === "top"
+                        ? ' dominant-baseline="hanging"' : "";
+                var ls = parseFloat(this.letterSpacing) || 0;
+                var scaled = this._m[0] !== 1 || this._m[3] !== 1;
+                var p = scaled ? [x, y] : this._pt(x, y);
+                this._add('<text x="' + p[0].toFixed(1) + '" y="' + p[1].toFixed(1) +
+                    '" font-family="' + esc(family) + '" font-size="' + size +
+                    '" font-weight="' + weight + '" fill="' +
+                    (stroke ? "none" : esc(this.fillStyle)) + '"' +
+                    (stroke ? ' stroke="' + esc(this.strokeStyle) +
+                        '" stroke-width="' + this.lineWidth + '"' : "") +
+                    ' text-anchor="' + anchor + '"' + baseline +
+                    (ls ? ' letter-spacing="' + ls.toFixed(1) + '"' : "") +
+                    (scaled ? this._transformAttr() : "") + ">" +
+                    esc(text) + "</text>");
+            },
+            fillText: function (t, x, y) { this._text(t, x, y, false); },
+            strokeText: function (t, x, y) { this._text(t, x, y, true); },
+            drawImage: function (img, x, y, w, h) {
+                var p = this._pt(x, y);
+                this._add('<image x="' + p[0].toFixed(1) + '" y="' + p[1].toFixed(1) +
+                    '" width="' + (w * this._m[0]).toFixed(1) + '" height="' +
+                    (h * this._m[3]).toFixed(1) + '" href="' + imageHref(img) + '"/>');
+            }
+        };
+        var old = ctx; ctx = rec;
+        try { draw(); } finally { ctx = old; }
+        var body = groups.map(function (g) {
+            return '<g id="' + esc(g[0]) + '">\n' + g[1].join("\n") + "\n</g>";
+        }).join("\n");
+        return '<?xml version="1.0" encoding="UTF-8"?>\n' +
+            '<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" ' +
+            'viewBox="0 0 ' + W + " " + H + '">\n' +
+            (defs.length ? "<defs>\n" + defs.join("\n") + "\n</defs>\n" : "") +
+            body + "\n</svg>";
+    }
+    document.getElementById("signDownloadSvg").addEventListener("click", function () {
+        downloadBlob(new Blob([buildLayeredSVG()], { type: "image/svg+xml" }),
+            signFileBase() + "-A4.svg");
+    });
+    /* A4 PDF：滿版 210×297mm，600 dpi 分條嵌入（同路線圖做法） */
+    function makeSignPDFBlob() {
+        var scale = 4, tiles = 6;
+        var big = renderScaled(scale);
+        var tileH = Math.ceil(big.height / tiles), tileBytes = [];
+        for (var t = 0; t < tiles; t++) {
+            var c = document.createElement("canvas");
+            c.width = big.width;
+            c.height = Math.min(tileH, big.height - t * tileH);
+            c.getContext("2d").drawImage(big, 0, t * tileH,
+                big.width, c.height, 0, 0, big.width, c.height);
+            var bin = atob(c.toDataURL("image/jpeg", 0.92).split(",")[1]);
+            var bytes = new Uint8Array(bin.length);
+            for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            tileBytes.push({ bytes: bytes, h: c.height });
+        }
+        var pageW = 595.28, pageH = 841.89;
+        var content = "";
+        tileBytes.forEach(function (tile, t) {
+            var hPt = pageH * tile.h / big.height;
+            var y = pageH - pageH * (t * tileH + tile.h) / big.height;
+            content += "q " + pageW.toFixed(2) + " 0 0 " + hPt.toFixed(2) +
+                " 0 " + y.toFixed(2) + " cm /Im" + t + " Do Q\n";
+        });
+        var encoder = new TextEncoder(), parts = [], offsets = [], length = 0;
+        function push(d) {
+            var b = typeof d === "string" ? encoder.encode(d) : d;
+            parts.push(b); length += b.length;
+        }
+        function object(num, body) {
+            offsets[num] = length;
+            push(num + " 0 obj\n");
+            if (typeof body === "string") push(body); else body();
+            push("\nendobj\n");
+        }
+        var xobjects = tileBytes.map(function (_, t) {
+            return "/Im" + t + " " + (4 + t) + " 0 R";
+        }).join(" ");
+        var contentObj = 4 + tiles;
+        push("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+        object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pageW + " " +
+            pageH + "] /Resources << /XObject << " + xobjects +
+            " >> >> /Contents " + contentObj + " 0 R >>");
+        tileBytes.forEach(function (tile, t) {
+            object(4 + t, function () {
+                push("<< /Type /XObject /Subtype /Image /Width " + big.width +
+                    " /Height " + tile.h + " /ColorSpace /DeviceRGB " +
+                    "/BitsPerComponent 8 /Filter /DCTDecode /Length " +
+                    tile.bytes.length + " >>\nstream\n");
+                push(tile.bytes);
+                push("\nendstream");
+            });
+        });
+        object(contentObj, "<< /Length " + content.length + " >>\nstream\n" +
+            content + "endstream");
+        var total = contentObj + 1, xrefPos = length;
+        var xref = "xref\n0 " + total + "\n0000000000 65535 f \n";
+        for (var i = 1; i < total; i++) {
+            xref += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
+        }
+        push(xref);
+        push("trailer\n<< /Size " + total + " /Root 1 0 R >>\nstartxref\n" +
+            xrefPos + "\n%%EOF");
+        return new Blob(parts, { type: "application/pdf" });
+    }
+    document.getElementById("signDownloadPdf").addEventListener("click", function () {
+        downloadBlob(makeSignPDFBlob(), signFileBase() + "-A4.pdf");
     });
     document.getElementById("signPrint").addEventListener("click", function () {
         draw();
