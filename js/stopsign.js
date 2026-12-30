@@ -887,11 +887,14 @@
                 tcSize = fitDestSize(tcLines, gw - 14 * MM, DEST_TC_BASE * MM, "400", DEST_TC_FAM, 11 * MM);
                 enSize = fitDestSize(enLines, gw - 14 * MM, DEST_EN_BASE * MM, "700", DEST_EN_FAM, 7.8 * MM);
             }
-            /* 總站目的地行距收緊（中文 1.08 倍、中英間距 2mm）；
-               個別落客站維持舊行距，不屬今次放大。 */
-            var tcLineH = isAlightingRoute ? 1.18 : 1.08;
-            var enLineH = isAlightingRoute ? 1.18 : 1.08;
-            var destGap = isAlightingRoute ? 3 * MM : 2 * MM;
+            /* 下格中英行距統一（Lo 2026-12-31）：個別落客站
+               「ALIGHTING ONLY」直向位置須與總站「TO …」英文一致，
+               故行高 1.08 倍、中英間距 2mm 與總站目的地相同；
+               落客中文 20mm、英文 12mm 字級維持不退讓。
+               整塊置中下格時，英文中心與單行 TO 英文中心重合。 */
+            var tcLineH = 1.08;
+            var enLineH = 1.08;
+            var destGap = 2 * MM;
             function destBlockH() {
                 return tcLines.length * tcSize * tcLineH +
                     (tcLines.length && enLines.length ? destGap : 0) +
