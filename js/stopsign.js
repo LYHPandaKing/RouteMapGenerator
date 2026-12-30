@@ -483,7 +483,8 @@
         ctx.fillText(val("signPole").trim(), px + pw - 3 * MM, py + 5.5 * MM);
         /* 站名鐵牌大小不變（156×48mm），內容盡量放大、
            站名四周空間盡量減少（Lo 2026-12-30）：中英文字放大，
-           短名拉開字距填滿闊度，上下貼近紅底範圍。 */
+           上下貼近紅底範圍。短站名置中、正常字距，
+           不拉開均分填滿闊度（Lo 2026-12-30 更正）。 */
         ctx.fillStyle = "#ffffff";
         ctx.textAlign = "center";
         var tc = val("signTc").trim();
@@ -497,19 +498,15 @@
         var plateBlockH = tcSize2 + 2 * MM + enSize2 * 0.75;
         var tcY = redTop + (redH - plateBlockH) / 2 + tcSize2 / 2;
         var enY = tcY + tcSize2 / 2 + 2 * MM + enSize2 * 0.375;
-        function drawSpaced(text, y, size, weight, family, maxSpacing) {
-            if (!text) return;
-            var w = textWidth(text, size, weight, family);
-            var spacing = text.length > 1
-                ? Math.max(0, Math.min(maxSpacing, (targetW - w) / (text.length - 1)))
-                : 0;
-            ctx.font = weight + " " + size + "px " + family;
-            try { ctx.letterSpacing = spacing + "px"; } catch (e) {}
-            ctx.fillText(text, cx + spacing / 2, y);
-            try { ctx.letterSpacing = "0px"; } catch (e) {}
+        try { ctx.letterSpacing = "0px"; } catch (e) {}
+        if (tc) {
+            ctx.font = "400 " + tcSize2 + "px " + tcFam;
+            ctx.fillText(tc, cx, tcY);
         }
-        drawSpaced(tc, tcY, tcSize2, "400", tcFam, 18 * MM);
-        drawSpaced(en, enY, enSize2, "700", "'Liberation Sans',Arial,sans-serif", 6 * MM);
+        if (en) {
+            ctx.font = "700 " + enSize2 + "px 'Liberation Sans',Arial,sans-serif";
+            ctx.fillText(en, cx, enY);
+        }
     }
     /* 普通中途站／多路線落客站自動收起前往總站兩欄及附加字欄 */
     function syncDestFields() {
