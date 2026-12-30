@@ -576,9 +576,19 @@
             var routeAreaH = Math.max(18 * MM, routeAreaBottom - routeAreaTop);
             var routeFam0 = "'Oswald','Archivo Narrow','Arial Narrow',sans-serif";
             function measuredCap(size) {
+                /* actualBoundingBoxAscent 是由目前 textBaseline 量起：
+                   標題行留下的 "middle" 會令量度只得約半個字面高，
+                   反推字級便約放大一倍（B11 穿格，Lo 2026-12-30）。
+                   量度前必須改回 alphabetic，並拒絕不合理量度。 */
+                var prevBaseline = ctx.textBaseline;
+                ctx.textBaseline = "alphabetic";
                 ctx.font = "500 " + size + "px " + routeFam0;
                 var asc = ctx.measureText("B8").actualBoundingBoxAscent;
-                return asc || size * 0.72;
+                ctx.textBaseline = prevBaseline;
+                if (!(asc >= size * 0.55 && asc <= size * 0.90)) {
+                    return size * 0.72;
+                }
+                return asc;
             }
             var targetCap = Math.min(31.6 * MM, routeAreaH * 31.6 / 43.5);
             var routeSize = 43 * MM;
