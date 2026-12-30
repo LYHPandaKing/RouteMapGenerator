@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>站牌（非官方）</title>
 <meta name="description" content="以站名、月台編號或站柱編號整合停靠路線，手動調整後列印圓形站牌。非官方工具。">
-<link rel="stylesheet" href="style.css?v=440">
+<link rel="stylesheet" href="style.css?v=441">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -74,6 +74,15 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 .split-group{border-top:1px solid var(--border);padding:8px 0}
 .split-group-title{font-weight:700;margin-bottom:4px}
 .split-chip[aria-pressed="true"]{border-color:#c0392b;box-shadow:inset 0 0 0 1px #c0392b;font-weight:700}
+.sign-set-panel{margin-top:10px}
+.sign-set-panel[hidden]{display:none}
+.sign-set-list{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.sign-set-row{display:flex;align-items:center;gap:8px}
+.sign-set-row input[type=checkbox]{width:20px;height:20px;flex:none}
+.sign-set-row button{flex:1;text-align:left;padding:9px 12px;border:1px solid var(--input-border);border-radius:8px;background:var(--btn-bg);color:var(--text);font-size:14px}
+.sign-set-row button[aria-pressed="true"]{border-color:#c0392b;box-shadow:inset 0 0 0 1px #c0392b;font-weight:700}
+.sign-set-opts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sign-set-opts button{padding:7px 12px;min-height:40px;border:1px solid var(--input-border);border-radius:8px;background:var(--btn-bg);color:var(--text);font-size:14px}
 .sheet-tabs{display:flex;gap:8px;margin-bottom:10px}
 .sheet-tabs[hidden]{display:none}
 .sheet-tabs button{flex:1;padding:9px 6px;border:1px solid var(--input-border);border-radius:8px;background:var(--btn-bg);color:var(--text);font-size:15px}
@@ -160,6 +169,18 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <button type="button" data-sign-type="alighting-route" aria-pressed="false">落客站（個別）<small>單一／分享路線</small></button>
 </div>
 <select id="signType" hidden aria-hidden="true" tabindex="-1"><option value="stop">巴士站 BUS STOP</option><option value="terminus">總站 TERMINUS</option><option value="alighting">落客站（多路線共用）</option><option value="alighting-route">落客站（個別路線）</option></select>
+<div id="signSetPanel" class="sign-set-panel" hidden>
+<p class="hint" id="signSetHint"></p>
+<div id="signSetList" class="sign-set-list" role="group" aria-label="站牌套裝清單"></div>
+<div class="sign-set-opts">
+<label><input type="checkbox" id="signSetReturn"> 包含回頭落客牌</label>
+<button type="button" id="signSetAuto">重新自動拆牌</button>
+<button type="button" id="signSetMerge">合併一張</button>
+<button type="button" id="signSetAdd">新增一張</button>
+<button type="button" id="signSetDup">複製目前</button>
+<button type="button" id="signSetDel">刪除目前</button>
+</div>
+</div>
 </section>
 <section class="card" id="cardCircle">
 <div class="card-title-row"><h2>3. 圓牌內容</h2><span class="card-title-side" id="signRouteCount"></span></div>
@@ -275,9 +296,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </div>
 <footer><p>非官方工具。站牌款式按用家提供的參考相片復刻，只供參考。</p></footer>
 </div>
-<script src="js/stoppoles.js?v=440"></script>
-<script src="js/stopsign.js?v=440"></script>
-<script src="js/theme.js?v=440"></script>
+<script src="js/stoppoles.js?v=441"></script>
+<script src="js/stopsign.js?v=441"></script>
+<script src="js/theme.js?v=441"></script>
 <script>
 (function(){var b=document.getElementById("signInfoBtn"),p=document.getElementById("signInfo");
 if(b&&p)b.addEventListener("click",function(){var open=p.hidden;p.hidden=!open;b.setAttribute("aria-expanded",open?"true":"false");});

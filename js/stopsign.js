@@ -46,6 +46,130 @@
     /* 同一站柱多個開出總站（Lo 2026-12-30 B11）：常規＋特別班次
        目的地選擇，選特別班次預填右方附加字「特別班次」。 */
     var originChoices = [], selectedOrigin = 0, autoNotePrefill = false;
+    /* 套裝站牌（Lo 2026-12-30 部署試用）：一支站柱生成一套。
+       開出逐條獨立總站牌往目的地；中途合併巴士站牌（可再分拆）；
+       尾站無開出抽落客牌；同路線回頭到站預設不另出落客牌。
+       每張保存類型／路線／目的地／附加字／格數／剔選，編輯目前一張，
+       站名鐵牌共用。合併一張保留作選項。 */
+    var setMode = false, signs = [], activeSign = 0, poleRecords = [];
+    var KIND_NAMES = { stop: "巴士站", terminus: "總站",
+        alighting: "落客站", "alighting-route": "落客站" };
+    function makeSign(kind, routeList, destTc, destEn, note) {
+        return { kind: kind, routes: routeList.slice(),
+            destTc: destTc || "", destEn: destEn || "", note: note || "",
+            cols: "0", checked: true, split: false,
+            splitGroups: [[], []], splitDismissed: false };
+    }
+    function buildSignsFromRecords(includeReturn) {
+        var origins = poleRecords.filter(function (r) { return r.role === "origin"; });
+        var originRoutes = {};
+        origins.forEach(function (r) { originRoutes[r.route] = 1; });
+        var out = origins.map(function (r) {
+            return makeSign("terminus", [r.route], r.destTc, r.destEn,
+                r.special ? "特別班次" : "");
+        });
+        var mid = [];
+        poleRecords.forEach(function (r) {
+            if (r.role === "mid" && mid.indexOf(r.route) < 0) mid.push(r.route);
+        });
+        if (mid.length) out.push(makeSign("stop", sortRoutes(mid)));
+        var tails = [];
+        poleRecords.forEach(function (r) {
+            if (r.role !== "tail") return;
+            if (!includeReturn && originRoutes[r.route]) return;
+            if (tails.indexOf(r.route) < 0) tails.push(r.route);
+        });
+        if (tails.length) {
+            out.push(makeSign(tails.length === 1 ? "alighting-route" : "alighting",
+                sortRoutes(tails)));
+        }
+        return out;
+    }
+    function signLabel(s, i) {
+        var base = "第" + (i + 1) + "張・" + (KIND_NAMES[s.kind] || s.kind);
+        if (s.kind === "terminus") {
+            return base + " " + s.routes.join(", ") +
+                (s.destTc ? " 往" + s.destTc.replace(/\n/g, "") : "") +
+                (s.note ? "（" + s.note + "）" : "");
+        }
+        if (s.kind === "alighting") return base + "（多路線）";
+        return base + " " + s.routes.length + " 條" +
+            (s.routes.length <= 4 ? "：" + s.routes.join("、") : "");
+    }
+    function captureSign() {
+        if (!setMode || !signs[activeSign]) return;
+        var s = signs[activeSign];
+        s.kind = val("signType");
+        s.routes = routes();
+        s.destTc = val("signDestTc"); s.destEn = val("signDestEn");
+        s.note = val("signRouteNote"); s.cols = val("signCols");
+        s.split = splitMode;
+        s.splitGroups = splitGroups.map(function (g) { return g.slice(); });
+        s.splitDismissed = splitDismissed;
+    }
+    function loadSign(i) {
+        if (!signs[i]) return;
+        activeSign = i;
+        var s = signs[i];
+        document.getElementById("signType").value = s.kind;
+        document.getElementById("signRoutes").value = s.routes.join(
+            s.kind === "alighting-route" ? ", " : "\n");
+        document.getElementById("signDestTc").value = s.destTc;
+        document.getElementById("signDestEn").value = s.destEn;
+        document.getElementById("signRouteNote").value = s.note;
+        document.getElementById("signCols").value = s.cols || "0";
+        originChoices = []; selectedOrigin = 0;
+        autoNotePrefill = s.note === "特別班次";
+        splitMode = !!s.split && s.kind === "stop";
+        splitGroups = (s.splitGroups || [[], []]).map(function (g) {
+            return g.slice();
+        });
+        splitDismissed = !!s.splitDismissed;
+        activeSheet = 0; selectedSplitRoute = ""; splitManualMoved = false;
+        if (splitMode) refreshSplitLabels();
+        if (!splitMode && s.kind === "stop" && s.routes.length > 30 &&
+            !splitDismissed) {
+            startSplit(); captureSign();
+        }
+        syncDestFields(); draw();
+    }
+    function renderSetList() {
+        var panel = document.getElementById("signSetPanel");
+        if (!panel) return;
+        panel.hidden = !setMode;
+        if (!setMode) return;
+        var hint = document.getElementById("signSetHint");
+        if (hint) hint.textContent = "此站柱自動拆成 " + signs.length +
+            " 張站牌：開出逐條總站牌、中途合併巴士站牌、尾站落客牌。" +
+            "撳一行切換預覽編輯，剔選決定全部下載包含邊幾張。";
+        var list = document.getElementById("signSetList");
+        list.textContent = "";
+        signs.forEach(function (s, i) {
+            var row = document.createElement("div");
+            row.className = "sign-set-row";
+            var cb = document.createElement("input");
+            cb.type = "checkbox"; cb.checked = s.checked;
+            cb.setAttribute("aria-label", "包含" + signLabel(s, i));
+            cb.addEventListener("change", function () {
+                s.checked = cb.checked; syncDestFields();
+            });
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = signLabel(s, i);
+            btn.setAttribute("aria-pressed", i === activeSign ? "true" : "false");
+            btn.addEventListener("click", function () {
+                captureSign(); loadSign(i);
+            });
+            row.appendChild(cb); row.appendChild(btn);
+            list.appendChild(row);
+        });
+    }
+    function rebuildSet() {
+        var ret = document.getElementById("signSetReturn");
+        signs = buildSignsFromRecords(ret && ret.checked);
+        setMode = signs.length > 0;
+        if (setMode) loadSign(0);
+    }
     var CORRIDORS = [
         ["新界東", ["大美督","梧桐寨","嘉道理農場","古洞北","北潭涌","鳳凰嶺","沙田","馬鞍山","大埔","粉嶺","上水","北區","西貢","火炭","大圍","小瀝源","石門","第一城","禾輋","瀝源","秦石","顯徑","隆亨","美林","美田","大水坑","恆安","耀安","錦英","頌安","利安","烏溪沙","泥涌","西沙","黃泥頭","廣源","穗禾","愉翠","乙明","博康","水泉澳","沙角","新田圍","圓洲角","濱景","欣安","富亨","太和","富善","廣福","大元","汀角","大尾篤","沙頭角","打鼓嶺","聯和墟","祥華","華明","欣盛","清河","天平","彩園","皇后山","山麗","大埔墟","太和","運頭塘","新峰","富蝶","頌雅","水圍","粉嶺站","上水站","羅湖","落馬洲站","科學園","教育大學","中文大學","白石角","大埔工業邨"]],
         ["新界西", ["港珠澳大橋香港口岸","國泰城","航天城","青富苑","青發街","馬灣","屯門","元朗","天水圍","荃灣","葵涌","葵芳","葵興","青衣","深井","汀九","大嶼山","東涌","機場","愉景灣","梅窩","大澳","昂坪","迪士尼","朗屏","屏山","洪水橋","廈村","流浮山","錦田","八鄉","石崗","上村","大棠","新田","落馬洲","皇崗","深圳灣","寶田","良景","田景","建生","兆康","欣田","和田","菁田","富泰","掃管笏","黃金海岸","三聖","置樂","友愛","安定","湖景","蝴蝶","龍門","新墟","大興","山景","景峰","翠寧","澤豐","長青","長亨","長康","青華","翠怡","偉景","藍澄","宏福","荔景","葵盛","石籬","石蔭","梨木樹","象山","大窩口","福來","愉景新城","荃景","麗城","灣景","海濱花園","石圍角","老圍","川龍","大帽山","城門","油柑頭","麗都","浪翠","青龍頭","豪景","大欖","小欖","屯門碼頭","碼頭區","兆麟","三聖邨","海翠","悅湖","新圍苑","大興邨","田景邨","良景邨","建生邨","寶田邨","欣田邨","和田邨","菁田邨","富泰邨","元朗站","朗屏站","天水圍站","兆康站","屯門站","荃灣站","葵芳站","青衣站","東涌站","機場站","天富","天頌","天恩","天慈","天耀","天瑞","天華","天澤","天恒","天逸","天晴","天悅","祖堯","嶺南大學","青山公路"]],
@@ -1054,14 +1178,31 @@
         var hint = document.getElementById("signBlankHint");
         if (hint) hint.hidden = !blank;
         var block = downloadBlockReason();
-        ["signDownload", "signDownloadSvg", "signDownloadPdf",
-         "signDownload2", "signDownloadSvg2", "signDownloadPdf2"]
+        var allBlock = block;
+        if (setMode && signs.length > 1 && !splitMode) {
+            var checked = signs.filter(function (s) { return s.checked; });
+            allBlock = !checked.length ? "未有剔選站牌，全部下載不可用。"
+                : checked.some(function (s) {
+                    return (s.kind === "terminus" ||
+                            s.kind === "alighting-route") && !s.routes.length;
+                }) ? "有剔選站牌未輸入路線號，全部下載不可用。"
+                : checked.some(function (s) {
+                    return s.kind === "stop" && !s.split && s.routes.length > 30;
+                }) ? "有剔選巴士站牌超過 30 條未分拆，全部下載不可用。" : "";
+        }
+        ["signDownload", "signDownloadSvg", "signDownloadPdf"]
             .forEach(function (id) {
                 var el = document.getElementById(id);
                 if (el) el.disabled = !!block;
             });
+        ["signDownload2", "signDownloadSvg2", "signDownloadPdf2"]
+            .forEach(function (id) {
+                var el = document.getElementById(id);
+                if (el) el.disabled = !!allBlock;
+            });
         document.querySelectorAll("[data-dl]").forEach(function (btn) {
-            btn.disabled = !!block;
+            btn.disabled = /2$/.test(btn.getAttribute("data-dl"))
+                ? !!allBlock : !!block;
         });
         var dlHint = document.getElementById("signDownloadHint");
         if (dlHint) {
@@ -1161,22 +1302,31 @@
                     idx === activeSheet ? "true" : "false");
             });
         }
+        var setAll = setMode && signs.length > 1 && !splitMode;
         var row2 = document.getElementById("signDownloadRow2");
-        if (row2) row2.hidden = !splitMode;
+        if (row2) row2.hidden = !(splitMode || setAll);
         [["signDownload", "PNG"], ["signDownloadSvg", "SVG"],
          ["signDownloadPdf", "A4 PDF"]].forEach(function (pair) {
             var el = document.getElementById(pair[0]);
             if (el) el.textContent = splitMode ? pair[1] + "-1" : pair[1];
-            var el2 = document.getElementById(pair[0] + "2");
-            if (el2) el2.textContent = pair[1] + "-2";
+        });
+        var allLabels = { signDownload2: "A4 PDF 全部",
+            signDownloadSvg2: "SVG ZIP", signDownloadPdf2: "PNG ZIP" };
+        Object.keys(allLabels).forEach(function (id) {
+            var el2 = document.getElementById(id);
+            if (!el2) return;
+            var base = id.indexOf("Svg") >= 0 ? "SVG"
+                : id.indexOf("Pdf") >= 0 ? "A4 PDF" : "PNG";
+            el2.textContent = splitMode ? base + "-2" : allLabels[id];
         });
         document.querySelectorAll("[data-dl]").forEach(function (btn) {
             var id = btn.getAttribute("data-dl");
             var base = id.indexOf("Svg") >= 0 ? "SVG"
                 : id.indexOf("Pdf") >= 0 ? "A4 PDF" : "PNG";
             var second = /2$/.test(id);
-            btn.hidden = second && !splitMode;
-            btn.textContent = splitMode ? base + (second ? "-2" : "-1") : base;
+            btn.hidden = second && !(splitMode || setAll);
+            btn.textContent = splitMode ? base + (second ? "-2" : "-1")
+                : second ? allLabels[id] : base;
         });
         var gridField = document.getElementById("signGridField");
         if (gridField && splitMode) gridField.hidden = true;
@@ -1260,6 +1410,7 @@
         }
     }
     function syncDestFields() {
+        captureSign();
         var kind = val("signType");
         syncTypeSegmented();
         var dest = document.getElementById("signDestFields");
@@ -1289,8 +1440,50 @@
         }
         renderRouteColorEditors();
         syncSplitUI();
+        renderSetList();
         syncBlankState();
     }
+    (function wireSetPanel() {
+        function on(id, fn) {
+            var el = document.getElementById(id);
+            if (el) el.addEventListener("click", fn);
+        }
+        var ret = document.getElementById("signSetReturn");
+        if (ret) ret.addEventListener("change", rebuildSet);
+        on("signSetAuto", rebuildSet);
+        on("signSetMerge", function () {
+            captureSign();
+            var all = [];
+            signs.forEach(function (s) {
+                s.routes.forEach(function (r) {
+                    if (all.indexOf(r) < 0) all.push(r);
+                });
+            });
+            var allOrigin = poleRecords.length > 0 && poleRecords.every(
+                function (r) { return r.role === "origin"; });
+            signs = [makeSign(allOrigin ? "terminus" : "stop", sortRoutes(all))];
+            loadSign(0);
+        });
+        on("signSetAdd", function () {
+            captureSign();
+            signs.push(makeSign("stop", []));
+            loadSign(signs.length - 1);
+        });
+        on("signSetDup", function () {
+            captureSign();
+            var s = signs[activeSign];
+            var copy = makeSign(s.kind, s.routes, s.destTc, s.destEn, s.note);
+            copy.cols = s.cols; copy.split = s.split;
+            copy.splitGroups = s.splitGroups.map(function (g) { return g.slice(); });
+            signs.splice(activeSign + 1, 0, copy);
+            loadSign(activeSign + 1);
+        });
+        on("signSetDel", function () {
+            if (signs.length <= 1) return;
+            signs.splice(activeSign, 1);
+            loadSign(Math.min(activeSign, signs.length - 1));
+        });
+    })();
     ["signType", "signTc", "signEn", "signPole", "signRoutes", "signCols", "signDestTc", "signDestEn",
      "signRouteNote", "signCircleColor", "signPlateColor"
     ].forEach(function (id) {
@@ -1332,31 +1525,16 @@
         document.getElementById("signDestEn").value = "";
         document.getElementById("signRouteNote").value = "";
         autoNotePrefill = false;
-        var suggestedType = d.isAlighting
-            ? (d.routes.length <= 1 ? "alighting-route" : "alighting")
-            : (d.isOriginTerminus || d.allOrigin) ? "terminus" : "stop";
-        document.getElementById("signType").value = suggestedType;
-        document.getElementById("signRoutes").value = d.routes.join(
-            suggestedType === "alighting-route" ? ", " : "\n");
-        originChoices = d.origins || [];
-        selectedOrigin = 0;
-        if (d.isOriginTerminus && !d.isAlighting) {
-            /* 只有一條路線而站序是 1：開出總站，自動預選總站並
-               預填目的地（預設常規；只有特別班次時預填附加字）。
-               多個開出總站時在圓牌內容卡提供目的地選擇。 */
-            document.getElementById("signType").value = "terminus";
-            if (originChoices.length) {
-                applyOrigin(0);
-            } else {
-                if (d.destTc) document.getElementById("signDestTc").value = d.destTc;
-                if (d.destEn) document.getElementById("signDestEn").value = d.destEn.toUpperCase();
-                normalizeDestFields();
-            }
-        }
-        /* 超過 30 條必須分拆：搜尋載入即自動分拆兩張 */
-        if (document.getElementById("signType").value === "stop" &&
-            d.routes.length > 30) {
-            startSplit();
+        poleRecords = d.records || [];
+        var retEl = document.getElementById("signSetReturn");
+        if (retEl) retEl.checked = false;
+        signs = buildSignsFromRecords(false);
+        setMode = signs.length > 0;
+        if (setMode) {
+            loadSign(0);
+        } else {
+            document.getElementById("signType").value = "stop";
+            document.getElementById("signRoutes").value = d.routes.join("\n");
         }
         var summary = document.getElementById("poleLoadedSummary");
         if (summary) {
@@ -1369,7 +1547,7 @@
                 (d.code ? "・" + d.code : "") +
                 "・" + d.routes.length + " 條路線（已載入，可在下面調整）" +
                 (d.enTruncated ? "。英文站名可能被資料來源截斷，已去掉未完整尾段，請核對補全" : "") +
-                (d.isAlighting ? "。已按落客站預選站牌類型" : "")));
+                (setMode ? "。已自動拆成 " + signs.length + " 張站牌套裝" : "")));
         }
         syncDestFields();
         draw();
@@ -1416,7 +1594,7 @@
         downloadPng(splitMode ? 0 : null);
     });
     var dlPng2 = document.getElementById("signDownload2");
-    if (dlPng2) dlPng2.addEventListener("click", function () { downloadPng(1); });
+    if (dlPng2) dlPng2.addEventListener("click", function () { if (splitMode) downloadPng(1); else downloadAllPdf(); });
     /* 分圖層向量 SVG：錄製繪圖指令，按元素分類群組，文字可編輯 */
     function buildLayeredSVG(sheet) {
         var esc = function (t) {
@@ -1603,30 +1781,59 @@
         downloadSvg(splitMode ? 0 : null);
     });
     var dlSvg2 = document.getElementById("signDownloadSvg2");
-    if (dlSvg2) dlSvg2.addEventListener("click", function () { downloadSvg(1); });
+    if (dlSvg2) dlSvg2.addEventListener("click", function () { if (splitMode) downloadSvg(1); else downloadAllZip("svg"); });
     /* A4 PDF：滿版 210×297mm，600 dpi 分條嵌入（同路線圖做法） */
-    function makeSignPDFBlob(sheet) {
-        var scale = 4, tiles = 6;
-        var big = renderScaled(scale, sheet);
-        var tileH = Math.ceil(big.height / tiles), tileBytes = [];
-        for (var t = 0; t < tiles; t++) {
-            var c = document.createElement("canvas");
-            c.width = big.width;
-            c.height = Math.min(tileH, big.height - t * tileH);
-            c.getContext("2d").drawImage(big, 0, t * tileH,
-                big.width, c.height, 0, 0, big.width, c.height);
-            var bin = atob(c.toDataURL("image/jpeg", 0.92).split(",")[1]);
-            var bytes = new Uint8Array(bin.length);
-            for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-            tileBytes.push({ bytes: bytes, h: c.height });
-        }
-        var pageW = 595.28, pageH = 841.89;
-        var content = "";
-        tileBytes.forEach(function (tile, t) {
-            var hPt = pageH * tile.h / big.height;
-            var y = pageH - pageH * (t * tileH + tile.h) / big.height;
-            content += "q " + pageW.toFixed(2) + " 0 0 " + hPt.toFixed(2) +
-                " 0 " + y.toFixed(2) + " cm /Im" + t + " Do Q\n";
+    /* 套裝全部下載：逐張載入繪製，分拆牌展開兩頁，完成還原目前一張 */
+    function checkedUnits() {
+        captureSign();
+        var units = [];
+        signs.forEach(function (s, i) {
+            if (!s.checked) return;
+            if (s.split && s.kind === "stop") {
+                units.push({ sign: i, sheet: 0 });
+                units.push({ sign: i, sheet: 1 });
+            } else units.push({ sign: i, sheet: null });
+        });
+        return units;
+    }
+    function unitFileName(unit, ext) {
+        var s = signs[unit.sign];
+        var tag = s.kind === "terminus" ? "terminus-" + s.routes.join("-")
+            : s.kind === "stop" ? "bus-stop"
+            : "alighting" + (s.routes.length === 1 ? "-" + s.routes[0] : "");
+        return signFileBase() + "-" + String(unit.sign + 1).padStart(2, "0") +
+            "-" + tag + (unit.sheet == null ? "" : "-" + (unit.sheet + 1)) +
+            "-A4." + ext;
+    }
+    function withUnit(unit, fn) {
+        var keep = activeSign;
+        loadSign(unit.sign);
+        try { return fn(unit.sheet); }
+        finally { if (activeSign !== keep) loadSign(keep); }
+    }
+    function makePDFBlob(canvases) {
+        var tiles = 6, pageW = 595.28, pageH = 841.89;
+        var pages = canvases.map(function (big) {
+            var tileH = Math.ceil(big.height / tiles), tileBytes = [];
+            for (var t = 0; t < tiles; t++) {
+                var c = document.createElement("canvas");
+                c.width = big.width;
+                c.height = Math.min(tileH, big.height - t * tileH);
+                c.getContext("2d").drawImage(big, 0, t * tileH,
+                    big.width, c.height, 0, 0, big.width, c.height);
+                var bin = atob(c.toDataURL("image/jpeg", 0.92).split(",")[1]);
+                var bytes = new Uint8Array(bin.length);
+                for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                tileBytes.push({ bytes: bytes, h: c.height });
+            }
+            var content = "";
+            tileBytes.forEach(function (tile, t) {
+                var hPt = pageH * tile.h / big.height;
+                var y = pageH - pageH * (t * tileH + tile.h) / big.height;
+                content += "q " + pageW.toFixed(2) + " 0 0 " + hPt.toFixed(2) +
+                    " 0 " + y.toFixed(2) + " cm /Im" + t + " Do Q\n";
+            });
+            return { big: big, tileBytes: tileBytes, content: content };
         });
         var encoder = new TextEncoder(), parts = [], offsets = [], length = 0;
         function push(d) {
@@ -1639,29 +1846,34 @@
             if (typeof body === "string") push(body); else body();
             push("\nendobj\n");
         }
-        var xobjects = tileBytes.map(function (_, t) {
-            return "/Im" + t + " " + (4 + t) + " 0 R";
-        }).join(" ");
-        var contentObj = 4 + tiles;
+        /* 物件編號：1 Catalog、2 Pages、每頁 1 Page + tiles 圖 + 1 Contents */
+        var per = tiles + 2;
+        var kids = pages.map(function (_, i) { return (3 + i * per) + " 0 R"; }).join(" ");
         push("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
         object(1, "<< /Type /Catalog /Pages 2 0 R >>");
-        object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
-        object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pageW + " " +
-            pageH + "] /Resources << /XObject << " + xobjects +
-            " >> >> /Contents " + contentObj + " 0 R >>");
-        tileBytes.forEach(function (tile, t) {
-            object(4 + t, function () {
-                push("<< /Type /XObject /Subtype /Image /Width " + big.width +
-                    " /Height " + tile.h + " /ColorSpace /DeviceRGB " +
-                    "/BitsPerComponent 8 /Filter /DCTDecode /Length " +
-                    tile.bytes.length + " >>\nstream\n");
-                push(tile.bytes);
-                push("\nendstream");
+        object(2, "<< /Type /Pages /Kids [" + kids + "] /Count " + pages.length + " >>");
+        pages.forEach(function (page, pi) {
+            var base = 3 + pi * per;
+            var xobjects = page.tileBytes.map(function (_, t) {
+                return "/Im" + t + " " + (base + 1 + t) + " 0 R";
+            }).join(" ");
+            object(base, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pageW +
+                " " + pageH + "] /Resources << /XObject << " + xobjects +
+                " >> >> /Contents " + (base + 1 + tiles) + " 0 R >>");
+            page.tileBytes.forEach(function (tile, t) {
+                object(base + 1 + t, function () {
+                    push("<< /Type /XObject /Subtype /Image /Width " + page.big.width +
+                        " /Height " + tile.h + " /ColorSpace /DeviceRGB " +
+                        "/BitsPerComponent 8 /Filter /DCTDecode /Length " +
+                        tile.bytes.length + " >>\nstream\n");
+                    push(tile.bytes);
+                    push("\nendstream");
+                });
             });
+            object(base + 1 + tiles, "<< /Length " + page.content.length +
+                " >>\nstream\n" + page.content + "endstream");
         });
-        object(contentObj, "<< /Length " + content.length + " >>\nstream\n" +
-            content + "endstream");
-        var total = contentObj + 1, xrefPos = length;
+        var total = 3 + pages.length * per, xrefPos = length;
         var xref = "xref\n0 " + total + "\n0000000000 65535 f \n";
         for (var i = 1; i < total; i++) {
             xref += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
@@ -1671,15 +1883,102 @@
             xrefPos + "\n%%EOF");
         return new Blob(parts, { type: "application/pdf" });
     }
+    function makeSignPDFBlob(sheet) {
+        return makePDFBlob([renderScaled(4, sheet)]);
+    }
     function downloadPdf(sheet) {
         downloadBlob(makeSignPDFBlob(sheet),
             signFileBase() + sheetSuffix(sheet) + "-A4.pdf");
+    }
+    function downloadAllPdf() {
+        var units = checkedUnits();
+        if (!units.length) return;
+        var canvases = units.map(function (u) {
+            return withUnit(u, function (sheet) { return renderScaled(4, sheet); });
+        });
+        downloadBlob(makePDFBlob(canvases), signFileBase() + "-all-A4.pdf");
+    }
+    /* ZIP（不壓縮 store）：PNG／SVG 套裝一檔下載，不用外部庫 */
+    var CRC_TABLE = null;
+    function crc32(bytes) {
+        if (!CRC_TABLE) {
+            CRC_TABLE = [];
+            for (var n = 0; n < 256; n++) {
+                var c = n;
+                for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+                CRC_TABLE[n] = c >>> 0;
+            }
+        }
+        var crc = 0xFFFFFFFF;
+        for (var i = 0; i < bytes.length; i++) {
+            crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+    function makeZipBlob(files) {
+        var encoder = new TextEncoder(), parts = [], central = [], offset = 0;
+        function u16(v) { return new Uint8Array([v & 255, (v >> 8) & 255]); }
+        function u32(v) {
+            return new Uint8Array([v & 255, (v >> 8) & 255,
+                (v >> 16) & 255, (v >>> 24) & 255]);
+        }
+        files.forEach(function (f) {
+            var name = encoder.encode(f.name), crc = crc32(f.bytes);
+            var local = [u32(0x04034b50), u16(20), u16(0x0800), u16(0),
+                u16(0), u16(0), u32(crc), u32(f.bytes.length),
+                u32(f.bytes.length), u16(name.length), u16(0), name, f.bytes];
+            local.forEach(function (p) { parts.push(p); });
+            var localLen = local.reduce(function (a, p) { return a + p.length; }, 0);
+            central.push([u32(0x02014b50), u16(20), u16(20), u16(0x0800),
+                u16(0), u16(0), u16(0), u32(crc), u32(f.bytes.length),
+                u32(f.bytes.length), u16(name.length), u16(0), u16(0),
+                u16(0), u16(0), u32(0), u32(offset), name]);
+            offset += localLen;
+        });
+        var centralLen = 0;
+        central.forEach(function (entry) {
+            entry.forEach(function (p) { parts.push(p); centralLen += p.length; });
+        });
+        [u32(0x06054b50), u16(0), u16(0), u16(files.length),
+         u16(files.length), u32(centralLen), u32(offset), u16(0)]
+            .forEach(function (p) { parts.push(p); });
+        return new Blob(parts, { type: "application/zip" });
+    }
+    function downloadAllZip(kind) {
+        var units = checkedUnits();
+        if (!units.length) return;
+        var jobs = units.map(function (u) {
+            if (kind === "svg") {
+                var svg = withUnit(u, function (sheet) {
+                    return buildLayeredSVG(sheet);
+                });
+                return Promise.resolve({ name: unitFileName(u, "svg"),
+                    bytes: new TextEncoder().encode(svg) });
+            }
+            var canvasEl = withUnit(u, function (sheet) {
+                return renderScaled(2, sheet);
+            });
+            return new Promise(function (resolve) {
+                canvasEl.toBlob(function (blob) {
+                    blob.arrayBuffer().then(function (buf) {
+                        resolve({ name: unitFileName(u, "png"),
+                            bytes: new Uint8Array(buf) });
+                    });
+                }, "image/png");
+            });
+        });
+        Promise.all(jobs).then(function (files) {
+            downloadBlob(makeZipBlob(files),
+                signFileBase() + "-all-" + kind + ".zip");
+        });
     }
     document.getElementById("signDownloadPdf").addEventListener("click", function () {
         downloadPdf(splitMode ? 0 : null);
     });
     var dlPdf2 = document.getElementById("signDownloadPdf2");
-    if (dlPdf2) dlPdf2.addEventListener("click", function () { downloadPdf(1); });
+    if (dlPdf2) dlPdf2.addEventListener("click", function () {
+        if (splitMode) downloadPdf(1); else downloadAllZip("png");
+    });
     loadRouteColors();
     fetch("assets/dest-corridors.json", { cache: "no-cache" })
         .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })

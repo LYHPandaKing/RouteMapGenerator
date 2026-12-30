@@ -169,7 +169,37 @@
             if (!seenDest[key]) { seenDest[key] = 1; uniqOrigins.push(r); }
         });
         var multiDest = uniqOrigins.length > 1;
-        return { code: code, tc: cleanTc, en: cleanEn,
+        /* 套裝站牌紀錄（Lo 2026-12-30）：以路線＋目的地＋角色為單位。
+           站序 1 開出、尾站到達、其餘中途；同單位不同 serviceType 合併。 */
+        var originDestCount = {};
+        e.r.forEach(function (r) {
+            if (r[3] === 1) {
+                originDestCount[r[0]] = originDestCount[r[0]] || {};
+                originDestCount[r[0]][r[5] || ""] = 1;
+            }
+        });
+        var recSeen = {}, records = [];
+        e.r.forEach(function (r) {
+            var role = r[3] === 1 ? "origin"
+                : (r[3] === r[4] && r[4] > 1) ? "tail" : "mid";
+            var key = r[0] + "|" + (r[5] || "") + "|" + role;
+            if (recSeen[key]) return;
+            recSeen[key] = 1;
+            var written = /特別班次/.test(r[5] || "");
+            records.push({
+                route: r[0], role: role,
+                destTc: (r[5] || "").replace(/[（(]特別班次[）)]/g, "").trim(),
+                destEn: r[7] || "", serviceType: r[2],
+                special: role === "origin" && (written ||
+                    (Object.keys(originDestCount[r[0]] || {}).length > 1 &&
+                     r[2] !== "1"))
+            });
+        });
+        records.sort(function (a, b) {
+            return compareRoutes(a.route, b.route) ||
+                (a.serviceType === "1" ? 0 : 1) - (b.serviceType === "1" ? 0 : 1);
+        });
+        return { code: code, tc: cleanTc, en: cleanEn, records: records,
                  enTruncated: enTruncated,
                  platform: e.p || "", routes: list, routeDests: routeDests,
                  isOriginTerminus: !!origin,
