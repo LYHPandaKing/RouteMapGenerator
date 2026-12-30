@@ -34,6 +34,9 @@
     var splitLabels = ["第一張", "第二張"], splitUnknown = [];
     var splitDismissed = false, activeSheet = 0, selectedSplitRoute = "";
     var routeDests = {};
+    /* 同一站柱多個開出總站（Lo 2026-12-30 B11）：常規＋特別班次
+       目的地選擇，選特別班次預填右方附加字「特別班次」。 */
+    var originChoices = [], selectedOrigin = 0, autoNotePrefill = false;
     var CORRIDORS = [
         ["新界東", ["沙田","馬鞍山","大埔","粉嶺","上水","北區","西貢","火炭","大圍","小瀝源","石門","第一城","禾輋","瀝源","秦石","顯徑","隆亨","美林","美田","大水坑","恆安","耀安","錦英","頌安","利安","烏溪沙","泥涌","西沙","黃泥頭","廣源","穗禾","愉翠","乙明","博康","水泉澳","沙角","新田圍","圓洲角","濱景","欣安","富亨","太和","富善","廣福","大元","汀角","大尾篤","沙頭角","打鼓嶺","聯和墟","祥華","華明","欣盛","清河","天平","彩園","皇后山","山麗","大埔墟","太和","運頭塘","新峰","富蝶","頌雅","水圍","粉嶺站","上水站","羅湖","落馬洲站","科學園","教育大學","中文大學","白石角","大埔工業邨"]],
         ["新界西", ["屯門","元朗","天水圍","荃灣","葵涌","葵芳","葵興","青衣","深井","汀九","大嶼山","東涌","機場","愉景灣","梅窩","大澳","昂坪","迪士尼","朗屏","屏山","洪水橋","廈村","流浮山","錦田","八鄉","石崗","上村","大棠","新田","落馬洲","皇崗","深圳灣","寶田","良景","田景","建生","兆康","欣田","和田","菁田","富泰","掃管笏","黃金海岸","三聖","置樂","友愛","安定","湖景","蝴蝶","龍門","新墟","大興","山景","景峰","翠寧","澤豐","長青","長亨","長康","青華","翠怡","偉景","藍澄","宏福","荔景","葵盛","石籬","石蔭","梨木樹","象山","大窩口","福來","愉景新城","荃景","麗城","灣景","海濱花園","石圍角","老圍","川龍","大帽山","城門","油柑頭","麗都","浪翠","青龍頭","豪景","大欖","小欖","屯門碼頭","碼頭區","兆麟","三聖邨","海翠","悅湖","新圍苑","大興邨","田景邨","良景邨","建生邨","寶田邨","欣田邨","和田邨","菁田邨","富泰邨","元朗站","朗屏站","天水圍站","兆康站","屯門站","荃灣站","葵芳站","青衣站","東涌站","機場站","天富","天頌","天恩","天慈","天耀","天瑞","天華","天澤","天恒","天逸","天晴","天悅","祖堯","嶺南大學","青山公路"]],
@@ -561,13 +564,25 @@
             var destTop = blockH <= upperH - 4 * MM
                 ? lowerTop + (upperH - blockH) / 2
                 : contentTop + contentH - 2 * MM - blockH;
-            /* 路線號置中於上格（或被下格迫細後剩下的上部空間） */
-            var routeAreaTop = contentTop + 1 * MM;
+            /* 虛擬格（Lo 2026-12-30 更正）：虛擬上格的上線是
+               ROUTE NO. 路線號標題行的下格線（contentTop），
+               不是白格頂；路線號字面高約 31.6mm 垂直置中於
+               虛擬上格（標題下線至白格中線），頂部永不越標題
+               下線遮 NO.。下格太長迫細時按比例縮字面高。
+               字面高按實際量度（actualBoundingBoxAscent），
+               不以估算比例置中，避免字體差異令頂部越線。 */
+            var routeAreaTop = contentTop;
             var routeAreaBottom = Math.min(lowerTop, destTop - 2 * MM);
             var routeAreaH = Math.max(18 * MM, routeAreaBottom - routeAreaTop);
-            ctx.font = "500 100px 'Oswald',sans-serif";
-            var capRatio = (ctx.measureText("8").actualBoundingBoxAscent || 72) / 100;
-            var routeSize = Math.min(43 * MM, (routeAreaH - 2 * MM) / capRatio);
+            var routeFam0 = "'Oswald','Archivo Narrow','Arial Narrow',sans-serif";
+            function measuredCap(size) {
+                ctx.font = "500 " + size + "px " + routeFam0;
+                var asc = ctx.measureText("B8").actualBoundingBoxAscent;
+                return asc || size * 0.72;
+            }
+            var targetCap = Math.min(31.6 * MM, routeAreaH * 31.6 / 43.5);
+            var routeSize = 43 * MM;
+            routeSize = routeSize * targetCap / measuredCap(routeSize);
             var note = ((document.getElementById("signRouteNote") || {}).value || "").trim();
             var routeFam = "'Oswald','Archivo Narrow','Arial Narrow',sans-serif";
             function routeTextWidth(route, size) {
@@ -602,7 +617,8 @@
             var routesW = routesWidth(routeSize);
             var groupW = routesW + (note ? 6 * MM + noteW : 0);
             var routesX = cx - groupW / 2;
-            var routeBaseline = routeAreaTop + routeAreaH / 2 + routeSize * capRatio / 2;
+            var routeCap = measuredCap(routeSize);
+            var routeBaseline = routeAreaTop + routeAreaH / 2 + routeCap / 2;
             /* 分享路線：每條底色獨立，上格按路線闊度分段，段間留白邊 */
             if (list.length > 1) {
                 var segX = routesX - 3 * MM;
@@ -1093,11 +1109,54 @@
             });
         });
     })();
+    function renderOriginChoice() {
+        var field = document.getElementById("signOriginChoiceField");
+        var box = document.getElementById("signOriginChoice");
+        if (!field || !box) return;
+        field.hidden = !(val("signType") === "terminus" &&
+                         originChoices.length > 1);
+        box.textContent = "";
+        originChoices.forEach(function (o, idx) {
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "route-chip";
+            btn.textContent = "往" + (o.destTc || o.destEn || "") +
+                (o.special ? "（特別班次）" : "");
+            btn.setAttribute("aria-pressed",
+                idx === selectedOrigin ? "true" : "false");
+            btn.addEventListener("click", function () {
+                applyOrigin(idx);
+                syncDestFields();
+                draw();
+            });
+            box.appendChild(btn);
+        });
+    }
+    function applyOrigin(idx) {
+        var o = originChoices[idx];
+        if (!o) return;
+        selectedOrigin = idx;
+        document.getElementById("signDestTc").value = o.destTc || "";
+        document.getElementById("signDestEn").value =
+            (o.destEn || "").toUpperCase();
+        normalizeDestFields();
+        var noteEl = document.getElementById("signRouteNote");
+        if (o.special) {
+            /* 終點資料寫明特別班次：右方附加字預填（可改） */
+            noteEl.value = "特別班次";
+            autoNotePrefill = true;
+        } else if (autoNotePrefill && noteEl.value === "特別班次") {
+            /* 切回常規清走自動預填字，手改過的不覆蓋 */
+            noteEl.value = "";
+            autoNotePrefill = false;
+        }
+    }
     function syncDestFields() {
         var kind = val("signType");
         syncTypeSegmented();
         var dest = document.getElementById("signDestFields");
         if (dest) dest.hidden = kind !== "terminus";
+        renderOriginChoice();
         var noteField = document.getElementById("signRouteNoteField");
         if (noteField) noteField.hidden = !(kind === "terminus" || kind === "alighting-route");
         var routesField = document.getElementById("signRoutesField");
@@ -1143,6 +1202,12 @@
         syncDestFields();
         draw();
     });
+    (function () {
+        var noteEl = document.getElementById("signRouteNote");
+        if (noteEl) noteEl.addEventListener("input", function () {
+            if (noteEl.value !== "特別班次") autoNotePrefill = false;
+        });
+    })();
     document.addEventListener("pole-selected", function (ev) {
         var d = ev.detail;
         routeDests = d.routeDests || {};
@@ -1153,13 +1218,20 @@
         document.getElementById("signPole").value = d.code || "";
         document.getElementById("signRoutes").value = d.routes.join(
             document.getElementById("signType").value === "alighting-route" ? ", " : "\n");
+        originChoices = d.origins || [];
+        selectedOrigin = 0;
         if (d.isOriginTerminus) {
-            /* 只有一條路線而站序是 1：開出總站，自動預選總站並預填目的地 */
+            /* 只有一條路線而站序是 1：開出總站，自動預選總站並
+               預填目的地（預設常規；只有特別班次時預填附加字）。
+               多個開出總站時在圓牌內容卡提供目的地選擇。 */
             document.getElementById("signType").value = "terminus";
-            if (d.destTc) document.getElementById("signDestTc").value = d.destTc;
-            if (d.destEn) document.getElementById("signDestEn").value = d.destEn.toUpperCase();
-            /* 預填即自動分行並如實列入編輯格 */
-            normalizeDestFields();
+            if (originChoices.length) {
+                applyOrigin(0);
+            } else {
+                if (d.destTc) document.getElementById("signDestTc").value = d.destTc;
+                if (d.destEn) document.getElementById("signDestEn").value = d.destEn.toUpperCase();
+                normalizeDestFields();
+            }
         } else if (document.getElementById("signType").value === "terminus" && d.routes.length !== 1) {
             document.getElementById("signType").value = "stop";
         }

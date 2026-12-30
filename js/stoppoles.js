@@ -115,11 +115,18 @@
         list.sort(compareRoutes);
         /* 只有一條路線而站序是 1，即開出總站（Lo 2026-12-29）：
            預選總站類型，預填前往總站中英文名。 */
-        var origin = null;
+        var origin = null, origins = [];
         if (list.length === 1) {
             e.r.forEach(function (r) {
-                if (r[3] === 1 && (!origin || r[2] === "1")) origin = r;
+                if (r[3] === 1) origins.push(r);
             });
+            /* 常規班次排先，特別班次其後（Lo 2026-12-30 B11：
+               同一站柱兩個開出總站，常規往天富、特別班次往
+               元朗大棠路，要保留全部站序 1 供選擇）。 */
+            origins.sort(function (a, b) {
+                return (a[2] === "1" ? 0 : 1) - (b[2] === "1" ? 0 : 1);
+            });
+            origin = origins[0] || null;
         }
         /* 每條路線目的地（分拆兩張時按大方向自動分組用）：
            取該路線第一筆紀錄的目的地中英文。 */
@@ -130,6 +137,11 @@
         return { code: code, tc: e.tc[0] || "", en: e.en || "",
                  platform: e.p || "", routes: list, routeDests: routeDests,
                  isOriginTerminus: !!origin,
+                 origins: origins.map(function (r) {
+                     return { destTc: r[5] || "", destEn: r[7] || "",
+                              serviceType: r[2],
+                              special: r[2] !== "1" };
+                 }),
                  destTc: origin ? (origin[5] || "") : "",
                  destEn: origin ? (origin[7] || "") : "" };
     }
