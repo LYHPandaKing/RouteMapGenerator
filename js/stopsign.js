@@ -15,11 +15,16 @@
     function val(id) { return document.getElementById(id).value; }
     /* 分圖層 SVG：繪製時標記圖層，普通 canvas 無 setGroup 即略過 */
     function setGroup(name) { if (ctx.setGroup) ctx.setGroup(name); }
+    /* 路線號可用換行或逗號分隔（Lo 2026-12-30）：個別落客牌與
+       其他路線分享時可寫 3D, N3D。 */
     function routes() {
-        return val("signRoutes").split(/\n+/).map(function (s) {
+        return val("signRoutes").split(/[\n,，]+/).map(function (s) {
             return s.trim().toUpperCase();
         }).filter(Boolean);
     }
+    /* 每條路線獨立格底色（Lo 2026-12-30）：以路線號記住自訂色，
+       排序／重排後仍跟該路線；未自訂就用自動判定。 */
+    var routeColorOverrides = {};
     /* 路線排序（Lo 2026-12-29）：先按數字大小，數字相同按尾字母順序
        （無尾字母在先，如 26 先於 26X；87D 先於 87E）；
        通宵 N 車放常規路線之後，N 車之間同樣按數字及尾字母排。
@@ -212,12 +217,25 @@
        經西隧綠底；經紅隧／東隧紅底；普通線純白底黑字。
        隧道路線由每日匯出器按實際停靠「西隧轉車站／紅隧轉車站／
        東隧轉車站」生成 assets/route-sign-colors.json，不按路線號估。 */
-    function cellStyle(route) {
+    function contrastFg(hex) {
+        var m = /^#([0-9a-f]{6})$/i.exec(hex || "");
+        if (!m) return "#111111";
+        var n = parseInt(m[1], 16);
+        var r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+        var lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        return lum > 0.62 ? "#111111" : "#ffffff";
+    }
+    function autoCellStyle(route) {
         if (/^(P960|P968)$/.test(route)) return { bg: "#9a6248", fg: "#ffffff" };
         if (/^N[A-Z]?\d/.test(route)) return { bg: "#111111", fg: "#ffffff" };
         if (routeColors.green[route]) return { bg: "#009a44", fg: "#ffffff" };
         if (routeColors.red[route]) return { bg: "#e60012", fg: "#ffffff" };
         return { bg: "#ffffff", fg: "#111111" };
+    }
+    function cellStyle(route) {
+        var custom = routeColorOverrides[route];
+        if (custom) return { bg: custom, fg: contrastFg(custom) };
+        return autoCellStyle(route);
     }
     function loadRouteColors() {
         return fetch("assets/route-sign-colors.json", { cache: "no-cache" })
@@ -232,16 +250,19 @@
                     });
                 });
                 routeColorsReady = true;
+                renderRouteColorEditors(true);
                 draw();
             }).catch(function () {
                 routeColorsReady = false;
+                renderRouteColorEditors(true);
                 draw();
             });
     }
     function draw() {
         setGroup("背景");
         var list = routes();
-        var terminus = val("signType") === "terminus";
+        var signKind = val("signType");
+        var terminus = signKind === "terminus";
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, W, H);
         /* 裁切記號 */
@@ -274,6 +295,7 @@
            21–29 條跟 30 條例子用橫 6×直 5；
            超過 30 條不靜默截走，顯示警告要分拆。 */
         function autoGrid(count) {
+            if (signKind === "alighting" || signKind === "alighting-route") return [1, 1];
             if (count <= 1) return terminus ? [1, 1] : [2, 2];
             if (count <= 4) return [2, 2];
             if (count <= 8) return [3, 3];
@@ -282,18 +304,19 @@
             return [6, 5];
         }
         var manual = /^(\d+)x(\d+)$/.exec(val("signCols"));
-        var grid = manual ? [parseInt(manual[1], 10), parseInt(manual[2], 10)]
+        var grid = (manual && signKind !== "alighting" && signKind !== "alighting-route")
+            ? [parseInt(manual[1], 10), parseInt(manual[2], 10)]
             : autoGrid(list.length);
         var cols = grid[0], rows = grid[1];
         var status = document.getElementById("signGridStatus");
         if (status) {
             var capacity = cols * rows;
-            if (list.length > capacity) {
+            if (signKind !== "alighting" && signKind !== "alighting-route" && list.length > capacity) {
                 status.textContent = "警告：橫" + cols + "×直" + rows + " 只可顯示 " +
                     capacity + " 條路線，現有 " + list.length +
                     " 條，未顯示 " + (list.length - capacity) +
                     " 條。請分拆成多張站牌，或改用較大格數組合。";
-            } else if (!routeColorsReady) {
+            } else if (signKind !== "alighting" && list.length && !routeColorsReady) {
                 status.textContent = "隧道底色資料載入中或載入失敗；" +
                     "未載入前經隧道路線暫以純白格顯示。";
             } else {
@@ -312,13 +335,17 @@
         setGroup("標題行");
         ctx.fillStyle = "#111111";
         ctx.textBaseline = "middle";
-        var single = (terminus || val("signType") === "alighting-route") && list.length <= 1;
+        /* 個別落客站一大格，分享路線（逗號分隔）同格並列；
+           標題行一條路線用 NO.，多條用 NOS.。 */
+        var singleCell = list.length >= 1 &&
+            (signKind === "alighting-route" || (terminus && list.length === 1));
+        var singleTitle = (terminus || signKind === "alighting-route") && list.length <= 1;
         ctx.font = "400 " + 7 * MM + "px 'Liberation Sans',Arial,sans-serif";
         try { ctx.letterSpacing = (1.2 * MM) + "px"; } catch (e) {}
         ctx.textAlign = "left";
         ctx.fillText("ROUTE", gx + 14 * MM, gy + titleH / 2 + 1);
         ctx.textAlign = "center";
-        ctx.fillText(single ? "NO." : "NOS.", cx, gy + titleH / 2 + 1);
+        ctx.fillText(singleTitle ? "NO." : "NOS.", cx, gy + titleH / 2 + 1);
         try { ctx.letterSpacing = "0px"; } catch (e) {}
         ctx.font = "400 " + 7.5 * MM + "px 'I.Ming','Noto Serif TC',serif";
         ctx.textAlign = "right";
@@ -347,41 +374,52 @@
             }
         })();
         setGroup("路線號");
-        var signKind = val("signType");
         if (signKind === "alighting") {
             ctx.fillStyle = "#111111"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
             ctx.font = "700 " + 30 * MM + "px 'Noto Sans TC',sans-serif";
             ctx.fillText("落 客 站", cx, gy + titleH + (gh - titleH) * 0.38);
             ctx.font = "700 " + 13 * MM + "px 'Liberation Sans',Arial,sans-serif";
             ctx.fillText("ALIGHTING ONLY", cx, gy + titleH + (gh - titleH) * 0.72);
-        } else if (single && list.length === 1) {
-            /* 總站／個別落客站單路線一大格（Lo 2026-12-30 虛擬上下格）：
-               白格虛擬分上下兩格，路線號垂直置中於上格，
-               「往XX TO XX」前往總站中英文盡量留在下格；
+        } else if (singleCell) {
+            /* 總站／個別落客站一大格（Lo 2026-12-30 虛擬上下格）：
+               白格虛擬分上下兩格，路線號垂直置中於上格；
+               總站下格「往XX TO XX」，個別落客站下格「落客站
+               ALIGHTING ONLY」，不需前往總站欄位。
+               個別落客牌可與其他路線分享，逗號分隔的路線號
+               同格並列（例如 3D, N3D），每條底色獨立。
                下格文字太長／分行時，路線號可上移及縮小，
                但頂部不可超過標題行格線。 */
+            var isAlightingRoute = signKind === "alighting-route";
             var st1 = cellStyle(list[0]);
-            if (st1.bg !== "#ffffff") {
+            var contentTop = gy + titleH, contentH = gh - titleH;
+            var upperH = contentH / 2, lowerTop = contentTop + upperH;
+            if (list.length === 1 && st1.bg !== "#ffffff") {
                 /* 格底色不填滿，與格線之間留少許白色空間（Lo 2026-12-29） */
                 ctx.fillStyle = st1.bg;
                 ctx.fillRect(gx + 1.5 * MM, gy + titleH + 1.5 * MM, gw - 3 * MM, gh - titleH - 3 * MM);
             }
-            var contentTop = gy + titleH, contentH = gh - titleH;
-            var upperH = contentH / 2, lowerTop = contentTop + upperH;
-            var tcLines = ((document.getElementById("signDestTc") || {}).value || "")
-                .split(/\n+/).map(function (l) { return l.replace(/\s+/g, "").trim(); }).filter(Boolean);
-            if (tcLines.length && tcLines[0].indexOf("往") !== 0) tcLines[0] = "往" + tcLines[0];
-            var enLines = ((document.getElementById("signDestEn") || {}).value || "")
-                .split(/\n+/).map(function (l) { return l.replace(/\s+/g, " ").trim().toUpperCase(); }).filter(Boolean);
-            if (enLines.length && !/^TO\s/.test(enLines[0])) enLines[0] = "TO " + enLines[0];
-            var tcSize = fitLines(tcLines, gw - 14 * MM, 15 * MM, "400", DEST_TC_FAM, 9 * MM);
-            var enSize = fitLines(enLines, gw - 14 * MM, 12 * MM, "700", DEST_EN_FAM, 8 * MM);
+            var tcLines, enLines, tcSize, enSize;
+            if (isAlightingRoute) {
+                tcLines = ["落 客 站"];
+                enLines = ["ALIGHTING ONLY"];
+                tcSize = 20 * MM;
+                enSize = fitLines(enLines, gw - 14 * MM, 12 * MM, "700", DEST_EN_FAM, 8 * MM);
+            } else {
+                tcLines = ((document.getElementById("signDestTc") || {}).value || "")
+                    .split(/\n+/).map(function (l) { return l.replace(/\s+/g, "").trim(); }).filter(Boolean);
+                if (tcLines.length && tcLines[0].indexOf("往") !== 0) tcLines[0] = "往" + tcLines[0];
+                enLines = ((document.getElementById("signDestEn") || {}).value || "")
+                    .split(/\n+/).map(function (l) { return l.replace(/\s+/g, " ").trim().toUpperCase(); }).filter(Boolean);
+                if (enLines.length && !/^TO\s/.test(enLines[0])) enLines[0] = "TO " + enLines[0];
+                tcSize = fitLines(tcLines, gw - 14 * MM, 15 * MM, "400", DEST_TC_FAM, 9 * MM);
+                enSize = fitLines(enLines, gw - 14 * MM, 12 * MM, "700", DEST_EN_FAM, 8 * MM);
+            }
             function destBlockH() {
                 return tcLines.length * tcSize * 1.18 +
                     (tcLines.length && enLines.length ? 3 * MM : 0) +
                     enLines.length * enSize * 1.18;
             }
-            /* 下格放不下先縮目的地字，仍放不下才向上擴展、迫路線號上移縮小 */
+            /* 下格放不下先縮下格字，仍放不下才向上擴展、迫路線號上移縮小 */
             if (destBlockH() > upperH - 4 * MM) {
                 var scale = Math.max(0.62, (upperH - 4 * MM) / destBlockH());
                 tcSize = Math.max(9 * MM, tcSize * scale);
@@ -391,32 +429,91 @@
             var destTop = blockH <= upperH - 4 * MM
                 ? lowerTop + (upperH - blockH) / 2
                 : contentTop + contentH - 2 * MM - blockH;
-            /* 路線號置中於上格（或被目的地迫細後剩下的上部空間） */
+            /* 路線號置中於上格（或被下格迫細後剩下的上部空間） */
             var routeAreaTop = contentTop + 1 * MM;
             var routeAreaBottom = Math.min(lowerTop, destTop - 2 * MM);
             var routeAreaH = Math.max(18 * MM, routeAreaBottom - routeAreaTop);
             ctx.font = "500 100px 'Oswald',sans-serif";
             var capRatio = (ctx.measureText("8").actualBoundingBoxAscent || 72) / 100;
             var routeSize = Math.min(43 * MM, (routeAreaH - 2 * MM) / capRatio);
+            var note = ((document.getElementById("signRouteNote") || {}).value || "").trim();
+            var routeFam = "'Oswald','Archivo Narrow','Arial Narrow',sans-serif";
+            function routeTextWidth(route, size) {
+                var m = /^([A-Z]*)(\d+)([A-Z]*)$/.exec(route);
+                ctx.font = "500 " + size + "px " + routeFam;
+                var w = ctx.measureText(m ? m[1] + m[2] : route).width;
+                if (m && m[3]) {
+                    ctx.font = "500 " + Math.round(size * 0.6) + "px " + routeFam;
+                    w += ctx.measureText(m[3]).width;
+                }
+                return w;
+            }
+            var routeGap = 9 * MM;
+            function routesWidth(size) {
+                return list.reduce(function (sum, route) {
+                    return sum + routeTextWidth(route, size);
+                }, 0) + routeGap * (list.length - 1);
+            }
+            var nWrap = note ? wrapFit(note, 34 * MM, 11 * MM, "700", "'Noto Sans TC',sans-serif") : null;
+            var noteW = 0;
+            if (nWrap) {
+                ctx.font = "700 " + nWrap.size + "px 'Noto Sans TC',sans-serif";
+                noteW = Math.max.apply(null, nWrap.lines.map(function (l) {
+                    return ctx.measureText(l).width;
+                }));
+            }
+            var availW = gw - 10 * MM;
+            while (routeSize > 12 &&
+                   routesWidth(routeSize) + (note ? 6 * MM + noteW : 0) > availW) {
+                routeSize -= 1;
+            }
+            var routesW = routesWidth(routeSize);
+            var groupW = routesW + (note ? 6 * MM + noteW : 0);
+            var routesX = cx - groupW / 2;
             var routeBaseline = routeAreaTop + routeAreaH / 2 + routeSize * capRatio / 2;
-            var note = (document.getElementById("signRouteNote") || {}).value || "";
-            note = note.trim();
-            drawRoute(list[0], note ? cx - 18 * MM : cx, routeBaseline, gw, routeSize, st1.fg, 0.9, routeSize);
+            /* 分享路線：每條底色獨立，上格按路線闊度分段，段間留白邊 */
+            if (list.length > 1) {
+                var segX = routesX - 3 * MM;
+                list.forEach(function (route, idx) {
+                    var w = routeTextWidth(route, routeSize) +
+                        (idx < list.length - 1 ? routeGap : 6 * MM);
+                    var stSeg = cellStyle(route);
+                    if (stSeg.bg !== "#ffffff") {
+                        ctx.fillStyle = stSeg.bg;
+                        ctx.fillRect(segX + 1.2 * MM, routeAreaTop + 0.5 * MM,
+                            w - 2.4 * MM, routeAreaH - 1 * MM);
+                    }
+                    segX += w;
+                });
+            }
+            var drawX = routesX;
+            list.forEach(function (route, idx) {
+                var w = routeTextWidth(route, routeSize);
+                drawRoute(route, drawX + w / 2, routeBaseline, w + 4 * MM,
+                    routeSize, cellStyle(route).fg, 1, routeSize);
+                if (idx < list.length - 1) {
+                    ctx.fillStyle = "#111111";
+                    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+                    ctx.font = "500 " + routeSize + "px " + routeFam;
+                    ctx.fillText(",", drawX + w + routeGap / 2, routeBaseline);
+                }
+                drawX += w + routeGap;
+            });
             if (note) {
-                ctx.fillStyle = st1.bg === "#ffffff" ? "#111111" : st1.fg;
+                ctx.fillStyle = list.length === 1 ? st1.fg : "#111111";
                 ctx.textAlign = "left"; ctx.textBaseline = "middle";
-                var nWrap = wrapFit(note, 34 * MM, 11 * MM, "700", "'Noto Sans TC',sans-serif");
                 ctx.font = "700 " + nWrap.size + "px 'Noto Sans TC',sans-serif";
                 nWrap.lines.forEach(function (line, li) {
-                    ctx.fillText(line, cx + 22 * MM,
+                    ctx.fillText(line, routesX + routesW + 6 * MM,
                         routeAreaTop + routeAreaH / 2 + (li - (nWrap.lines.length - 1) / 2) * nWrap.size * 1.25);
                 });
             }
             setGroup("目的地");
-            ctx.fillStyle = st1.bg === "#ffffff" ? "#111111" : st1.fg;
+            ctx.fillStyle = list.length === 1 ? st1.fg : "#111111";
             ctx.textAlign = "center"; ctx.textBaseline = "middle";
             var destY = destTop;
-            ctx.font = "400 " + tcSize + "px " + DEST_TC_FAM;
+            ctx.font = (isAlightingRoute ? "700 " : "400 ") + tcSize + "px " +
+                (isAlightingRoute ? "'Noto Sans TC',sans-serif" : DEST_TC_FAM);
             tcLines.forEach(function (line) {
                 ctx.fillText(line, cx, destY + tcSize * 1.18 / 2);
                 destY += tcSize * 1.18;
@@ -429,7 +526,7 @@
             });
         }
         setGroup("路線格");
-        for (var i = 0; (signKind !== "alighting" && !single) && i < cols * rows; i++) {
+        for (var i = 0; (signKind !== "alighting" && !singleCell) && i < cols * rows; i++) {
             var x = gx + (i % cols) * cellW, y = gy + titleH + Math.floor(i / cols) * cellH;
             var route = list[i];
             setGroup("路線格");
@@ -442,7 +539,12 @@
                     ctx.fillRect(x + inset, y + inset, cellW - inset * 2, cellH - inset * 2);
                 }
                 setGroup("路線號");
-                drawRoute(route, x + cellW / 2, y + cellH - cellH * 0.06,
+                /* 路線號上移貼原版（Lo 2026-12-30）：數字底與下格線
+                   留約一成格高距離，且不穿出格底色留白邊範圍。 */
+                var bgInset = Math.min(1.4 * MM, cellW * 0.045, cellH * 0.045);
+                var routeBottom = y + cellH -
+                    Math.max(cellH * 0.10, bgInset + 1.1 * MM);
+                drawRoute(route, x + cellW / 2, routeBottom,
                     cellW, cellH * hRatio, st.fg, fillRatio, uniformSize);
             }
             ctx.strokeStyle = "#333333"; ctx.lineWidth = 2;
@@ -524,11 +626,101 @@
             ctx.fillText(en, cx, enY);
         }
     }
-    /* 普通中途站／多路線落客站自動收起前往總站兩欄及附加字欄 */
+    /* 欄位按站牌類型精簡（Lo 2026-12-30）：
+       總站：前往總站中英＋附加字＋站名中英＋站柱＋路線號＋格數。
+       個別落客站：只站名中英＋路線號（逗號分隔）＋附加字＋站柱，
+       收起前往總站、排序及格數。
+       多路線落客站：不需路線號輸入，收起路線號、排序及格數。
+       普通中途站：收起前往總站及附加字，其餘不變。 */
+    var lastRouteColorSignature = "";
+    function routeColorSignature(kind, uniq) {
+        return kind + "|" + uniq.join(",") + "|" + (routeColorsReady ? "1" : "0") + "|" +
+            uniq.map(function (r) { return routeColorOverrides[r] || ""; }).join(",");
+    }
+    /* 每條路線獨立改底色：路線號下方逐條色掣，未改顯示自動判定色，
+       改了標「自訂」，按「自動」還原。文字色按底色深淺自動配。 */
+    function renderRouteColorEditors(force) {
+        var box = document.getElementById("signRouteColors");
+        if (!box) return;
+        var kind = val("signType");
+        var uniq = [];
+        routes().forEach(function (r) { if (uniq.indexOf(r) < 0) uniq.push(r); });
+        if (kind === "alighting" || !uniq.length) {
+            box.hidden = true;
+            box.textContent = "";
+            lastRouteColorSignature = "";
+            return;
+        }
+        var sig = routeColorSignature(kind, uniq);
+        if (!force && sig === lastRouteColorSignature && box.childNodes.length) {
+            box.hidden = false;
+            return;
+        }
+        lastRouteColorSignature = sig;
+        box.hidden = false;
+        box.textContent = "";
+        uniq.forEach(function (route) {
+            var item = document.createElement("span");
+            item.className = "route-color-item";
+            var name = document.createElement("span");
+            name.textContent = route;
+            var input = document.createElement("input");
+            input.type = "color";
+            input.value = routeColorOverrides[route] || autoCellStyle(route).bg;
+            input.setAttribute("aria-label", route + " 格底色");
+            input.title = route + " 格底色";
+            var state = document.createElement("span");
+            state.className = "route-color-state";
+            state.textContent = routeColorOverrides[route] ? "自訂" : "自動";
+            var reset = document.createElement("button");
+            reset.type = "button";
+            reset.textContent = "自動";
+            reset.disabled = !routeColorOverrides[route];
+            reset.setAttribute("aria-label", route + " 還原自動底色");
+            function refreshSig() {
+                lastRouteColorSignature = routeColorSignature(val("signType"), uniq);
+            }
+            input.addEventListener("input", function () {
+                routeColorOverrides[route] = input.value;
+                state.textContent = "自訂";
+                reset.disabled = false;
+                refreshSig();
+                draw();
+            });
+            reset.addEventListener("click", function () {
+                delete routeColorOverrides[route];
+                input.value = autoCellStyle(route).bg;
+                state.textContent = "自動";
+                reset.disabled = true;
+                refreshSig();
+                draw();
+            });
+            item.appendChild(name);
+            item.appendChild(input);
+            item.appendChild(state);
+            item.appendChild(reset);
+            box.appendChild(item);
+        });
+    }
     function syncDestFields() {
         var kind = val("signType");
-        var box = document.getElementById("signDestFields");
-        if (box) box.hidden = !(kind === "terminus" || kind === "alighting-route");
+        var dest = document.getElementById("signDestFields");
+        if (dest) dest.hidden = kind !== "terminus";
+        var noteField = document.getElementById("signRouteNoteField");
+        if (noteField) noteField.hidden = !(kind === "terminus" || kind === "alighting-route");
+        var routesField = document.getElementById("signRoutesField");
+        if (routesField) routesField.hidden = kind === "alighting";
+        var sortRow = document.getElementById("signSortRow");
+        if (sortRow) sortRow.hidden = kind === "alighting-route" || kind === "alighting";
+        var gridField = document.getElementById("signGridField");
+        if (gridField) gridField.hidden = kind === "alighting-route" || kind === "alighting";
+        var label = document.getElementById("signRoutesLabel");
+        if (label) label.textContent = kind === "alighting-route"
+            ? "路線號（與其他路線分享可用逗號分隔，例如 3D, N3D）"
+            : "路線號（每行一條；格底色自動判定，可逐條更改）";
+        var routesEl = document.getElementById("signRoutes");
+        if (routesEl) routesEl.rows = kind === "alighting-route" ? 2 : 6;
+        renderRouteColorEditors(false);
     }
     ["signType", "signTc", "signEn", "signPole", "signRoutes", "signCols", "signDestTc", "signDestEn",
      "signRouteNote", "signCircleColor", "signPlateColor"
@@ -547,7 +739,8 @@
     var sortBtn = document.getElementById("signSortRoutes");
     if (sortBtn) sortBtn.addEventListener("click", function () {
         document.getElementById("signRoutes").value =
-            sortRoutes(routes()).join("\n");
+            sortRoutes(routes()).join(val("signType") === "alighting-route" ? ", " : "\n");
+        syncDestFields();
         draw();
     });
     document.addEventListener("pole-selected", function (ev) {
@@ -555,7 +748,8 @@
         document.getElementById("signTc").value = d.tc || "";
         document.getElementById("signEn").value = (d.en || "").toUpperCase();
         document.getElementById("signPole").value = d.code || "";
-        document.getElementById("signRoutes").value = d.routes.join("\n");
+        document.getElementById("signRoutes").value = d.routes.join(
+            document.getElementById("signType").value === "alighting-route" ? ", " : "\n");
         if (d.isOriginTerminus) {
             /* 只有一條路線而站序是 1：開出總站，自動預選總站並預填目的地 */
             document.getElementById("signType").value = "terminus";
