@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>站牌（非官方）</title>
 <meta name="description" content="以站名、月台編號或站柱編號整合停靠路線，手動調整後列印圓形站牌。非官方工具。">
-<link rel="stylesheet" href="style.css?v=431">
+<link rel="stylesheet" href="style.css?v=432">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -73,11 +73,26 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .sign-blank-hint{position:absolute;inset:auto 12px 12px 12px;text-align:center;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--muted);font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .sign-blank-hint[hidden]{display:none}
 .sign-bottom-bar{display:none}
-@media (min-width:981px){
-  /* 站牌頁電腦版：頁面正常捲動，右欄預覽固定（覆蓋路線圖全高版面） */
-  html,body{height:auto;overflow:auto}
-  .container{height:auto}
-  .stops-preview{position:sticky;top:12px}
+@media (min-width:901px){
+  /* 站牌頁電腦版符合高度（Lo 2026-12-30）：跟路線圖電腦版一樣，
+     成頁固定一屏高，左欄獨立捲動，右欄預覽按高度縮入，
+     成張 A4 站牌一屏睇晒，不按欄寬放大到爆出畫面。手機版不變。 */
+  html,body{height:100%;overflow:hidden}
+  .container{height:100dvh;display:flex;flex-direction:column}
+  .container>header{flex:none}
+  .sign-info{max-height:38dvh;overflow-y:auto}
+  .stops-layout{flex:1 1 auto;min-height:0}
+  .stops-controls{height:100%;min-height:0;overflow-y:auto;
+    overscroll-behavior:contain;scrollbar-gutter:stable;padding-right:4px}
+  .stops-preview{position:static;height:100%;min-height:0;
+    display:flex;flex-direction:column;overflow:hidden}
+  .preview-download-row{flex:none}
+  .stops-preview .canvas-wrapper{flex:1 1 auto;min-height:0;overflow:hidden;
+    display:flex;justify-content:center;align-items:center}
+  .stops-preview canvas{width:auto;max-width:100%;height:100%;
+    max-height:100%;object-fit:contain}
+  .container>footer{flex:none;margin-top:8px}
+  .container>footer p{margin:0}
 }
 @media (max-width:900px){
   .sign-type-seg{grid-template-columns:repeat(2,1fr)}
@@ -234,9 +249,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <button type="button" data-dl="signDownloadPdf">A4 PDF</button>
 <button type="button" data-dl="signPrint">列印</button>
 </div>
-<script src="js/stoppoles.js?v=431"></script>
-<script src="js/stopsign.js?v=431"></script>
-<script src="js/theme.js?v=431"></script>
+<script src="js/stoppoles.js?v=432"></script>
+<script src="js/stopsign.js?v=432"></script>
+<script src="js/theme.js?v=432"></script>
 <script>
 (function(){var b=document.getElementById("signInfoBtn"),p=document.getElementById("signInfo");
 if(b&&p)b.addEventListener("click",function(){var open=p.hidden;p.hidden=!open;b.setAttribute("aria-expanded",open?"true":"false");});
