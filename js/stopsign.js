@@ -525,14 +525,11 @@
                下格文字太長／分行時，路線號可上移及縮小，
                但頂部不可超過標題行格線。 */
             var isAlightingRoute = signKind === "alighting-route";
-            var st1 = cellStyle(list[0]);
             var contentTop = gy + titleH, contentH = gh - titleH;
             var upperH = contentH / 2, lowerTop = contentTop + upperH;
-            if (list.length === 1 && st1.bg !== "#ffffff") {
-                /* 格底色不填滿，與格線之間留少許白色空間（Lo 2026-12-29） */
-                ctx.fillStyle = st1.bg;
-                ctx.fillRect(gx + 1.5 * MM, gy + titleH + 1.5 * MM, gw - 3 * MM, gh - titleH - 3 * MM);
-            }
+            /* 帶底色路線號（Lo 2026-12-30，960B 實物）：只在路線號
+               周圍畫一個格並填該格底色，中間白格其餘位置保持白色；
+               右方附加字及下格目的地在白底用黑字，不跟路線格轉色。 */
             var tcLines, enLines, tcSize, enSize;
             if (isAlightingRoute) {
                 tcLines = ["落 客 站"];
@@ -629,21 +626,23 @@
             var routesX = cx - groupW / 2;
             var routeCap = measuredCap(routeSize);
             var routeBaseline = routeAreaTop + routeAreaH / 2 + routeCap / 2;
-            /* 分享路線：每條底色獨立，上格按路線闊度分段，段間留白邊 */
-            if (list.length > 1) {
-                var segX = routesX - 3 * MM;
-                list.forEach(function (route, idx) {
-                    var w = routeTextWidth(route, routeSize) +
-                        (idx < list.length - 1 ? routeGap : 6 * MM);
-                    var stSeg = cellStyle(route);
-                    if (stSeg.bg !== "#ffffff") {
-                        ctx.fillStyle = stSeg.bg;
-                        ctx.fillRect(segX + 1.2 * MM, routeAreaTop + 0.5 * MM,
-                            w - 2.4 * MM, routeAreaH - 1 * MM);
-                    }
-                    segX += w;
-                });
-            }
+            /* 每條帶底色路線只畫包住路線號的格（Lo 2026-12-30）：
+               格闊跟路線號文字闊度加左右留白，格高跟字面高加
+               上下留白，像平常路線格仔；不填滿虛擬上格，
+               更不填下格目的地位置。分享路線每條各自一格。 */
+            var boxPadX = 4 * MM, boxPadY = 2.5 * MM;
+            var boxX = routesX;
+            list.forEach(function (route) {
+                var bw = routeTextWidth(route, routeSize);
+                var stBox = cellStyle(route);
+                if (stBox.bg !== "#ffffff") {
+                    ctx.fillStyle = stBox.bg;
+                    ctx.fillRect(boxX - boxPadX,
+                        routeBaseline - routeCap - boxPadY,
+                        bw + boxPadX * 2, routeCap + boxPadY * 2);
+                }
+                boxX += bw + routeGap;
+            });
             var drawX = routesX;
             list.forEach(function (route, idx) {
                 var w = routeTextWidth(route, routeSize);
@@ -658,7 +657,8 @@
                 drawX += w + routeGap;
             });
             if (note) {
-                ctx.fillStyle = list.length === 1 ? st1.fg : "#111111";
+                /* 附加字在路線格外白底，黑字（960B「特別班次」實物） */
+                ctx.fillStyle = "#111111";
                 ctx.textAlign = "left"; ctx.textBaseline = "middle";
                 ctx.font = "700 " + nWrap.size + "px 'Noto Sans TC',sans-serif";
                 nWrap.lines.forEach(function (line, li) {
@@ -667,7 +667,8 @@
                 });
             }
             setGroup("目的地");
-            ctx.fillStyle = list.length === 1 ? st1.fg : "#111111";
+            /* 下格目的地白底黑字，不跟路線格底色轉白字 */
+            ctx.fillStyle = "#111111";
             ctx.textAlign = "center"; ctx.textBaseline = "middle";
             var destY = destTop;
             ctx.font = (isAlightingRoute ? "700 " : "400 ") + tcSize + "px " +
