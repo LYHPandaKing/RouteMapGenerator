@@ -80,6 +80,74 @@
         while (size > 10 && best.w > maxW) { size -= 1; best.w = Math.max.apply(null, best.lines.map(function(l){return width(l,size);})); }
         return { lines: best.lines, size: size };
     }
+
+    /* 前往總站分行（Lo 2026-12-30）：先按長短，太長才分行；
+       分行按性質，（循環線）／(CIRCULAR) 等括號補充整段落下一行，
+       不拆散括號內容；英文按詞斷行。自動分行結果如實寫回編輯格
+       （每行一行），用家可再自行改行，繪製按編輯格行數。 */
+    var DEST_TC_FAM = "'TW-Kai','DFKai-SB','Noto Serif TC',serif";
+    var DEST_EN_FAM = "'Liberation Sans',Arial,sans-serif";
+    function textWidth(text, size, weight, family) {
+        ctx.font = weight + " " + size + "px " + family;
+        return ctx.measureText(text).width;
+    }
+    function fitLines(lines, maxW, base, weight, family, minSize) {
+        var size = base;
+        while (size > minSize && lines.some(function (l) {
+            return textWidth(l, size, weight, family) > maxW;
+        })) size -= 0.5;
+        return size;
+    }
+    function wrapDestTc(raw) {
+        var text = String(raw || "").replace(/\s+/g, "").trim();
+        if (!text) return [];
+        if (text.indexOf("往") !== 0) text = "往" + text;
+        var maxW = 140 * MM;
+        if (textWidth(text, 15 * MM, "400", DEST_TC_FAM) <= maxW) return [text];
+        /* 括號補充（如（循環線））整段分行，優先於平均斷字 */
+        var paren = text.indexOf("（");
+        if (paren >= 3) return [text.slice(0, paren), text.slice(paren)];
+        var best = null;
+        for (var i = 2; i < text.length; i++) {
+            var a = text.slice(0, i), b = text.slice(i);
+            var w = Math.max(textWidth(a, 15 * MM, "400", DEST_TC_FAM),
+                             textWidth(b, 15 * MM, "400", DEST_TC_FAM));
+            var score = w + (b.length === 1 ? 20 * MM : 0);
+            if (!best || score < best.score) best = { lines: [a, b], score: score };
+        }
+        return best ? best.lines : [text];
+    }
+    function wrapDestEn(raw) {
+        var text = String(raw || "").replace(/\s+/g, " ").trim().toUpperCase();
+        if (!text) return [];
+        if (!/^TO\s/.test(text)) text = "TO " + text;
+        var maxW = 140 * MM;
+        if (textWidth(text, 12 * MM, "700", DEST_EN_FAM) <= maxW) return [text];
+        var paren = text.indexOf(" (");
+        if (paren > 3) return [text.slice(0, paren), text.slice(paren + 1)];
+        var words = text.split(" "), best = null;
+        for (var i = 2; i < words.length; i++) {
+            var a = words.slice(0, i).join(" "), b = words.slice(i).join(" ");
+            var w = Math.max(textWidth(a, 12 * MM, "700", DEST_EN_FAM),
+                             textWidth(b, 12 * MM, "700", DEST_EN_FAM));
+            if (!best || w < best.w) best = { lines: [a, b], w: w };
+        }
+        return best ? best.lines : [text];
+    }
+    /* 將自動分行如實列回編輯格；用家已自行分行則保留其行數 */
+    function normalizeDestFields() {
+        [["signDestTc", wrapDestTc], ["signDestEn", wrapDestEn]].forEach(function (pair) {
+            var el = document.getElementById(pair[0]);
+            if (!el) return;
+            var raw = el.value;
+            if (/\n/.test(raw.trim())) {
+                el.value = raw.split(/\n+/).map(function (l) { return l.trim(); })
+                    .filter(Boolean).join("\n");
+            } else {
+                el.value = pair[1](raw).join("\n");
+            }
+        });
+    }
     function roundRectPath(x, y, w, h, r) {
         ctx.beginPath();
         ctx.moveTo(x + r, y);
@@ -279,48 +347,77 @@
             ctx.font = "700 " + 13 * MM + "px 'Liberation Sans',Arial,sans-serif";
             ctx.fillText("ALIGHTING ONLY", cx, gy + titleH + (gh - titleH) * 0.72);
         } else if (single && list.length === 1) {
-            /* 總站／個別落客站單路線一大格（Lo 相片）：大路線號，
-               下方「往XX TO XX」係前往總站，唔係目前所在；
-               路線號 43mm，8 下圓高同左方總字相若。 */
+            /* 總站／個別落客站單路線一大格（Lo 2026-12-30 虛擬上下格）：
+               白格虛擬分上下兩格，路線號垂直置中於上格，
+               「往XX TO XX」前往總站中英文盡量留在下格；
+               下格文字太長／分行時，路線號可上移及縮小，
+               但頂部不可超過標題行格線。 */
             var st1 = cellStyle(list[0]);
             if (st1.bg !== "#ffffff") {
                 /* 格底色不填滿，與格線之間留少許白色空間（Lo 2026-12-29） */
                 ctx.fillStyle = st1.bg;
                 ctx.fillRect(gx + 1.5 * MM, gy + titleH + 1.5 * MM, gw - 3 * MM, gh - titleH - 3 * MM);
             }
+            var contentTop = gy + titleH, contentH = gh - titleH;
+            var upperH = contentH / 2, lowerTop = contentTop + upperH;
+            var tcLines = ((document.getElementById("signDestTc") || {}).value || "")
+                .split(/\n+/).map(function (l) { return l.replace(/\s+/g, "").trim(); }).filter(Boolean);
+            if (tcLines.length && tcLines[0].indexOf("往") !== 0) tcLines[0] = "往" + tcLines[0];
+            var enLines = ((document.getElementById("signDestEn") || {}).value || "")
+                .split(/\n+/).map(function (l) { return l.replace(/\s+/g, " ").trim().toUpperCase(); }).filter(Boolean);
+            if (enLines.length && !/^TO\s/.test(enLines[0])) enLines[0] = "TO " + enLines[0];
+            var tcSize = fitLines(tcLines, gw - 14 * MM, 15 * MM, "400", DEST_TC_FAM, 9 * MM);
+            var enSize = fitLines(enLines, gw - 14 * MM, 12 * MM, "700", DEST_EN_FAM, 8 * MM);
+            function destBlockH() {
+                return tcLines.length * tcSize * 1.18 +
+                    (tcLines.length && enLines.length ? 3 * MM : 0) +
+                    enLines.length * enSize * 1.18;
+            }
+            /* 下格放不下先縮目的地字，仍放不下才向上擴展、迫路線號上移縮小 */
+            if (destBlockH() > upperH - 4 * MM) {
+                var scale = Math.max(0.62, (upperH - 4 * MM) / destBlockH());
+                tcSize = Math.max(9 * MM, tcSize * scale);
+                enSize = Math.max(8 * MM, enSize * scale);
+            }
+            var blockH = destBlockH();
+            var destTop = blockH <= upperH - 4 * MM
+                ? lowerTop + (upperH - blockH) / 2
+                : contentTop + contentH - 2 * MM - blockH;
+            /* 路線號置中於上格（或被目的地迫細後剩下的上部空間） */
+            var routeAreaTop = contentTop + 1 * MM;
+            var routeAreaBottom = Math.min(lowerTop, destTop - 2 * MM);
+            var routeAreaH = Math.max(18 * MM, routeAreaBottom - routeAreaTop);
+            ctx.font = "500 100px 'Oswald',sans-serif";
+            var capRatio = (ctx.measureText("8").actualBoundingBoxAscent || 72) / 100;
+            var routeSize = Math.min(43 * MM, (routeAreaH - 2 * MM) / capRatio);
+            var routeBaseline = routeAreaTop + routeAreaH / 2 + routeSize * capRatio / 2;
             var note = (document.getElementById("signRouteNote") || {}).value || "";
             note = note.trim();
-            drawRoute(list[0], note ? cx - 18 * MM : cx, gy + titleH + 34 * MM, gw, 43 * MM, st1.fg, 0.9, 43 * MM);
+            drawRoute(list[0], note ? cx - 18 * MM : cx, routeBaseline, gw, routeSize, st1.fg, 0.9, routeSize);
             if (note) {
                 ctx.fillStyle = st1.bg === "#ffffff" ? "#111111" : st1.fg;
                 ctx.textAlign = "left"; ctx.textBaseline = "middle";
                 var nWrap = wrapFit(note, 34 * MM, 11 * MM, "700", "'Noto Sans TC',sans-serif");
                 ctx.font = "700 " + nWrap.size + "px 'Noto Sans TC',sans-serif";
                 nWrap.lines.forEach(function (line, li) {
-                    ctx.fillText(line, cx + 22 * MM, gy + titleH + 17 * MM + (li - (nWrap.lines.length - 1) / 2) * nWrap.size * 1.25);
+                    ctx.fillText(line, cx + 22 * MM,
+                        routeAreaTop + routeAreaH / 2 + (li - (nWrap.lines.length - 1) / 2) * nWrap.size * 1.25);
                 });
             }
             ctx.fillStyle = st1.bg === "#ffffff" ? "#111111" : st1.fg;
             ctx.textAlign = "center"; ctx.textBaseline = "middle";
-            var destTc = (document.getElementById("signDestTc") || {}).value || "";
-            var destEn = ((document.getElementById("signDestEn") || {}).value || "").toUpperCase();
-            /* 前往總站中英文名太長自動分行（Lo 2026-12-29） */
-            var destY = gy + titleH + 50 * MM;
-            if (destTc.trim()) {
-                var tcWrap = wrapFit("往" + destTc.trim(), gw - 14 * MM, 15 * MM, "400", "'TW-Kai','DFKai-SB','Noto Serif TC',serif");
-                ctx.font = "400 " + tcWrap.size + "px 'TW-Kai','DFKai-SB','Noto Serif TC',serif";
-                tcWrap.lines.forEach(function (line, li) {
-                    ctx.fillText(line, cx, destY + li * tcWrap.size * 1.2);
-                });
-                destY += tcWrap.lines.length * tcWrap.size * 1.2 + 4 * MM;
-            }
-            if (destEn.trim()) {
-                var enWrap = wrapFit("TO " + destEn.trim(), gw - 14 * MM, 12 * MM, "700", "'Liberation Sans',Arial,sans-serif");
-                ctx.font = "700 " + enWrap.size + "px 'Liberation Sans',Arial,sans-serif";
-                enWrap.lines.forEach(function (line, li) {
-                    ctx.fillText(line, cx, Math.min(destY, gy + gh - 10 * MM) + li * enWrap.size * 1.2);
-                });
-            }
+            var destY = destTop;
+            ctx.font = "400 " + tcSize + "px " + DEST_TC_FAM;
+            tcLines.forEach(function (line) {
+                ctx.fillText(line, cx, destY + tcSize * 1.18 / 2);
+                destY += tcSize * 1.18;
+            });
+            if (tcLines.length && enLines.length) destY += 3 * MM;
+            ctx.font = "700 " + enSize + "px " + DEST_EN_FAM;
+            enLines.forEach(function (line) {
+                ctx.fillText(line, cx, destY + enSize * 1.18 / 2);
+                destY += enSize * 1.18;
+            });
         }
         for (var i = 0; (signKind !== "alighting" && !single) && i < cols * rows; i++) {
             var x = gx + (i % cols) * cellW, y = gy + titleH + Math.floor(i / cols) * cellH;
@@ -346,20 +443,18 @@
         /* 兩側直寫（Lo 2026-12-29 藍線）：13.5mm，士中心對正格區中線，
            巴頂站底掂藍線；總站「總」糸部作「小」用一點明體加描邊加粗。 */
         var side = terminus ? "總站" : "巴士站";
+        /* 左右字統一傳承字體（Lo 2026-12-30）：「巴士站／總站」全用
+           一點明體同一粗幼，「總／線」糸部作「小」，不再總細站粗。 */
         ctx.fillStyle = "#ffffff";
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "400 " + 13.5 * MM + "px 'I.Ming','Noto Serif TC',serif";
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.4;
         [gx - 11 * MM, gx + gw + 11 * MM].forEach(function (x) {
             var chars = side.split("");
             var midY = gy + titleH + (gh - titleH) / 2;
             var startY = midY - (chars.length - 1) * 8.45 * MM;
             chars.forEach(function (ch, i) {
-                if (ch === "總") {
-                    ctx.font = "400 " + 13.5 * MM + "px 'I.Ming','Noto Serif TC',serif";
-                    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.6;
-                    ctx.strokeText(ch, x, startY + i * 16.9 * MM);
-                } else {
-                    ctx.font = "700 " + 13.5 * MM + "px 'Noto Sans TC',sans-serif";
-                }
+                ctx.strokeText(ch, x, startY + i * 16.9 * MM);
                 ctx.fillText(ch, x, startY + i * 16.9 * MM);
             });
         });
@@ -383,22 +478,38 @@
         roundRectPath(px, py, pw, ph, 4.5 * MM);
         ctx.stroke();
         ctx.fillStyle = "#333333";
-        ctx.font = "500 " + 5 * MM + "px 'Oswald',sans-serif";
+        ctx.font = "500 " + 5.5 * MM + "px 'Oswald',sans-serif";
         ctx.textAlign = "right";
-        ctx.fillText(val("signPole").trim(), px + pw - 4 * MM, py + 5.5 * MM);
+        ctx.fillText(val("signPole").trim(), px + pw - 3 * MM, py + 5.5 * MM);
+        /* 站名鐵牌大小不變（156×48mm），內容盡量放大、
+           站名四周空間盡量減少（Lo 2026-12-30）：中英文字放大，
+           短名拉開字距填滿闊度，上下貼近紅底範圍。 */
         ctx.fillStyle = "#ffffff";
         ctx.textAlign = "center";
         var tc = val("signTc").trim();
         var tcFam = "'TW-Kai','DFKai-SB','KaiTi','Noto Serif TC',serif";
-        var spaced = tc.split("").join("  ");
-        var tcSize = fitFont(spaced, pw - 10 * MM, 16 * MM, "400", tcFam);
-        ctx.font = "400 " + tcSize + "px " + tcFam;
-        ctx.fillText(spaced, cx, py + 24 * MM);
         var en = val("signEn").trim().toUpperCase();
-        var enSize = fitFont(en, pw - 10 * MM, 10 * MM, "700",
+        var targetW = pw - 12 * MM;
+        var tcSize2 = fitFont(tc, targetW, 21 * MM, "400", tcFam);
+        var enSize2 = fitFont(en, targetW, 12.5 * MM, "700",
             "'Liberation Sans',Arial,sans-serif");
-        ctx.font = "700 " + enSize + "px 'Liberation Sans',Arial,sans-serif";
-        ctx.fillText(en, cx, py + 40 * MM);
+        var redTop = py + 11 * MM, redH = ph - 11 * MM;
+        var plateBlockH = tcSize2 + 2 * MM + enSize2 * 0.75;
+        var tcY = redTop + (redH - plateBlockH) / 2 + tcSize2 / 2;
+        var enY = tcY + tcSize2 / 2 + 2 * MM + enSize2 * 0.375;
+        function drawSpaced(text, y, size, weight, family, maxSpacing) {
+            if (!text) return;
+            var w = textWidth(text, size, weight, family);
+            var spacing = text.length > 1
+                ? Math.max(0, Math.min(maxSpacing, (targetW - w) / (text.length - 1)))
+                : 0;
+            ctx.font = weight + " " + size + "px " + family;
+            try { ctx.letterSpacing = spacing + "px"; } catch (e) {}
+            ctx.fillText(text, cx + spacing / 2, y);
+            try { ctx.letterSpacing = "0px"; } catch (e) {}
+        }
+        drawSpaced(tc, tcY, tcSize2, "400", tcFam, 18 * MM);
+        drawSpaced(en, enY, enSize2, "700", "'Liberation Sans',Arial,sans-serif", 6 * MM);
     }
     /* 普通中途站／多路線落客站自動收起前往總站兩欄及附加字欄 */
     function syncDestFields() {
@@ -415,6 +526,11 @@
         el.addEventListener("change", function () { syncDestFields(); draw(); });
     });
     syncDestFields();
+    /* 離開編輯格時將自動分行如實列回格內，方便直觀及事後調整 */
+    ["signDestTc", "signDestEn"].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.addEventListener("blur", function () { normalizeDestFields(); draw(); });
+    });
     var sortBtn = document.getElementById("signSortRoutes");
     if (sortBtn) sortBtn.addEventListener("click", function () {
         document.getElementById("signRoutes").value =
@@ -432,6 +548,8 @@
             document.getElementById("signType").value = "terminus";
             if (d.destTc) document.getElementById("signDestTc").value = d.destTc;
             if (d.destEn) document.getElementById("signDestEn").value = d.destEn.toUpperCase();
+            /* 預填即自動分行並如實列入編輯格 */
+            normalizeDestFields();
         } else if (document.getElementById("signType").value === "terminus" && d.routes.length !== 1) {
             document.getElementById("signType").value = "stop";
         }
