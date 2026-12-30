@@ -160,24 +160,24 @@
         if (enTruncated) {
             cleanEn = cleanEn.slice(0, cleanEn.lastIndexOf("(")).trim();
         }
-        /* 開出總站選擇按目的地去重（2026-12-30）：同目的地不同
-           serviceType 不再誤標特別班次；只有目的地不同而班次
-           非 1，或資料寫明特別班次，才標特別班次。 */
+        /* 開出總站特別班次判定（2026-12-30 Lo 順天 23 修正）：
+           此站柱同路線同目的地有常規班次開出，合併後不標特別；
+           只有特別班次在此開出（常規或只係中途經過，如順天 23
+           常規往順利循環、特別班次往觀塘碼頭），必須預填特別班次。
+           舊判定要求同路線兩個開出目的地，漏咗呢類單一特別開出。 */
+        var regularOriginDest = {};
+        e.r.forEach(function (r) {
+            if (r[3] === 1 && r[2] === "1") {
+                regularOriginDest[r[0] + "|" + (r[5] || "")] = 1;
+            }
+        });
         var seenDest = {}, uniqOrigins = [];
         origins.forEach(function (r) {
             var key = (r[5] || "") + "|" + (r[7] || "");
             if (!seenDest[key]) { seenDest[key] = 1; uniqOrigins.push(r); }
         });
-        var multiDest = uniqOrigins.length > 1;
         /* 套裝站牌紀錄（Lo 2026-12-30）：以路線＋目的地＋角色為單位。
            站序 1 開出、尾站到達、其餘中途；同單位不同 serviceType 合併。 */
-        var originDestCount = {};
-        e.r.forEach(function (r) {
-            if (r[3] === 1) {
-                originDestCount[r[0]] = originDestCount[r[0]] || {};
-                originDestCount[r[0]][r[5] || ""] = 1;
-            }
-        });
         var recSeen = {}, records = [];
         e.r.forEach(function (r) {
             var role = r[3] === 1 ? "origin"
@@ -191,8 +191,8 @@
                 destTc: (r[5] || "").replace(/[（(]特別班次[）)]/g, "").trim(),
                 destEn: r[7] || "", serviceType: r[2],
                 special: role === "origin" && (written ||
-                    (Object.keys(originDestCount[r[0]] || {}).length > 1 &&
-                     r[2] !== "1"))
+                    (r[2] !== "1" &&
+                     !regularOriginDest[r[0] + "|" + (r[5] || "")]))
             });
         });
         records.sort(function (a, b) {
@@ -210,7 +210,8 @@
                      return { destTc: (r[5] || "").replace(/[（(]特別班次[）)]/g, "").trim(),
                               destEn: r[7] || "",
                               serviceType: r[2],
-                              special: written || (multiDest && r[2] !== "1") };
+                              special: written || (r[2] !== "1" &&
+                                  !regularOriginDest[r[0] + "|" + (r[5] || "")]) };
                  }),
                  destTc: origin ? (origin[5] || "") : "",
                  destEn: origin ? (origin[7] || "") : "" };
