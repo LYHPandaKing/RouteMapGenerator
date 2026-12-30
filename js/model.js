@@ -386,7 +386,7 @@ function resolveSignColor(project) {
     if (project.signColor && project.signColor !== "auto") {
         return project.signColor;
     }
-    /* 星級尊線（P960／P968）玫瑰金底，優先於隧道色 */
+    /* P960／P968 香檳金底，優先於隧道色 */
     if (/^P(960|968)$/i.test((project.routeNo || "").trim())) return "premium";
     /* 按走線分析：西隧綠底，紅隧／東隧紅底，其餘黑底 */
     const all = (project.outbound || []).concat(project.inbound || []);

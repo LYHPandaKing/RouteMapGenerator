@@ -3665,7 +3665,7 @@ function renderRouteSettingsMobile() {
     const sign = $("signColor").value;
     const chips = el("div", "rs-chips");
     [["auto", "自動", null], ["black", "黑", "#000"], ["red", "紅", "#c0272d"],
-     ["green", "綠", "#0a7a42"], ["premium", "星級尊線", "#9a6248"],
+     ["green", "綠", "#0a7a42"], ["premium", "香檳金", "#b9975b"],
      ["custom", "自訂", null]].forEach(([value, text, dot]) => {
         const b = btn("", () => {
             $("signColor").value = value;
