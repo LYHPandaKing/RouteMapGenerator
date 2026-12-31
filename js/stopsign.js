@@ -888,8 +888,9 @@
         var routeFam = "'Liberation Sans',Arial,sans-serif";
         /* B 字體組合（Lo 2026-12-31 批准）：路線號 Liberation Sans
            Bold 橫壓 83%，尾字母 75% 高、P／B／C 等大寫、x 小寫。
-           字級仍按未壓縮闊度決定，壓縮後格內留白跟原版；
-           routeWidth 回傳實際佔位闊度（已乘 83%）。 */
+           字級按橫壓後實際佔位決定（Lo 2026-12-31 更正）：四位
+           路線如 N122 應貼近格線，不可先按未壓縮闊度縮細再壓，
+           否則格內留下一大段空白。routeWidth 即實際佔位闊度。 */
         var crystalRouteOpts = { family: routeFam, weight: "700",
             condense: 0.83, suffixRatio: 0.75, crystalSuffix: true };
         function routeRawWidth(route, size) {
@@ -920,9 +921,9 @@
            格線內側清楚可見；普通白底路線不畫色格。 */
         function drawCells(cellList, x0, y0, w0, h0, c, r) {
             var cellW = w0 / c, cellH = h0 / r;
-            var size = Math.min(cellH * 0.85, 36 * MM);
+            var size = Math.min(cellH * 0.88, 38 * MM);
             while (size > 12 && cellList.slice(0, c * r).some(function (route) {
-                return routeRawWidth(route, size) > cellW * 0.92;
+                return routeWidth(route, size) > cellW * 0.96;
             })) size -= 2;
             var i, x, y, route, st;
             var inset = Math.min(1.4 * MM, cellW * 0.045, cellH * 0.045);
@@ -991,13 +992,8 @@
                     return sum + routeWidth(route, sz) + gapAfter(idx, sz);
                 }, 0);
             }
-            function totalRawW(sz) {
-                return list.reduce(function (sum, route, idx) {
-                    return sum + routeRawWidth(route, sz) + gapAfter(idx, sz);
-                }, 0);
-            }
-            while (size > 12 && totalRawW(size) +
-                   (note ? 6 * MM + noteW : 0) > gw - 10 * MM) size -= 1;
+            while (size > 12 && totalW(size) +
+                   (note ? 6 * MM + noteW : 0) > gw - 6 * MM) size -= 1;
             var routesW = totalW(size);
             var startX = cx - (routesW + (note ? 6 * MM + noteW : 0)) / 2;
             var cap = capOf(size);
@@ -1091,7 +1087,7 @@
             if (list.length) {
                 var bigSize = 72 * MM;
                 while (bigSize > 12 &&
-                       routeRawWidth(list[0], bigSize) > gw * 0.92) bigSize -= 2;
+                       routeWidth(list[0], bigSize) > gw * 0.96) bigSize -= 2;
                 /* 1×1 底色同樣不貼格線、四邊露白 */
                 if (cellStyle(list[0]).bg !== "#ffffff") {
                     var bigInset = Math.min(1.4 * MM, gw * 0.045, gh * 0.045);
@@ -1195,7 +1191,34 @@
         var tc = val("signTc").trim();
         var enFam = "'Liberation Sans',Arial,sans-serif";
         var tcFam = "'Noto Sans TC',sans-serif";
-        var enSize = 9 * MM, tcSize = 10.5 * MM, gap = en && tc ? 7 * MM : 0;
+        /* 站名加大，中英以實際字形高度一致（Lo 2026-12-31）：
+           英文大寫字高與中文整字高同為 9.2mm，不再用英文
+           9mm／中文 10.5mm 字級令英文明顯矮一截。長站名先
+           橫向壓窄保留高度，壓至 72% 仍放不下才同步縮細，
+           中英高度始終一致。 */
+        var targetGlyphH = 9.2 * MM, gap = en && tc ? 7 * MM : 0;
+        function glyphBox(sample, size, weight, fam, fallbackAsc, fallbackDesc) {
+            var prev = ctx.textBaseline;
+            ctx.textBaseline = "alphabetic";
+            ctx.font = weight + " " + size + "px " + fam;
+            var m = ctx.measureText(sample);
+            ctx.textBaseline = prev;
+            var asc = m.actualBoundingBoxAscent;
+            var desc = m.actualBoundingBoxDescent;
+            if (!(asc >= size * 0.45 && asc <= size * 1.05))
+                asc = size * fallbackAsc;
+            if (!(desc >= 0 && desc <= size * 0.35))
+                desc = size * fallbackDesc;
+            return { asc: asc, desc: desc, height: asc + desc };
+        }
+        function sizeForGlyphH(sample, weight, fam, fallbackAsc, fallbackDesc) {
+            var probe = 100;
+            var box = glyphBox(sample, probe, weight, fam,
+                fallbackAsc, fallbackDesc);
+            return targetGlyphH * probe / box.height;
+        }
+        var enSize = sizeForGlyphH("M", "400", enFam, 0.729, 0);
+        var tcSize = sizeForGlyphH("站", "500", tcFam, 0.88, 0.12);
         function nameWidth() {
             var w = gap;
             if (en) {
@@ -1208,22 +1231,34 @@
             }
             return w;
         }
-        while ((enSize > 10 || tcSize > 10) && nameWidth() > fw - 14 * MM) {
-            enSize -= 1; tcSize -= 1;
+        var naturalW = nameWidth(), availW = fw - 10 * MM;
+        var nameCondense = Math.min(1, availW / Math.max(1, naturalW));
+        if (nameCondense < 0.72) {
+            var shrink = availW / (0.72 * naturalW);
+            enSize *= shrink; tcSize *= shrink; gap *= shrink;
+            naturalW = nameWidth();
+            nameCondense = 0.72;
         }
-        var startX = cx - nameWidth() / 2;
+        var startX = cx - naturalW * nameCondense / 2;
         var nameY = fy + topH + stripH + nameH / 2;
         ctx.fillStyle = "#111111";
-        ctx.textAlign = "left"; ctx.textBaseline = "middle";
+        ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+        ctx.save();
+        ctx.translate(startX, nameY);
+        ctx.scale(nameCondense, 1);
+        var nameX = 0;
         if (en) {
+            var enBox = glyphBox("M", enSize, "400", enFam, 0.729, 0);
             ctx.font = "400 " + enSize + "px " + enFam;
-            ctx.fillText(en, startX, nameY);
-            startX += ctx.measureText(en).width + gap;
+            ctx.fillText(en, nameX, (enBox.asc - enBox.desc) / 2);
+            nameX += ctx.measureText(en).width + gap;
         }
         if (tc) {
+            var tcBox = glyphBox("站", tcSize, "500", tcFam, 0.88, 0.12);
             ctx.font = "500 " + tcSize + "px " + tcFam;
-            ctx.fillText(tc, startX, nameY);
+            ctx.fillText(tc, nameX, (tcBox.asc - tcBox.desc) / 2);
         }
+        ctx.restore();
         setGroup("水晶外框");
         ctx.strokeStyle = "#7d939e"; ctx.lineWidth = 2;
         ctx.strokeRect(fx, fy, fw, totalH);
