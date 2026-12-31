@@ -65,7 +65,9 @@
        站名鐵牌共用。合併一張保留作選項。 */
     var setMode = false, signs = [], activeSign = 0, poleRecords = [];
     /* 站牌款式與類型分開（Lo 2026-12-31）：款式經典紅鐵牌／
-       水晶站柱，類型巴士站／總站／落客（多）／落客（個別）／大數字。
+       水晶站柱，類型巴士站／總站／落客（多）／落客（個別）。
+       巴士站揀格數 1×1 即中間白色內容區置中一個大路線號
+       （Lo 2026-12-31：有 1×1 後移除獨立「大數字」類型）。
        揀定水晶後，搜尋站柱、套裝切換、改類型、重新拆牌都不跳回
        經典，要手動下拉先轉款；並記住上次款式。 */
     var currentStyle = "classic";
@@ -75,7 +77,10 @@
     } catch (e) {}
     function isCrystal() { return currentStyle === "crystal"; }
     var KIND_NAMES = { stop: "巴士站", terminus: "總站",
-        alighting: "落客站", "alighting-route": "落客站", big: "大數字" };
+        alighting: "落客站", "alighting-route": "落客站" };
+    function isOneByOne() {
+        return val("signType") === "stop" && val("signCols") === "1x1";
+    }
     function makeSign(kind, routeList, destTc, destEn, note) {
         return { kind: kind, routes: routeList.slice(),
             destTc: destTc || "", destEn: destEn || "", note: note || "",
@@ -185,14 +190,15 @@
         activeSign = i;
         var s = signs[i];
         document.getElementById("signType").value =
-            s.kind === "crystal" ? "stop" : s.kind;
+            (s.kind === "crystal" || s.kind === "big") ? "stop" : s.kind;
         document.getElementById("signRoutes").value = s.routes.join(
             ((s.kind === "alighting-route" && s.routes.length <= 3) ||
              (s.kind === "terminus" && s.shared)) ? ", " : "\n");
         document.getElementById("signDestTc").value = s.destTc;
         document.getElementById("signDestEn").value = s.destEn;
         document.getElementById("signRouteNote").value = s.note;
-        document.getElementById("signCols").value = s.cols || "0";
+        document.getElementById("signCols").value =
+            s.kind === "big" ? "1x1" : (s.cols || "0");
         originChoices = []; selectedOrigin = 0;
         autoNotePrefill = s.note === "特別班次";
         splitMode = !!s.split && s.kind === "stop";
@@ -733,7 +739,8 @@
            成組置中。款式與類型分開：中間白色內容格仿照經典紅鐵牌
            各類型重現——一般路線格、落客站（多路線）一大格落客字、
            落客站（個別）上格路線（1–3 條同行、4–18 條上格格仔）
-           下格落客字、總站上格路線下格往目的地、大數字置中。
+           下格落客字、總站上格路線下格往目的地；
+           巴士站揀 1×1 置中一個大路線號。
            格數組合與紅鐵牌一致：1–4 條 2×2、5–8 條 3×3、
            9–13 條 4×4、14–20 條4×5、21–30 條6×5，
            手動格數及分拆兩張同樣適用，不再限九宮格最多 12 條。
@@ -742,8 +749,9 @@
         var topH = 190 * MM, stripH = 8 * MM, nameH = 22 * MM;
         var totalH = topH + stripH + nameH;
         var shared = kind === "terminus" && isSharedTerminus();
+        var oneByOne = kind === "stop" && val("signCols") === "1x1" && !splitMode;
         var single = kind === "alighting" || kind === "alighting-route" ||
-            kind === "big" || (kind === "terminus" &&
+            oneByOne || (kind === "terminus" &&
             (list.length <= 1 || shared));
         var manual = (!single && !splitMode)
             ? /^(\d+)x(\d+)$/.exec(val("signCols")) : null;
@@ -761,7 +769,7 @@
         }
         var gridAutoText = document.getElementById("signGridAutoText");
         if (gridAutoText) gridAutoText.textContent =
-            kind === "big" ? "大數字類型：水晶白色內容格只顯示一個大路線號。" :
+            oneByOne ? "手動：1×1・白色內容格只顯示一個大路線號。" :
             kind === "alighting" ? "一大格固定（落客站多路線）。" :
             kind === "alighting-route" && aGrid
                 ? "上格自動格仔（最多 6×3），下格落客字不退讓。" :
@@ -772,8 +780,9 @@
             "自動：" + cols + "×" + rows + "・" + list.length + " 條路線";
         var status = document.getElementById("signGridStatus");
         if (status) {
-            if (kind === "big" && list.length !== 1) {
-                status.textContent = "大數字類型只顯示一個路線號；請只輸入一條路線。";
+            if (oneByOne && list.length > 1) {
+                status.textContent = "警告：1×1 只可顯示 1 條路線，現有 " +
+                    list.length + " 條；請只輸入一條路線，或改用較大格數組合。";
             } else if (!single && list.length > cols * rows) {
                 status.textContent = "警告：" + (splitMode ? "本張" : "") +
                     cols + "×" + rows + " 只可顯示 " + (cols * rows) +
@@ -795,7 +804,7 @@
                     " 條路線同行顯示，字級會縮細；如目的地不同，請改為每行一條或分開製作。";
             } else if (kind === "stop" && !list.length) {
                 status.textContent = "水晶站柱請先輸入路線號。";
-            } else if (kind !== "alighting" && list.length && !routeColorsReady) {
+            } else if (kind !== "alighting" && !oneByOne && list.length && !routeColorsReady) {
                 status.textContent = "隧道底色資料載入中或載入失敗；" +
                     "未載入前經隧道路線暫以純白格顯示。";
             } else status.textContent = "";
@@ -1040,7 +1049,7 @@
             else drawShared(gy, gh / 2);
             drawLower(["落 客 站"], ["ALIGHTING ONLY"],
                 gy + gh / 2, gh / 2, 20 * MM, 12 * MM);
-        } else if (kind === "big") {
+        } else if (oneByOne) {
             if (list.length) {
                 var bigSize = 72 * MM;
                 while (bigSize > 12 &&
@@ -1183,7 +1192,7 @@
         var list = sheetRoutes(sheet);
         var signKind = val("signType");
         var terminus = signKind === "terminus";
-        var big = signKind === "big";
+        var oneByOne = signKind === "stop" && val("signCols") === "1x1" && !splitMode;
         var sharedTerminus = isSharedTerminus();
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, W, H);
@@ -1220,20 +1229,20 @@
            21–29 條跟 30 條例子用6×5；
            超過 30 條不靜默截走，顯示警告要分拆。 */
         function autoGrid(count) {
-            if (big || signKind === "alighting" || signKind === "alighting-route") return [1, 1];
+            if (oneByOne || signKind === "alighting" || signKind === "alighting-route") return [1, 1];
             if (sharedTerminus) return [1, 1];
             if (count <= 1) return terminus ? [1, 1] : [2, 2];
             return gridForCount(count);
         }
         var manual = splitMode ? null : /^(\d+)x(\d+)$/.exec(val("signCols"));
-        var grid = (manual && !big && !sharedTerminus && signKind !== "alighting" && signKind !== "alighting-route")
+        var grid = (manual && !sharedTerminus && signKind !== "alighting" && signKind !== "alighting-route")
             ? [parseInt(manual[1], 10), parseInt(manual[2], 10)]
             : autoGrid(list.length);
         var cols = grid[0], rows = grid[1];
         var gridAutoText = document.getElementById("signGridAutoText");
         if (gridAutoText) {
-            gridAutoText.textContent = big
-                ? "大數字類型：白色內容區只顯示一個大路線號。"
+            gridAutoText.textContent = oneByOne
+                ? "手動：1×1・白色內容區只顯示一個大路線號。"
                 : signKind === "alighting-route" && list.length > 3
                 ? "上格自動格仔（最多 6×3），下格落客字不退讓。"
                 : (signKind === "alighting" || signKind === "alighting-route" || sharedTerminus)
@@ -1247,9 +1256,7 @@
         var status = document.getElementById("signGridStatus");
         if (status) {
             var capacity = cols * rows;
-            if (big && list.length !== 1) {
-                status.textContent = "大數字類型只顯示一個路線號；請只輸入一條路線。";
-            } else if (!sharedTerminus && signKind !== "alighting" && signKind !== "alighting-route" && list.length > capacity) {
+            if (!sharedTerminus && signKind !== "alighting" && signKind !== "alighting-route" && list.length > capacity) {
                 status.textContent = "警告：" + (splitMode ? "本張" : "") +
                     cols + "×" + rows + " 只可顯示 " +
                     capacity + " 條路線，現有 " + list.length +
@@ -1268,7 +1275,7 @@
             } else if (sharedTerminus && list.length > 3) {
                 status.textContent = "提示：共享總站牌現有 " + list.length +
                     " 條路線同行顯示，字級會縮細；如目的地不同，請改為每行一條或分開製作。";
-            } else if (signKind !== "alighting" && list.length && !routeColorsReady) {
+            } else if (signKind !== "alighting" && !oneByOne && list.length && !routeColorsReady) {
                 status.textContent = "隧道底色資料載入中或載入失敗；" +
                     "未載入前經隧道路線暫以純白格顯示。";
             } else {
@@ -1291,7 +1298,7 @@
            標題行一條路線用 NO.，多條用 NOS.。 */
         var singleCell = signKind === "alighting-route" ||
             (terminus && (list.length <= 1 || sharedTerminus));
-        var singleTitle = (terminus || big || signKind === "alighting-route") && list.length <= 1;
+        var singleTitle = (terminus || oneByOne || signKind === "alighting-route") && list.length <= 1;
         ctx.font = "400 " + 7 * MM + "px 'Liberation Sans',Arial,sans-serif";
         try { ctx.letterSpacing = (1.2 * MM) + "px"; } catch (e) {}
         ctx.textAlign = "left";
@@ -1326,11 +1333,11 @@
             }
         })();
         setGroup("路線號");
-        if (big) {
-            /* 大數字係經典紅鐵牌其中一種類型（Lo 2026-12-31 更正）：
-               同巴士站／總站／落客站同一圓牌架構、標誌、標題行、
-               兩側字、BUS STOP 同站名鐵牌，只係中間白色內容區
-               置中放置一個大路線號，不畫格線。 */
+        if (oneByOne) {
+            /* 巴士站揀格數 1×1（Lo 2026-12-31 移除獨立大數字類型）：
+               同一圓牌架構、標誌、標題行、兩側字、BUS STOP 同
+               站名鐵牌，中間白色內容區置中放置一個大路線號，
+               不畫格線、不填格底色。 */
             if (list.length) {
                 var bigRoute = list[0];
                 var bigSize = 72 * MM;
@@ -1639,7 +1646,7 @@
             });
         }
         setGroup("路線格");
-        for (var i = 0; (!big && signKind !== "alighting" && !singleCell) && i < cols * rows; i++) {
+        for (var i = 0; (!oneByOne && signKind !== "alighting" && !singleCell) && i < cols * rows; i++) {
             var x = gx + (i % cols) * cellW, y = gy + titleH + Math.floor(i / cols) * cellH;
             var route = list[i];
             setGroup("路線格");
@@ -1826,7 +1833,7 @@
         var uniq = [];
         routes().forEach(function (r) { if (uniq.indexOf(r) < 0) uniq.push(r); });
         var label = document.getElementById("signRouteColorsLabel");
-        if (kind === "alighting" || kind === "big" || !uniq.length) {
+        if (kind === "alighting" || isOneByOne() || !uniq.length) {
             box.hidden = true;
             box.textContent = "";
             if (label) label.hidden = true;
@@ -1906,7 +1913,7 @@
     /* 款式下拉（同路線圖款式切換）＋類型分段掣：款式與類型分開，
        轉款不改類型、改類型不轉款；搜尋站柱、套裝切換、重新拆牌
        都保持目前款式（Lo 2026-12-31），不用手動轉回水晶。
-       水晶現實無寫明巴士站／總站：水晶款收起「總站」「大數字」，
+       水晶現實無寫明巴士站／總站：水晶款收起「總站」，
        一般路線格掣改稱「路線格」（牌面不寫巴士站），落客多／個別
        保留並以水晶款式顯示。套裝內的總站牌在水晶款照以白色內容格
        顯示路線及往目的地，不寫總站字眼。 */
@@ -1940,7 +1947,7 @@
         document.querySelectorAll("[data-sign-type]").forEach(function (btn) {
             var t = btn.getAttribute("data-sign-type");
             btn.setAttribute("aria-pressed", t === kind ? "true" : "false");
-            btn.hidden = isCrystal() && (t === "terminus" || t === "big");
+            btn.hidden = isCrystal() && t === "terminus";
             if (t === "stop") {
                 btn.innerHTML = isCrystal()
                     ? "路線格<small>ROUTES</small>"
@@ -1954,9 +1961,6 @@
         if (!val("signTc").trim() && !val("signEn").trim() &&
             !val("signPole").trim() && !n) {
             return "未有內容：搜尋站柱或手動填入後才可下載。";
-        }
-        if (kind === "big" && n !== 1) {
-            return "大數字類型只顯示一個路線號，請只輸入一條路線，才可下載。";
         }
         if (kind === "stop" && !n) {
             return "請先輸入路線號，才可下載。";
@@ -2004,8 +2008,7 @@
                 : checked.some(function (s) {
                     return ((s.kind === "terminus" ||
                             s.kind === "alighting-route") && !s.routes.length) ||
-                        (s.kind === "big" && s.routes.length !== 1) ||
-                            (s.kind === "stop" && !s.routes.length);
+                        (s.kind === "stop" && !s.routes.length);
                 }) ? "有剔選站牌未輸入路線號，全部下載不可用。"
                 : checked.some(function (s) {
                     return s.kind === "stop" && !s.split && s.routes.length > 30;
@@ -2249,17 +2252,17 @@
         var routesField = document.getElementById("signRoutesField");
         if (routesField) routesField.hidden = kind === "alighting";
         var sortRow = document.getElementById("signSortRow");
-        if (sortRow) sortRow.hidden = kind === "alighting-route" || kind === "alighting" || kind === "big";
+        if (sortRow) sortRow.hidden = kind === "alighting-route" || kind === "alighting" || isOneByOne();
         var gridField = document.getElementById("signGridField");
         if (gridField) gridField.hidden = kind === "alighting-route" ||
-            kind === "alighting" || kind === "big" || isSharedTerminus();
+            kind === "alighting" || isSharedTerminus();
         var label = document.getElementById("signRoutesLabel");
         if (label) label.textContent = kind === "alighting-route" && routes().length > 3
             ? "路線號（每行一條，上格自動格仔顯示）"
             : kind === "alighting-route"
             ? "路線號（與其他路線分享可用逗號分隔，例如 3D, N3D）"
-            : kind === "big"
-            ? "路線號（大數字類型只輸入一條路線）"
+            : isOneByOne()
+            ? "路線號（1×1 只輸入一條路線）"
             : isCrystal() && kind === "stop"
             ? "路線號（水晶站柱，格數組合跟經典紅鐵牌一致；格底色自動判定，可逐條更改）"
             : kind === "terminus"
@@ -2267,7 +2270,7 @@
             : "路線號（每行一條；格底色自動判定，可逐條更改）";
         var routesEl = document.getElementById("signRoutes");
         if (routesEl) routesEl.rows =
-            (kind === "alighting-route" && routes().length <= 3) || kind === "big" ? 2 : 6;
+            (kind === "alighting-route" && routes().length <= 3) || isOneByOne() ? 2 : 6;
         var count = document.getElementById("signRouteCount");
         if (count) {
             var n = routes().length;
@@ -2743,7 +2746,6 @@
     function unitFileName(unit, ext) {
         var s = signs[unit.sign];
         var tag = s.kind === "terminus" ? "terminus-" + s.routes.join("-")
-            : s.kind === "big" ? "big-" + (s.routes[0] || "")
             : s.kind === "stop" ? "bus-stop"
             : "alighting" + (s.routes.length === 1 ? "-" + s.routes[0] : "");
         return signFileBase() + "-" + String(unit.sign + 1).padStart(2, "0") +
