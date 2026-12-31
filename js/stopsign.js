@@ -735,7 +735,7 @@
            落客站（個別）上格路線（1–3 條同行、4–18 條上格格仔）
            下格落客字、總站上格路線下格往目的地、大數字置中。
            格數組合與紅鐵牌一致：1–4 條 2×2、5–8 條 3×3、
-           9–13 條 4×4、14–20 條橫4×直5、21–30 條橫6×直5，
+           9–13 條 4×4、14–20 條4×5、21–30 條6×5，
            手動格數及分拆兩張同樣適用，不再限九宮格最多 12 條。
            紙上立體感以漸變、斜反光、厚度邊、投影及四角螺絲模擬。 */
         var fx = 10 * MM, fy = 20 * MM, fw = 190 * MM;
@@ -764,20 +764,19 @@
             kind === "big" ? "大數字類型：水晶白色內容格只顯示一個大路線號。" :
             kind === "alighting" ? "一大格固定（落客站多路線）。" :
             kind === "alighting-route" && aGrid
-                ? "上格自動格仔（最多橫6×直3），下格落客字不退讓。" :
+                ? "上格自動格仔（最多 6×3），下格落客字不退讓。" :
             single ? "一大格固定。" :
-            splitMode ? "分拆兩張：每張按其路線數目自動判定格數，本張橫" +
-                cols + "×直" + rows + "（" + list.length + " 條路線）。" :
-            manual ? "手動格數：橫" + cols + "×直" + rows + "。" :
-            "自動判定（與經典紅鐵牌一致）：橫" + cols + "×直" + rows +
-                "（" + list.length + " 條路線）。";
+            splitMode ? "分拆兩張：本張 " +
+                cols + "×" + rows + "・" + list.length + " 條路線。" :
+            manual ? "手動：" + cols + "×" + rows :
+            "自動：" + cols + "×" + rows + "・" + list.length + " 條路線";
         var status = document.getElementById("signGridStatus");
         if (status) {
             if (kind === "big" && list.length !== 1) {
                 status.textContent = "大數字類型只顯示一個路線號；請只輸入一條路線。";
             } else if (!single && list.length > cols * rows) {
                 status.textContent = "警告：" + (splitMode ? "本張" : "") +
-                    "橫" + cols + "×直" + rows + " 只可顯示 " + (cols * rows) +
+                    cols + "×" + rows + " 只可顯示 " + (cols * rows) +
                     " 條路線，現有 " + list.length + " 條，未顯示 " +
                     (list.length - cols * rows) + " 條。請" +
                     (splitMode ? "移去另一張" : "分拆成多張站牌") +
@@ -1211,14 +1210,14 @@
         }
         /* 白格區欄數按路線數目判定（Lo 2026-12-29 提供可見例子）：
            總站 1 條一大格；中途站 1 條及 2–4 條 2×2；
-           5–7 條 3×3；8 條見過 3×3 及橫 4×直 3，自動用 3×3，
-           手動可揀橫 4×直 3；9、10、12、13 條 4×4；
-           11 條兩種都見過，自動用 4×4，手動可揀橫 4×直 3；
-           16、18、20 條橫 4×直 5；
-           昔日栢麗購物大道 30 條曾用橫 6×直 5，其後分拆為
-           18 條橫 4×直 5 及 12 條 4×4 兩塊站牌。
-           未有例子的 14、15、17、19 條跟 16、18、20 條用橫 4×直 5，
-           21–29 條跟 30 條例子用橫 6×直 5；
+           5–7 條 3×3；8 條見過 3×3 及4×3，自動用 3×3，
+           手動可揀4×3；9、10、12、13 條 4×4；
+           11 條兩種都見過，自動用 4×4，手動可揀4×3；
+           16、18、20 條4×5；
+           昔日栢麗購物大道 30 條曾用6×5，其後分拆為
+           18 條4×5 及 12 條 4×4 兩塊站牌。
+           未有例子的 14、15、17、19 條跟 16、18、20 條用4×5，
+           21–29 條跟 30 條例子用6×5；
            超過 30 條不靜默截走，顯示警告要分拆。 */
         function autoGrid(count) {
             if (big || signKind === "alighting" || signKind === "alighting-route") return [1, 1];
@@ -1236,15 +1235,14 @@
             gridAutoText.textContent = big
                 ? "大數字類型：白色內容區只顯示一個大路線號。"
                 : signKind === "alighting-route" && list.length > 3
-                ? "上格自動格仔（最多橫6×直3），下格落客字不退讓。"
+                ? "上格自動格仔（最多 6×3），下格落客字不退讓。"
                 : (signKind === "alighting" || signKind === "alighting-route" || sharedTerminus)
                 ? "一大格固定。"
                 : splitMode
-                    ? "分拆兩張：每張按其路線數目自動判定格數，本張橫" + cols +
-                      "×直" + rows + "（" + list.length + " 條路線）。"
-                    : (manual ? "手動格數：橫" + cols + "×直" + rows + "。"
-                              : "自動判定：橫" + cols + "×直" + rows +
-                                "（" + list.length + " 條路線）。");
+                    ? "分拆兩張：本張 " + cols +
+                      "×" + rows + "・" + list.length + " 條路線。"
+                    : (manual ? "手動：" + cols + "×" + rows
+                              : "自動：" + cols + "×" + rows + "・" + list.length + " 條路線");
         }
         var status = document.getElementById("signGridStatus");
         if (status) {
@@ -1253,7 +1251,7 @@
                 status.textContent = "大數字類型只顯示一個路線號；請只輸入一條路線。";
             } else if (!sharedTerminus && signKind !== "alighting" && signKind !== "alighting-route" && list.length > capacity) {
                 status.textContent = "警告：" + (splitMode ? "本張" : "") +
-                    "橫" + cols + "×直" + rows + " 只可顯示 " +
+                    cols + "×" + rows + " 只可顯示 " +
                     capacity + " 條路線，現有 " + list.length +
                     " 條，未顯示 " + (list.length - capacity) +
                     " 條。請" + (splitMode ? "移去另一張" : "分拆成多張站牌") +
@@ -2056,8 +2054,8 @@
                     : n > 40
                     ? "現有 " + n + " 條路線，必須分拆兩張；兩張仍會較密（每張超過 20 條），如要跟官方每張不超過 20 條，建議分多張。自動按目的地大方向分組，可手動移組。"
                     : n > 30
-                    ? "現有 " + n + " 條路線，超過一張橫6×直5／橫5×直6 的 30 格，必須分拆兩張。自動按目的地大方向分組，通宵線跟目的地，不平均分；分拆後可手動移組。"
-                    : "路線較多（" + n + " 條），建議分拆兩張，格仔較大較易讀。自動按目的地大方向分組，通宵線跟目的地，不平均分；亦可維持一張橫6×直5 或橫5×直6。";
+                    ? "現有 " + n + " 條路線，超過一張 6×5／5×6 的 30 格，必須分拆兩張。自動按目的地大方向分組，通宵線跟目的地，不平均分；分拆後可手動移組。"
+                    : "路線較多（" + n + " 條），建議分拆兩張，格仔較大較易讀。自動按目的地大方向分組，通宵線跟目的地，不平均分；亦可維持一張 6×5 或 5×6。";
                 var keep = document.getElementById("signSplitKeep");
                 if (keep) keep.hidden = n > 30;
             }
@@ -2070,7 +2068,7 @@
                     var g = gridForCount(Math.max(1, splitGroups[idx].length));
                     document.getElementById("signSplitTitle" + (idx + 1)).textContent =
                         (idx === 0 ? "第一張" : "第二張") + "・" + splitLabels[idx] +
-                        "・" + splitGroups[idx].length + " 條・橫" + g[0] + "×直" + g[1];
+                        "・" + splitGroups[idx].length + " 條・" + g[0] + "×" + g[1];
                     var box = document.getElementById("signSplitGroup" + (idx + 1));
                     box.textContent = "";
                     splitGroups[idx].forEach(function (route) {
