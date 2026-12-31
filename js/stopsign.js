@@ -846,20 +846,21 @@
            （+1.5/+2mm）約 83mm，仍在圓內，四邊留紅邊。 */
         var gw = 128 * MM, gx = cx - gw / 2;
         var gy = fy + 48 * MM, gh = 96 * MM;
-        /* 標誌按原版放大並貼近白格（Lo 2026-12-31）：闊 88mm、
-           底邊距白格上邊 2mm；左右上角距圓心約 85.6mm，
-           盡量接近紅圓外框但不超出。與白格一樣以右下投影
+        /* 標誌按 Lo 2026-12-31 指示由 88mm 縮細 10% 至
+           79.2mm，並維持原來中間點：原中心位於白格上邊
+           以上 2mm 加原高度一半。與白格一樣以右下投影
            營造浮空感。 */
         setGroup("標誌");
         if (logo) {
-            var lw = 88 * MM, lh = lw * 49 / 177;
+            var lw = 79.2 * MM, lh = lw * 49 / 177;
+            var logoCy = gy - 2 * MM - (88 * MM * 49 / 177) / 2;
             ctx.save();
             ctx.shadowColor = "rgba(0,0,0,0.35)";
             ctx.shadowBlur = 1.2 * MM;
             ctx.shadowOffsetX = 1.5 * MM;
             ctx.shadowOffsetY = 2 * MM;
             ctx.drawImage(logo, 0, 0, 177, 49,
-                cx - lw / 2, gy - 2 * MM - lh, lw, lh);
+                cx - lw / 2, logoCy - lh / 2, lw, lh);
             ctx.restore();
         }
         setGroup("水晶路線格陰影");
