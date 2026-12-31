@@ -914,9 +914,10 @@
             return (asc >= size * 0.55 && asc <= size * 0.90)
                 ? asc : size * 0.72;
         }
-        /* 路線格仔：底色滿格填到格線、不露白（Lo 2026-12-31）。
-           先填滿每格底色（向外多填 1px 藏在格線下，避免縮放
-           抗鋸齒露出白縫），再畫路線號，最後才畫格線。 */
+        /* 路線格仔：底色不貼格線、四邊露白（Lo 2026-12-31
+           澄清「唔要貼格線，要露白底」）。色格內縮與經典款
+           一致：min(1.4mm, 格闊 4.5%, 格高 4.5%)，白邊在
+           格線內側清楚可見；普通白底路線不畫色格。 */
         function drawCells(cellList, x0, y0, w0, h0, c, r) {
             var cellW = w0 / c, cellH = h0 / r;
             var size = Math.min(cellH * 0.85, 36 * MM);
@@ -924,13 +925,19 @@
                 return routeRawWidth(route, size) > cellW * 0.92;
             })) size -= 2;
             var i, x, y, route, st;
+            var inset = Math.min(1.4 * MM, cellW * 0.045, cellH * 0.045);
             for (i = 0; i < c * r; i++) {
                 x = x0 + (i % c) * cellW;
                 y = y0 + Math.floor(i / c) * cellH;
                 route = cellList[i];
                 setGroup("水晶路線格");
-                ctx.fillStyle = route ? cellStyle(route).bg : "#ffffff";
-                ctx.fillRect(x - 1, y - 1, cellW + 2, cellH + 2);
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(x, y, cellW, cellH);
+                if (route && cellStyle(route).bg !== "#ffffff") {
+                    ctx.fillStyle = cellStyle(route).bg;
+                    ctx.fillRect(x + inset, y + inset,
+                        cellW - inset * 2, cellH - inset * 2);
+                }
             }
             for (i = 0; i < c * r; i++) {
                 route = cellList[i];
@@ -951,10 +958,10 @@
                 ctx.strokeRect(x, y, cellW, cellH);
             }
         }
-        /* 同行共享路線（總站共享／個別落客 1–3 條）：水晶款底色
-           滿格不露白（Lo 2026-12-31）——上格按路線佔位比例分段，
-           每段底色填滿上格全高及整段闊度，路線號置中段內；
-           右方附加字仍在白底黑字。 */
+        /* 同行共享路線（總站共享／個別落客 1–3 條）：仿經典款，
+           每條只畫包住路線號的色格，色格不貼格線、四邊露白
+           （Lo 2026-12-31 澄清），細逗號在色格外白位不踏底色，
+           右方附加字在白底黑字。 */
         function drawShared(areaTop, areaH) {
             if (!list.length) return;
             var note = ((document.getElementById("signRouteNote") || {}).value || "").trim();
@@ -992,23 +999,20 @@
             while (size > 12 && totalRawW(size) +
                    (note ? 6 * MM + noteW : 0) > gw - 10 * MM) size -= 1;
             var routesW = totalW(size);
-            var noteReserve = note ? 6 * MM + noteW + 5 * MM : 0;
-            var regionW = gw - noteReserve;
-            var startX = gx + (regionW - routesW) / 2;
+            var startX = cx - (routesW + (note ? 6 * MM + noteW : 0)) / 2;
             var cap = capOf(size);
             var baseline = areaTop + areaH / 2 + cap / 2;
-            /* 分段滿格底色：段界按各路線佔位比例分配上格闊度，
-               每段填滿全高；多填 1px 藏在段界／外框線下不露白。 */
-            var segX = gx;
+            var boxX = startX;
             list.forEach(function (route, idx) {
-                var share = (routeWidth(route, size) + gapAfter(idx, size)) /
-                    Math.max(1, routesW);
-                var segW = idx === list.length - 1
-                    ? gx + regionW - segX : regionW * share;
-                setGroup("水晶路線格");
-                ctx.fillStyle = cellStyle(route).bg;
-                ctx.fillRect(segX - 1, areaTop - 1, segW + 2, areaH + 2);
-                segX += segW;
+                var bw = routeWidth(route, size);
+                var st = cellStyle(route);
+                if (st.bg !== "#ffffff") {
+                    setGroup("水晶路線格");
+                    ctx.fillStyle = st.bg;
+                    ctx.fillRect(boxX - 4 * MM, baseline - cap - 2.5 * MM,
+                        bw + 8 * MM, cap + 5 * MM);
+                }
+                boxX += bw + gapAfter(idx, size);
             });
             var drawX = startX;
             list.forEach(function (route, idx) {
@@ -1017,7 +1021,7 @@
                 drawRoute(route, drawX + w / 2, baseline, w + 4 * MM,
                     size, cellStyle(route).fg, 1, size, crystalRouteOpts);
                 if (idx < list.length - 1) {
-                    ctx.fillStyle = cellStyle(route).fg;
+                    ctx.fillStyle = "#111111";
                     ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
                     ctx.font = "700 " + Math.round(size * 0.34) + "px " + routeFam;
                     var pp = cellStyle(route).bg === "#ffffff" ? 0 : 4 * MM;
@@ -1031,7 +1035,7 @@
                 ctx.textAlign = "left"; ctx.textBaseline = "middle";
                 ctx.font = "700 " + nWrap.size + "px 'Noto Sans TC',sans-serif";
                 nWrap.lines.forEach(function (line, li) {
-                    ctx.fillText(line, gx + regionW + 6 * MM,
+                    ctx.fillText(line, startX + routesW + 6 * MM,
                         areaTop + areaH / 2 +
                         (li - (nWrap.lines.length - 1) / 2) * nWrap.size * 1.25);
                 });
@@ -1088,10 +1092,14 @@
                 var bigSize = 72 * MM;
                 while (bigSize > 12 &&
                        routeRawWidth(list[0], bigSize) > gw * 0.92) bigSize -= 2;
-                /* 1×1 底色滿格不露白 */
-                setGroup("水晶路線格");
-                ctx.fillStyle = cellStyle(list[0]).bg;
-                ctx.fillRect(gx - 1, gy - 1, gw + 2, gh + 2);
+                /* 1×1 底色同樣不貼格線、四邊露白 */
+                if (cellStyle(list[0]).bg !== "#ffffff") {
+                    var bigInset = Math.min(1.4 * MM, gw * 0.045, gh * 0.045);
+                    setGroup("水晶路線格");
+                    ctx.fillStyle = cellStyle(list[0]).bg;
+                    ctx.fillRect(gx + bigInset, gy + bigInset,
+                        gw - bigInset * 2, gh - bigInset * 2);
+                }
                 setGroup("路線號");
                 drawRoute(list[0], cx, gy + gh / 2 + capOf(bigSize) / 2,
                     gw, bigSize, cellStyle(list[0]).fg, 0.96, bigSize,
