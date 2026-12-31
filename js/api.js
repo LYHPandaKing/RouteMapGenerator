@@ -150,44 +150,65 @@ const KmbApi = (() => {
 /* ---------- 其他巴士公司（城巴／嶼巴）開放數據 ---------- */
 const BusApi = (() => {
     const caches = {};
-    /* 除夕特別線網站保存版：獨立資料檔，不放入每日快照，
-       營辦商下架後仍可搜尋及載入站序。 */
+    /* 除夕特別線及改道網站保存版：獨立資料檔，不放入每日
+       快照，營辦商下架／道路解封後仍可搜尋及載入站序。
+       兩檔同一格式合併；每條路線帶自己嘅 id／label，
+       direction 可有 key 區分同時段多個版本。 */
     let specialPromise = null;
     function loadSpecialRoutes() {
         if (!specialPromise) {
-            specialPromise = fetchWithTimeout(
-                "assets/special-routes.json?v=465", 15000)
-                .then(r => { if (!r.ok) throw new Error("special " + r.status); return r.json(); })
+            const load = file => fetchWithTimeout(file, 15000)
+                .then(r => { if (!r.ok) throw new Error(file + " " + r.status); return r.json(); })
                 .then(d => (d && Array.isArray(d.routes)) ? d : null)
                 .catch(() => null);
+            specialPromise = Promise.all([
+                load("assets/special-routes.json?v=465"),
+                load("assets/diversion-routes.json?v=482")
+            ]).then(files => {
+                const routes = [];
+                for (const d of files) {
+                    if (!d) continue;
+                    for (const r of d.routes)
+                        routes.push({ ...r, _id: d.id, _label: d.label });
+                }
+                return routes.length ? { routes } : null;
+            });
         }
         return specialPromise;
     }
     async function specialVariants(company, routeNo) {
         const data = await loadSpecialRoutes();
         if (!data) return [];
-        const route = data.routes.find(r => r.company === company &&
+        const matched = data.routes.filter(r => r.company === company &&
             String(r.route).toUpperCase() === routeNo);
-        if (!route) return [];
-        return route.directions.map(d => ({
+        return matched.flatMap(route => route.directions.map(d => ({
             bound: d.bound,
-            service_type: `${data.id}-${d.bound}`,
-            pairId: data.id,
+            service_type: `${route._id}-${d.key || d.bound}`,
+            pairId: `${route._id}-${d.pair || ""}`,
             orig_tc: d.orig_tc, orig_en: d.orig_en,
             dest_tc: d.dest_tc, dest_en: d.dest_en,
             circular: !!d.circular,
             loop_tc: d.loop_tc || "", loop_en: d.loop_en || "",
-            regionLabel: data.label || "特別線（網站保存）",
+            regionLabel: d.label || route._label || "特別線（網站保存）",
             archivedSpecial: true
-        }));
+        })));
     }
     async function specialStops(company, routeNo, bound, serviceType) {
         const data = await loadSpecialRoutes();
-        if (!data || !String(serviceType || "").startsWith(data.id + "-"))
-            return null;
-        const route = data.routes.find(r => r.company === company &&
-            String(r.route).toUpperCase() === routeNo);
-        const dir = route && route.directions.find(d => d.bound === bound);
+        if (!data) return null;
+        const st = String(serviceType || "");
+        const candidates = data.routes.filter(r => r.company === company &&
+            String(r.route).toUpperCase() === routeNo &&
+            st.startsWith(r._id + "-"));
+        if (!candidates.length) return null;
+        const key = st.slice(candidates[0]._id.length + 1);
+        let dir = null;
+        for (const route of candidates) {
+            dir = route.directions.find(d =>
+                (d.key || d.bound) === key && d.bound === bound);
+            if (dir) break;
+        }
+        if (!dir) dir = candidates[0].directions.find(d => d.bound === bound);
         if (!dir) return [];
         return dir.stops.map(st => {
             const coord = normalizeStopCoord(st[3], st[4]);
