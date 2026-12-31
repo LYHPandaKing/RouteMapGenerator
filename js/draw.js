@@ -2314,6 +2314,7 @@ function ncEntries(project) {
         const inFullLoop = inStops.length > 2 &&
             sameStop(inStops[0], inStops[inStops.length - 1]);
         let entries;
+        let loopEntry = null;
         if (!outStops.length) entries = inn.slice();
         else if (!inStops.length || outFullLoop) entries = out.slice();
         else if (inFullLoop && !sameStop(outStops[outStops.length - 1],
@@ -2322,6 +2323,9 @@ function ncEntries(project) {
                兩欄同為全程反向時上面的 outFullLoop 已先取 outbound。 */
             entries = inn.slice();
         } else {
+            /* 分欄存法：去程尾站即用戶／搜尋判定嘅循環點，
+               係權威位置，唔再按站名或中點估。 */
+            loopEntry = outStops[outStops.length - 1];
             entries = out.slice();
             let rest = inn.slice();
             if (sameStop(outStops[outStops.length - 1], inStops[0])) {
@@ -2369,11 +2373,31 @@ function ncEntries(project) {
              ncNameMatches(top.tc, stops[stops.length - 1]?.tc))
             ? top : first ? { tc: first.tc || top.tc || "",
                 en: first.en || top.en || "" } : top;
-        /* 循環線面板頂部只顯示清客總站（起點總站），不顯示
-           循環點：例如 10 號頂部為彩雲（循環線），大角咀
-           循環點只在站序中出現。主色亦跟清客總站地區。 */
-        return { entries, origin, dest: origin, direction: "circular",
-            ttSide: "left", warning };
+        /* 循環線頂部目的地跟「您在此」切換，同動態屏原理：
+           未到循環點顯示循環點（大角咀（循環線））；到咗
+           循環點或之後，條線同普通線無異，顯示必須清客嘅
+           最終總站（彩雲，唔加「（循環線）」）。主色維持
+           跟清客總站地區，唔隨切換跳色。 */
+        const finalStops = stopList(entries);
+        let loopIndex = loopEntry
+            ? finalStops.findIndex(e => e === loopEntry) : -1;
+        if (loopIndex <= 0 && loopEntry)
+            loopIndex = finalStops.findIndex((e, i) =>
+                i > 0 && sameStop(e, loopEntry));
+        if (loopIndex <= 0 && finalStops.length > 2 &&
+            typeof splitCircular === "function") {
+            const loopName = bottom.tc &&
+                !ncNameMatches(bottom.tc, origin.tc) ? bottom.tc : "";
+            loopIndex = splitCircular(finalStops, loopName).loopIndex;
+        }
+        const loopStop = loopIndex > 0 ? finalStops[loopIndex] : null;
+        const loopDest = bottom.tc &&
+            !ncNameMatches(bottom.tc, origin.tc)
+            ? bottom
+            : loopStop ? { tc: loopStop.tc || "", en: loopStop.en || "" }
+            : bottom;
+        return { entries, origin, dest: origin, loopDest, loopIndex,
+            direction: "circular", ttSide: "left", warning };
     }
     const pick = dir => {
         const dt = (project.directionTermini || {})[dir] || {};
@@ -3116,14 +3140,27 @@ function drawNightCrystalRouteMap(ctx, project) {
         .replace(/[（(](?:經|不經|via)[^）)]*[）)]/gi, "")
         .replace(/[（(][^）)]*(?:星期|繁忙|特別|班次)[^）)]*[）)]/g, "")
         .trim();
-    const shownDestRaw0 = displayEntry(dest);
+    /* 循環線：未到循環點，頂部係循環點連「（循環線）」；
+       到咗循環點或之後，頂部係最終清客總站，同普通線
+       一樣唔加「（循環線）」（10 號過大角咀後只寫彩雲）。 */
+    const circularBeforeLoop = info.direction === "circular" &&
+        info.loopIndex > 0 && hereIndex < info.loopIndex;
+    const shownDestRaw0 = displayEntry(
+        circularBeforeLoop ? (info.loopDest || dest) : dest);
     const shownDestRaw = { tc: stripVia(shownDestRaw0.tc),
         en: stripVia(shownDestRaw0.en) };
-    const shownDest = info.direction === "circular" &&
-        !/循環線/.test(shownDestRaw.tc || "")
-        ? { tc: `${shownDestRaw.tc || ""}（循環線）`,
-            en: `${shownDestRaw.en || ""} (Circular)` }
-        : shownDestRaw;
+    const shownDest = info.direction !== "circular" ? shownDestRaw
+        : circularBeforeLoop
+        ? { tc: /循環線/.test(shownDestRaw.tc || "")
+                ? shownDestRaw.tc
+                : `${shownDestRaw.tc || ""}（循環線）`,
+            en: /\(circular\)/i.test(shownDestRaw.en || "")
+                ? shownDestRaw.en
+                : `${shownDestRaw.en || ""} (Circular)`.trim() }
+        : { tc: String(shownDestRaw.tc || "")
+                .replace(/[（(]循環線[）)]/g, "").trim(),
+            en: String(shownDestRaw.en || "")
+                .replace(/\(circular\)/gi, "").trim() };
     const destAreaX = M + 268, destAreaW = W - M - 104 - destAreaX;
     ctx.fillStyle = "#ffffff";
     ncDrawTextFit(ctx, shownDest.tc || "", destAreaX + destAreaW / 2,
@@ -3203,6 +3240,24 @@ function drawNightCrystalRouteMap(ctx, project) {
 
     /* 車站列：英文固定中間欄左對齊，中文在左欄，互不重疊 */
     const enX = rightX + stopAreaW * 0.47;
+    /* 地區標籤底色等長：以該線實際顯示標籤中最長者為準，
+       全部統一長度，唔因地區名長短逐個變。 */
+    const labelTcSize0 = Math.min(30, fontTc * 1.35);
+    const labelEnSize0 = Math.min(22, fontTc * 0.95);
+    let uniformLabelW = 0;
+    rows.forEach(r => {
+        if (r.kind !== "label") return;
+        const d = r.district;
+        const labelH0 = Math.min(r.h,
+            Math.max(22, labelTcSize0 * 1.28));
+        setNcFont(ctx, labelTcSize0, "bold");
+        const tcW0 = ctx.measureText(d.tc).width;
+        setNcFont(ctx, labelEnSize0);
+        const enW0 = d.en ? ctx.measureText(d.en).width : 0;
+        uniformLabelW = Math.max(uniformLabelW, Math.min(
+            stopAreaW - 70,
+            28 + tcW0 + (d.en ? 10 + enW0 : 0) + labelH0 / 2));
+    });
     rows.forEach(r => {
         const y = r.y, cy = r.cy;
         if (r.kind === "label") {
@@ -3217,7 +3272,7 @@ function drawNightCrystalRouteMap(ctx, project) {
             const tcW = ctx.measureText(d.tc).width;
             setNcFont(ctx, labelEnSize);
             const enW = d.en ? ctx.measureText(d.en).width : 0;
-            const labelW = Math.min(stopAreaW - 70,
+            const labelW = uniformLabelW || Math.min(stopAreaW - 70,
                 28 + tcW + (d.en ? 10 + enW : 0) + labelH / 2);
             ctx.fillStyle = d.color;
             ctx.beginPath();
@@ -3240,12 +3295,15 @@ function drawNightCrystalRouteMap(ctx, project) {
         const e = displayEntry(r.entry);
         const passed = r.isStop && r.stopIndex < hereIndex;
         if (r.isStop) {
-            /* 原圖白底只比站名字略高（約字高 1.22 倍），
-               行距拉開時白底不跟住變高，綠底間距先係留白 */
+            /* 圖層（Lo 定）：底色 → 紅／灰箭嘴直線 → 白色
+               站名長方格 → 站名 → 向上黑三角 → 紅黃圓。
+               白格右端伸過直線，覆蓋箭嘴身，令紅／灰只喺
+               站與站之間露出；原圖白底只比站名字略高
+               （約字高 1.22 倍），行距拉開時白底不跟住變高。 */
             const bandH = Math.min(r.h * 0.9, fontTc * 1.22);
             ctx.fillStyle = overnight ? "#2b2b2b" : "#ffffff";
             ctx.fillRect(rightX + 26, cy - bandH / 2,
-                stopAreaW - 26 - 44, bandH);
+                lineX + 14 - (rightX + 26), bandH);
         }
         ctx.fillStyle = passed ? "#8a8a8a" : ink;
         const iconType = r.entry.type === "bbi" ? "bbi"
@@ -3269,14 +3327,17 @@ function drawNightCrystalRouteMap(ctx, project) {
             drawIcon(ctx, r.entry.type, lineX - 30, cy,
                 Math.min(26, Math.max(15, unitH * 0.7)));
         if (r.isStop) {
-            ctx.fillStyle = passed ? "#8a8a8a" : "#000";
+            /* 向上黑三角正正喺紅／灰箭嘴正上方（同一中心線）、
+               站名右方，覆蓋喺白色站名底色之上。 */
+            ctx.fillStyle = ink;
             ctx.beginPath();
-            ctx.moveTo(lineX - 17, cy + 7);
-            ctx.lineTo(lineX - 17, cy - 7);
-            ctx.lineTo(lineX - 5, cy);
+            ctx.moveTo(lineX, cy - 8);
+            ctx.lineTo(lineX - 9, cy + 7);
+            ctx.lineTo(lineX + 9, cy + 7);
             ctx.closePath(); ctx.fill();
         }
         if (r.isStop && r.stopIndex === hereIndex) {
+            /* 所在站紅大實心圓＋黃細圓覆蓋喺黑三角之上。 */
             ctx.fillStyle = COL.signRed;
             ctx.beginPath();
             ctx.arc(lineX, cy, 13, 0, Math.PI * 2); ctx.fill();
