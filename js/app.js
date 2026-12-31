@@ -305,6 +305,13 @@ function syncNightCrystalUI() {
     if (!isNight) return;
     if (!APP.project.nightCrystal) APP.project.nightCrystal = {};
     const nc = APP.project.nightCrystal;
+    /* 事件只綁一次，但搜尋／載入會換走成個 project 同
+       nightCrystal 物件；handler 必須喺操作當刻讀現行物件，
+       否則改嘅係舊物件，預覽重繪都唔會變。 */
+    const curNc = () => {
+        if (!APP.project.nightCrystal) APP.project.nightCrystal = {};
+        return APP.project.nightCrystal;
+    };
     const bind = (id, event, fn) => {
         const el = $(id);
         if (el && !el.dataset.ncBound) {
@@ -330,11 +337,11 @@ function syncNightCrystalUI() {
     if (circular) nc.direction = "outbound";
     const dir = bind("ncDirection", "change", e => {
         if (APP.project.layout === "circular") {
-            nc.direction = "outbound";
+            curNc().direction = "outbound";
             e.target.value = "outbound";
             return;
         }
-        nc.direction = e.target.value;
+        curNc().direction = e.target.value;
         generatePreview();
     });
     if (dir) {
@@ -345,8 +352,8 @@ function syncNightCrystalUI() {
     }
     const here = bind("ncHereStop", "change", e => {
         const opt = e.target.selectedOptions[0];
-        nc.hereStopKey = e.target.value;
-        nc.hereIndex = opt ? Number(opt.dataset.index || 0) : 0;
+        curNc().hereStopKey = e.target.value;
+        curNc().hereIndex = opt ? Number(opt.dataset.index || 0) : 0;
         generatePreview();
     });
     if (here && document.activeElement !== here &&
@@ -369,19 +376,19 @@ function syncNightCrystalUI() {
         if (current) here.value = current.key;
     }
     const color = bind("ncMainColor", "change", e => {
-        nc.mainColor = e.target.value;
+        curNc().mainColor = e.target.value;
         generatePreview();
     });
     if (color && document.activeElement !== color)
         color.value = nc.mainColor || "";
     const brand = bind("ncBrand", "change", e => {
-        nc.brand = e.target.value;
+        curNc().brand = e.target.value;
         generatePreview();
     });
     if (brand && document.activeElement !== brand)
         brand.value = nc.brand || "auto";
     const qr = bind("ncQrUrl", "input", e => {
-        nc.qrUrl = e.target.value.trim();
+        curNc().qrUrl = e.target.value.trim();
         schedulePreview();
     });
     if (qr && document.activeElement !== qr) qr.value = nc.qrUrl || "";
@@ -392,18 +399,18 @@ function syncNightCrystalUI() {
             updateStatus("分享連結太長，未能製成可掃 QR；請改用短連結填入 QR 連結欄。", "error");
             return;
         }
-        nc.qrUrl = url;
+        curNc().qrUrl = url;
         if (qr) qr.value = url;
         generatePreview();
     });
     const note = bind("ncNoteText", "input", e => {
-        nc.noteText = e.target.value;
+        curNc().noteText = e.target.value;
         schedulePreview();
     });
     if (note && document.activeElement !== note)
         note.value = nc.noteText || "";
     const labels = bind("ncDistrictLabels", "input", e => {
-        nc.districtLabels = e.target.value;
+        curNc().districtLabels = e.target.value;
         schedulePreview();
     });
     if (labels && document.activeElement !== labels)
