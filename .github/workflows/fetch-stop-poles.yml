@@ -14,16 +14,9 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Fetch KMB stop poles (throttled, 429 stops, stale kept)
         run: python3 tools/fetch_stop_poles.py
-      - name: Commit snapshot if changed
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add assets/stop-poles.json assets/route-sign-colors.json
-          if git diff --cached --quiet; then
-            echo "no change"
-          else
-            git commit -m "Update KMB stop pole and platform code snapshot"
-            git push
-          fi
+      - name: Commit snapshot if changed (diagnostics + rebase on collision)
+        run: bash tools/commit_snapshot.sh "Update KMB stop pole and platform code snapshot" assets/stop-poles.json assets/route-sign-colors.json
