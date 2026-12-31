@@ -3520,7 +3520,17 @@ function renderStopEditorMobile() {
         box.appendChild(list);
     }
     /* 路線圖顯示開關 */
-    box.appendChild(el("div","se-hide-title","路線圖顯示"));
+    const hideTitle = el("div","se-hide-title hide-title-row");
+    hideTitle.appendChild(el("span","","路線圖顯示"));
+    const hideInfoBtn = btn("",()=>{},"hide-info-btn");
+    hideInfoBtn.type = "button";
+    hideInfoBtn.setAttribute("aria-label","路線圖顯示開關說明");
+    hideInfoBtn.setAttribute("aria-expanded","false");
+    hideInfoBtn.setAttribute("aria-controls","hideInfoPanel");
+    hideInfoBtn.title = "開關說明";
+    hideInfoBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16.5"/><circle cx="12" cy="7.8" r="0.6" fill="currentColor"/></svg>';
+    hideTitle.appendChild(hideInfoBtn);
+    box.appendChild(hideTitle);
     const hides = el("div","se-hides");
     [["hideTermini","隱藏首尾總站"],["hideCommaStreet","逗號後街道"],
      ["hideBbiPrefix","轉車站前綴"],["hideParenSupplement","括號補充"],
@@ -3875,3 +3885,53 @@ function renderRouteSettingsMobile() {
 window.addEventListener("resize", () => {
     if (window.innerWidth <= 980) renderRouteSettingsMobile();
 });
+
+/* 「路線圖顯示」大 i 提示（Lo 2027-01-01）：電腦 hover／鍵盤
+   focus 即顯示，手機點按開關；點按可釘住面板慢慢睇，
+   再點 i、點面板外或按 Esc 關閉。面板內容喺 routemap.html。 */
+(function setupHideInfo() {
+    const panel = document.getElementById("hideInfoPanel");
+    if (!panel) return;
+    let hover = false, pinned = false, hideTimer = null;
+    const sync = () => {
+        const open = hover || pinned;
+        panel.hidden = !open;
+        document.querySelectorAll(".hide-info-btn").forEach(b =>
+            b.setAttribute("aria-expanded", open ? "true" : "false"));
+    };
+    const inZone = t => t && t.closest &&
+        (t.closest(".hide-info-btn") || t.closest("#hideInfoPanel"));
+    document.addEventListener("mouseover", e => {
+        if (!inZone(e.target)) return;
+        clearTimeout(hideTimer); hover = true; sync();
+    });
+    document.addEventListener("mouseout", e => {
+        if (!inZone(e.target) || inZone(e.relatedTarget)) return;
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => { hover = false; sync(); }, 250);
+    });
+    document.addEventListener("focusin", e => {
+        if (e.target.closest && e.target.closest(".hide-info-btn")) {
+            hover = true; sync();
+        }
+    });
+    document.addEventListener("focusout", e => {
+        if (e.target.closest && e.target.closest(".hide-info-btn") &&
+            !inZone(e.relatedTarget)) { hover = false; sync(); }
+    });
+    document.addEventListener("click", e => {
+        if (e.target.closest && e.target.closest(".hide-info-btn")) {
+            pinned = !pinned; sync();
+        } else if (e.target.closest &&
+                   e.target.closest(".hide-info-close")) {
+            pinned = false; hover = false; sync();
+        } else if (pinned && !inZone(e.target)) {
+            pinned = false; sync();
+        }
+    });
+    document.addEventListener("keydown", e => {
+        if (e.key === "Escape" && (pinned || hover)) {
+            pinned = false; hover = false; sync();
+        }
+    });
+})();

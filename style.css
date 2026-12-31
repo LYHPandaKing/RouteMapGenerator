@@ -44,6 +44,21 @@ button:disabled { opacity: .5; cursor: wait; }
 .status-error { color: #b02a2a; }
 .storage-status { border: 1px solid currentColor; border-radius: 6px; padding: 8px 10px; background: rgba(176,42,42,.08); line-height: 1.6; }
 .storage-status[hidden] { display: none; }
+/* 「路線圖顯示」大 i 提示面板 */
+.hide-title-row { display:flex; align-items:center; gap:8px; font-weight:600; margin:14px 0 8px; }
+.hide-info-btn { flex:0 0 auto; width:34px; height:34px; min-height:34px; padding:5px; border-radius:50%; border-color:var(--input-border); color:var(--muted); display:inline-flex; align-items:center; justify-content:center; }
+.hide-info-btn svg { width:22px; height:22px; display:block; }
+.hide-info-btn:hover, .hide-info-btn:focus-visible { color:#b02a2a; border-color:#b02a2a; }
+.hide-info-panel { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:1200; width:min(580px,94vw); max-height:86vh; overflow-y:auto; background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:14px; box-shadow:0 18px 50px rgba(0,0,0,.35); padding:18px 20px; }
+.hide-info-panel[hidden] { display:none; }
+.hide-info-head { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:17px; margin-bottom:8px; }
+.hide-info-close { flex:0 0 auto; width:36px; height:36px; min-height:36px; padding:0; border-radius:50%; border-color:var(--input-border); color:var(--muted); font-size:15px; }
+.hide-info-intro, .hide-info-scope { font-size:14px; line-height:1.65; color:var(--muted); margin:0 0 12px; }
+.hide-info-scope { margin:12px 0 0; }
+.hide-info-list { margin:0; display:flex; flex-direction:column; gap:12px; }
+.hide-info-list dt { font-weight:700; font-size:15px; margin-bottom:3px; }
+.hide-info-list dt::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; background:#22c55e; margin-right:8px; }
+.hide-info-list dd { margin:0; font-size:14px; line-height:1.65; color:var(--label); }
 .hint { font-size: 13px; color: var(--muted); line-height: 1.6; margin: 6px 0 10px; }
 .hint code { background: var(--code-bg); padding: 0 4px; border-radius: 3px; font-size: 12.5px; }
 .db-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; font-size: 14px; color: var(--muted); }
