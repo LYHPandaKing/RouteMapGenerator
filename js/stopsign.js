@@ -1670,21 +1670,37 @@
             });
         });
     })();
-    /* 類型分段掣與隱藏 select 同步；搜尋自動預選總站亦經此更新 */
+    /* 款式下拉（同路線圖款式切換）＋經典款類型分段掣，與隱藏
+       signType 同步；搜尋自動預選總站亦經此更新。水晶站柱現實
+       無寫明巴士站／總站（Lo 2026-12-31），揀水晶款後收起
+       「巴士站」「總站」兩個選項，落客選項保留，撳落客即回經典款。 */
+    var lastClassicType = "stop";
+    function setSignKind(kind) {
+        var sel = document.getElementById("signType");
+        sel.value = kind;
+        sel.dispatchEvent(new Event("input", { bubbles: true }));
+    }
     (function wireTypeSegmented() {
         document.querySelectorAll("[data-sign-type]").forEach(function (btn) {
             btn.addEventListener("click", function () {
-                var sel = document.getElementById("signType");
-                sel.value = btn.getAttribute("data-sign-type");
-                sel.dispatchEvent(new Event("input", { bubbles: true }));
+                setSignKind(btn.getAttribute("data-sign-type"));
             });
+        });
+        var style = document.getElementById("signStyle");
+        if (style) style.addEventListener("change", function () {
+            setSignKind(style.value === "classic" ? lastClassicType : style.value);
         });
     })();
     function syncTypeSegmented() {
         var kind = val("signType");
+        if (kind !== "big" && kind !== "crystal") lastClassicType = kind;
+        var style = document.getElementById("signStyle");
+        if (style) style.value = kind === "crystal" ? "crystal" :
+            kind === "big" ? "big" : "classic";
         document.querySelectorAll("[data-sign-type]").forEach(function (btn) {
-            btn.setAttribute("aria-pressed",
-                btn.getAttribute("data-sign-type") === kind ? "true" : "false");
+            var t = btn.getAttribute("data-sign-type");
+            btn.setAttribute("aria-pressed", t === kind ? "true" : "false");
+            btn.hidden = kind === "crystal" && (t === "stop" || t === "terminus");
         });
     }
     /* 空白狀態：預覽提示，下載停用並講明原因，不出空白檔 */

@@ -7,11 +7,11 @@
 <meta name="application-name" content="Waypost">
 <meta name="apple-mobile-web-app-title" content="Waypost">
 <meta property="og:site_name" content="Waypost">
-<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=467">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=467">
-<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=467">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=468">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=468">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=468">
 <meta name="description" content="以站名、月台編號或站柱編號整合停靠路線，手動調整後列印圓形站牌。非官方工具。">
-<link rel="stylesheet" href="style.css?v=467">
+<link rel="stylesheet" href="style.css?v=468">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -42,8 +42,12 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 .pole-loaded{border:1px solid var(--border);border-radius:8px;background:var(--db-bg);padding:8px 10px;font-size:14px;margin-top:10px;line-height:1.6}
 .pole-loaded[hidden]{display:none}
 .pole-loaded b{font-size:15px}
-/* 類型四格分段掣（手機 2×2、電腦一行），代替下拉 */
-.sign-type-seg{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+/* 款式下拉（同路線圖款式切換）＋經典款類型分段掣 */
+.sign-style-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.sign-style-row label{font-weight:700;white-space:nowrap}
+.sign-style-row select{flex:1;min-width:0;padding:10px;border:1px solid var(--input-border);border-radius:8px;background:var(--btn-bg);color:var(--text);font-size:15px}
+.sign-type-seg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.sign-type-seg button[hidden]{display:none}
 .sign-type-seg button{padding:10px 6px;border:1px solid var(--input-border);border-radius:8px;background:var(--btn-bg);color:var(--text);font-size:14px;line-height:1.35;white-space:normal}
 .sign-type-seg button small{display:block;color:var(--muted);font-size:12px}
 .sign-type-seg button[aria-pressed="true"]{background:#b02a2a;border-color:#b02a2a;color:#fff;font-weight:700}
@@ -172,14 +176,13 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <p class="hint">或直接手動填入下面各項，預設全部空白。</p>
 </section>
 <section class="card" id="cardType">
-<h2>2. 站牌類型</h2>
+<h2>2. 站牌款式</h2>
+<div class="sign-style-row"><label for="signStyle">站牌款式</label><select id="signStyle" aria-label="站牌款式"><option value="classic">經典紅鐵牌</option><option value="big">大數字</option><option value="crystal">水晶站柱</option></select></div>
 <div class="sign-type-seg" role="group" aria-label="站牌類型">
 <button type="button" data-sign-type="stop" aria-pressed="true">巴士站<small>BUS STOP</small></button>
 <button type="button" data-sign-type="terminus" aria-pressed="false">總站<small>TERMINUS</small></button>
 <button type="button" data-sign-type="alighting" aria-pressed="false">落客站（多路線）<small>ALIGHTING ONLY</small></button>
 <button type="button" data-sign-type="alighting-route" aria-pressed="false">落客站（個別）<small>單一／分享路線</small></button>
-<button type="button" data-sign-type="big" aria-pressed="false">大數字<small>BUS STOP</small></button>
-<button type="button" data-sign-type="crystal" aria-pressed="false">水晶站柱<small>九宮格</small></button>
 </div>
 <select id="signType" hidden aria-hidden="true" tabindex="-1"><option value="stop">巴士站 BUS STOP</option><option value="terminus">總站 TERMINUS</option><option value="alighting">落客站（多路線共用）</option><option value="alighting-route">落客站（個別路線）</option><option value="big">大數字 BUS STOP</option><option value="crystal">水晶站柱</option></select>
 <div id="signSetPanel" class="sign-set-panel" hidden>
@@ -313,9 +316,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </div>
 <footer><p>非官方工具。站牌款式按用家提供的參考相片復刻，只供參考。</p></footer>
 </div>
-<script src="js/stoppoles.js?v=467"></script>
-<script src="js/stopsign.js?v=467"></script>
-<script src="js/theme.js?v=467"></script>
+<script src="js/stoppoles.js?v=468"></script>
+<script src="js/stopsign.js?v=468"></script>
+<script src="js/theme.js?v=468"></script>
 <script>
 (function(){var b=document.getElementById("signInfoBtn"),p=document.getElementById("signInfo");
 if(b&&p)b.addEventListener("click",function(){var open=p.hidden;p.hidden=!open;b.setAttribute("aria-expanded",open?"true":"false");});
