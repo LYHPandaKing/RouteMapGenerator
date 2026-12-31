@@ -2418,30 +2418,12 @@ function ncEntries(project) {
              ncNameMatches(top.tc, stops[stops.length - 1]?.tc))
             ? top : first ? { tc: first.tc || top.tc || "",
                 en: first.en || top.en || "" } : top;
-        /* 循環線頂部目的地跟「您在此」切換，同動態屏原理：
-           未到循環點顯示循環點（大角咀（循環線））；到咗
-           循環點或之後，條線同普通線無異，顯示必須清客嘅
-           最終總站（彩雲，唔加「（循環線）」）。主色維持
-           跟清客總站地區，唔隨切換跳色。 */
-        const finalStops = stopList(entries);
-        let loopIndex = loopEntry
-            ? finalStops.findIndex(e => e === loopEntry) : -1;
-        if (loopIndex <= 0 && loopEntry)
-            loopIndex = finalStops.findIndex((e, i) =>
-                i > 0 && sameStop(e, loopEntry));
-        if (loopIndex <= 0 && finalStops.length > 2 &&
-            typeof splitCircular === "function") {
-            const loopName = bottom.tc &&
-                !ncNameMatches(bottom.tc, origin.tc) ? bottom.tc : "";
-            loopIndex = splitCircular(finalStops, loopName).loopIndex;
-        }
-        const loopStop = loopIndex > 0 ? finalStops[loopIndex] : null;
-        const loopDest = bottom.tc &&
-            !ncNameMatches(bottom.tc, origin.tc)
-            ? bottom
-            : loopStop ? { tc: loopStop.tc || "", en: loopStop.en || "" }
-            : bottom;
-        return { entries, origin, dest: origin, loopDest, loopIndex,
+        /* 夜水晶係靜態面板，頂部必然係車長清客嘅總站，
+           唔跟「您在此」切換去循環點：5M 頂部寫九龍灣站
+           會令面板讀落似喺循環點完結，但實際過循環點後
+           仍繼續行返啟德清客。頂部固定 origin（清客總站）
+           連「（循環線）」，主色同跟清客總站地區。 */
+        return { entries, origin, dest: origin,
             direction: "circular", ttSide: "left", warning };
     }
     const pick = dir => {
@@ -3189,27 +3171,18 @@ function drawNightCrystalRouteMap(ctx, project) {
         .replace(/[（(](?:經|不經|via)[^）)]*[）)]/gi, "")
         .replace(/[（(][^）)]*(?:星期|繁忙|特別|班次)[^）)]*[）)]/g, "")
         .trim();
-    /* 循環線：未到循環點，頂部係循環點連「（循環線）」；
-       到咗循環點或之後，頂部係最終清客總站，同普通線
-       一樣唔加「（循環線）」（10 號過大角咀後只寫彩雲）。 */
-    const circularBeforeLoop = info.direction === "circular" &&
-        info.loopIndex > 0 && hereIndex < info.loopIndex;
-    const shownDestRaw0 = displayEntry(
-        circularBeforeLoop ? (info.loopDest || dest) : dest);
+    /* 循環線頂部固定清客總站連「（循環線）」，唔隨
+       「您在此」切換循環點（靜態面板頂部必然係總站）。 */
+    const shownDestRaw0 = displayEntry(dest);
     const shownDestRaw = { tc: stripVia(shownDestRaw0.tc),
         en: stripVia(shownDestRaw0.en) };
     const shownDest = info.direction !== "circular" ? shownDestRaw
-        : circularBeforeLoop
-        ? { tc: /循環線/.test(shownDestRaw.tc || "")
+        : { tc: /循環線/.test(shownDestRaw.tc || "")
                 ? shownDestRaw.tc
                 : `${shownDestRaw.tc || ""}（循環線）`,
             en: /\(circular\)/i.test(shownDestRaw.en || "")
                 ? shownDestRaw.en
-                : `${shownDestRaw.en || ""} (Circular)`.trim() }
-        : { tc: String(shownDestRaw.tc || "")
-                .replace(/[（(]循環線[）)]/g, "").trim(),
-            en: String(shownDestRaw.en || "")
-                .replace(/\(circular\)/gi, "").trim() };
+                : `${shownDestRaw.en || ""} (Circular)`.trim() };
     const destAreaX = M + 268, destAreaW = qrX - 12 - destAreaX;
     ctx.fillStyle = "#ffffff";
     ncDrawTextFit(ctx, shownDest.tc || "", destAreaX + destAreaW / 2,
