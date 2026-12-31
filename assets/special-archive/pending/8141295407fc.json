@@ -1,0 +1,95 @@
+{
+ "company": "KMB",
+ "route": "290E",
+ "bound": "O",
+ "serviceType": "2",
+ "orig_tc": "寶盈花園",
+ "orig_en": "BAUHINA GARDEN",
+ "dest_tc": "荃灣西站",
+ "dest_en": "TSUEN WAN WEST STATION",
+ "directions": [
+  {
+   "bound": "O",
+   "stops": [
+    [
+     "711927A9FAEF1158",
+     "寶盈花園",
+     "BAUHINIA GARDEN",
+     "22.307792",
+     "114.262428"
+    ],
+    [
+     "C9EA7B56F1197D16",
+     "將軍澳站",
+     "TSEUNG KWAN O STATION",
+     "22.306997",
+     "114.260136"
+    ],
+    [
+     "A1C5849926BE3289",
+     "將軍澳中心",
+     "PARK CENTRAL",
+     "22.306245",
+     "114.257952"
+    ],
+    [
+     "D17DA49D5EFC6DD4",
+     "葵芳廣場",
+     "KWAI FONG PLAZA",
+     "22.357804",
+     "114.130111"
+    ],
+    [
+     "ABA04608DBB7C351",
+     "光輝圍",
+     "KWONG FAI CIRCUIT",
+     "22.367785",
+     "114.133619"
+    ],
+    [
+     "40A8EA2850B0979B",
+     "葵涌健全街",
+     "KIN CHUEN STREET KWAI CHUNG",
+     "22.370465",
+     "114.130938"
+    ],
+    [
+     "B943DBEE65B0B18F",
+     "大窩口轉車站-大窩口站",
+     "TAI WO HAU BBI-TAI WO HAU STATION",
+     "22.370365",
+     "114.124962"
+    ],
+    [
+     "5AF593F7A11180E2",
+     "荃灣眾安街",
+     "CHUNG ON STREET TSUEN WAN",
+     "22.371566",
+     "114.118883"
+    ],
+    [
+     "92A8281D80524F78",
+     "荃灣大河道",
+     "TAI HO ROAD TSUEN WAN",
+     "22.371910",
+     "114.115970"
+    ],
+    [
+     "716D84D1B7EA256E",
+     "荃灣西站巴士總站(落客站)",
+     "TSUEN WAN WEST STATION BUS TERMINUS(Alighting)",
+     "22.367802",
+     "114.110950"
+    ]
+   ]
+  }
+ ],
+ "capturedAt": "2026-12-31T23:45:31Z",
+ "status": "pending",
+ "reason": "new route",
+ "score": 10,
+ "scoreWhy": [
+  "service_type>1"
+ ],
+ "press": []
+}
