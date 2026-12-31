@@ -7,9 +7,9 @@
 <meta name="application-name" content="Waypost">
 <meta name="apple-mobile-web-app-title" content="Waypost">
 <meta property="og:site_name" content="Waypost">
-<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=487">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=487">
-<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=487">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=488">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=488">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=488">
 <style>
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; }
@@ -228,6 +228,81 @@
   .blackout { position:fixed; inset:0; background:#000; z-index:5;
     opacity:0; pointer-events:none; transition:opacity .8s ease; }
   .blackout.on { opacity:1; }
+
+  /* 報站文字快改面板（C 雙入口）：同路線圖卡 10 共用編輯器，
+     底部面板唔遮晒成屏，跟隨／GPS／計時照行，改完即時套用 */
+  .ann-quick-backdrop { position:fixed; inset:0; z-index:30;
+    background:rgba(0,0,0,.45); backdrop-filter:blur(6px);
+    -webkit-backdrop-filter:blur(6px); display:flex;
+    align-items:flex-end; justify-content:center; }
+  .ann-quick-backdrop[hidden] { display:none; }
+  .ann-quick { width:min(560px,100%); max-height:92dvh; overflow-y:auto;
+    background:#222; color:#eee; border-radius:20px 20px 0 0;
+    padding:16px 16px calc(16px + env(safe-area-inset-bottom));
+    box-shadow:0 -8px 32px rgba(0,0,0,.5); }
+  .ann-quick-head { display:flex; align-items:flex-start; gap:12px; }
+  .ann-quick-head h2 { margin:0; font-size:20px; flex:1; }
+  .ann-quick-head p { margin:4px 0 0; color:#bbb; font-size:13px;
+    line-height:1.5; }
+  .ann-quick-close { flex:none; width:44px; height:44px; border-radius:50%;
+    border:1px solid #555; background:#333; color:#eee; font-size:18px;
+    cursor:pointer; }
+  .ann-quick-note { color:#f3d94e; font-size:13px; line-height:1.55;
+    margin:10px 0 2px; }
+  .ann-quick .ann-tabs { display:flex; gap:6px; margin:10px 0 8px; }
+  .ann-quick .ann-tabs button { flex:1; min-height:44px; border-radius:999px;
+    border:1px solid #555; background:#333; color:#eee; font:inherit;
+    cursor:pointer; }
+  .ann-quick .ann-tabs button.ann-circular { flex:2; font-weight:700; }
+  .ann-quick .ann-tabs button.active { background:#c0392b; color:#fff;
+    border-color:#c0392b; }
+  .ann-quick .ann-filters { display:flex; gap:6px; flex-wrap:wrap;
+    margin-bottom:8px; }
+  .ann-quick .ann-filters button { min-height:40px; padding:6px 12px;
+    border-radius:999px; border:1px solid #555; background:#333;
+    color:#eee; font:inherit; cursor:pointer; }
+  .ann-quick .ann-filters button.active { background:#2563eb; color:#fff;
+    border-color:#2563eb; }
+  .ann-quick .ann-filters input { flex:1; min-width:110px; min-height:40px;
+    border-radius:999px; border:1px solid #555; background:#111;
+    color:#eee; padding:6px 14px; font:inherit; }
+  .ann-quick .ann-list { max-height:44dvh; overflow-y:auto;
+    border:1px solid #444; border-radius:12px; }
+  .ann-quick.all .ann-list { max-height:58dvh; }
+  .ann-quick .ann-row { padding:10px 12px; border-bottom:1px solid #3a3a3a;
+    cursor:pointer; }
+  .ann-quick .ann-row:last-child { border-bottom:none; }
+  .ann-quick .ann-row.open { background:rgba(243,217,78,.08); }
+  .ann-quick .ann-name { font-weight:600; }
+  .ann-quick .ann-auto { font-size:13px; color:#bbb; overflow-wrap:anywhere; }
+  .ann-quick .ann-auto .d { color:#f0a832; }
+  .ann-quick .ann-auto .s { color:#7db3f5; }
+  .ann-quick .ann-badge { float:right; font-size:12px; background:#8a5a00;
+    color:#fff; border-radius:10px; padding:2px 8px; }
+  .ann-quick .ann-edit { padding:12px; border-bottom:1px solid #3a3a3a;
+    background:#2a2a2a; }
+  .ann-quick .ann-edit .hint { color:#bbb; font-size:13px; }
+  .ann-quick .ann-edit label { display:block; font-size:13px;
+    margin:8px 0 4px; color:#ccc; }
+  .ann-quick .ann-edit input[type=text],
+  .ann-quick .ann-edit textarea { width:100%; box-sizing:border-box;
+    min-height:44px; border:1px solid #555; border-radius:8px;
+    background:#111; color:#eee; padding:8px 10px; font:inherit; }
+  .ann-quick .ann-edit textarea { resize:vertical; }
+  .ann-quick .ann-btns { display:flex; gap:6px; flex-wrap:wrap;
+    margin-top:10px; }
+  .ann-quick .ann-btns button { min-height:44px; padding:8px 12px;
+    border-radius:999px; border:1px solid #555; background:#333;
+    color:#eee; font:inherit; cursor:pointer; }
+  .ann-quick-status { color:#bbb; font-size:13px; line-height:1.55;
+    margin:10px 2px 0; min-height:20px; }
+  .ann-quick-foot { display:grid; grid-template-columns:1fr 1fr; gap:8px;
+    margin-top:10px; }
+  .ann-quick-foot button { min-height:48px; border-radius:999px;
+    border:1px solid #555; background:#333; color:#eee; font:inherit;
+    font-size:15px; cursor:pointer; }
+  .ann-quick-foot .ann-quick-done { background:#f3d94e; color:#222;
+    border-color:#f3d94e; font-weight:700; }
 </style>
 </head>
 <body>
@@ -259,6 +334,9 @@
       <button id="ttsBtn" type="button">報站聲音：關</button>
       <button id="pipBtn" type="button">子母畫面：開</button>
     </div>
+    <div class="ctl-row" style="grid-template-columns:1fr">
+      <button id="annQuickBtn" type="button">報站文字（快改下一站）</button>
+    </div>
     <details class="ctl-more"><summary>班次</summary>
       <div class="ctl-row ctl-row-bus">
         <button id="prevBusBtn" type="button">前車</button>
@@ -283,9 +361,36 @@
   <div class="ride-timer" id="rideTimer" aria-label="乘車時間">乘車 00:00</div>
 </div>
 
+
+<div class="ann-quick-backdrop" id="annQuickBackdrop" hidden>
+  <section class="ann-quick" id="annQuickPanel" role="dialog" aria-modal="true" aria-labelledby="annQuickTitle">
+    <div class="ann-quick-head">
+      <div>
+        <h2 id="annQuickTitle">報站文字（快改下一站）</h2>
+        <p>已定位目前／下一站，可直接改顯示及朗讀；「全部站點」展開完整清單。與路線圖卡 10 共用同一份資料。</p>
+      </div>
+      <button class="ann-quick-close" id="annQuickClose" type="button" aria-label="關閉">✕</button>
+    </div>
+    <p class="ann-quick-note" id="annQuickNote"></p>
+    <div id="annQuickTabs" class="ann-tabs"></div>
+    <div class="ann-filters">
+      <button type="button" data-ann-filter="all">全部</button>
+      <button type="button" data-ann-filter="abbr">有簡稱</button>
+      <button type="button" data-ann-filter="mod">已修改</button>
+      <input id="annQuickSearch" type="search" placeholder="搜尋站名" aria-label="搜尋站名">
+    </div>
+    <div id="annQuickList" class="ann-list"></div>
+    <p class="ann-quick-status" id="annQuickStatus" role="status"></p>
+    <div class="ann-quick-foot">
+      <button id="annQuickAll" type="button">全部站點</button>
+      <button id="annQuickDone" class="ann-quick-done" type="button">完成</button>
+    </div>
+  </section>
+</div>
 <script src="js/eta.js?v=426"></script>
 <script src="js/led.js?v=426"></script>
 <script src="js/tts.js?v=426"></script>
+<script src="js/announce-editor.js?v=488"></script>
 <script>
 "use strict";
 var project = null;
@@ -1787,6 +1892,7 @@ document.addEventListener("keydown", function (e) {
   /* 輸入／選擇中、組合鍵唔當動態屏操作 */
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   var t = e.target;
+  if (!document.getElementById("annQuickBackdrop").hidden) return;
   if (t && t.closest &&
       t.closest("input,select,textarea,[contenteditable]")) return;
   if (!project || !stops.length) return;
@@ -3926,6 +4032,205 @@ if (window.LocalTts) {
   });
   applyTts();
 }
+
+/* ===== 報站文字快改（C 雙入口） =====
+   設定入口開底部面板，預設定位目前／下一站；同路線圖卡 10
+   共用 js/announce-editor.js 同一份資料。改完即時套用
+   （唔使按「更新資料」），並寫回同一草稿＋同步副本；
+   跟隨／GPS／計時唔停，播報進行中唔打斷，下一站先用新字。 */
+var annQuickEditor = null, annQuickDirty = false;
+var annQuickDraftConfirmed = false, annQuickDraftDeclined = false;
+var annQuickPersistTimer = null, annQuickPersistPending = false;
+function annQuickStatus(msg) {
+  document.getElementById("annQuickStatus").textContent = msg || "";
+}
+/* stops 索引 -> project 原條目（方向＋索引），同 loadStops
+   站序組裝一致（循環線剔開頭總站／回程首站重複處理） */
+function annSourceMap() {
+  function entries(d) {
+    var out = [];
+    (project[d] || []).forEach(function (e, i) {
+      if (["stop","bbi","hospital","hotel","mtr","kcr"]
+          .indexOf(e.type) >= 0)
+        out.push({dir: d, idx: i, tc: e.tc || "", stopId: e.stopId || ""});
+    });
+    return out;
+  }
+  if (project.layout !== "circular") return entries(dir);
+  var out = entries("outbound"), inn = entries("inbound");
+  if (inn.length && out.length && inn[0].tc === out[out.length - 1].tc)
+    inn = inn.slice(1);
+  var all = out.concat(inn);
+  if (all.length > 1) {
+    var first = all[0], last = all[all.length - 1];
+    return (first.tc === last.tc ||
+        (first.stopId && first.stopId === last.stopId))
+      ? all.slice(1) : all.slice(1).concat([first]);
+  }
+  return all;
+}
+function annQuickTarget() {
+  if (followEnded) return {tab: "welcome", key: "arrived",
+    label: "結束詞"};
+  var stopIdx = nextStopIndex(Math.max(0, effIdx()));
+  var src = annSourceMap()[stopIdx];
+  if (!src) return {tab: dir, key: null, label: ""};
+  return {tab: project.layout === "circular" ? "circular" : src.dir,
+    key: src.dir + ":" + src.idx,
+    label: (stops[stopIdx] && stops[stopIdx].tc) || ""};
+}
+function annQuickNoteText() {
+  if (pendingSync && syncCandidateOk(pendingSync))
+    return "路線圖有較新資料未套用：快改會即時套用，但為免覆蓋新資料，暫不寫入草稿。請先關閉面板按「更新資料」，再重新開啟快改。";
+  if (/#p=/.test(location.hash))
+    return "由分享連結開啟：快改即時套用，並保存到本機草稿；分享連結本身不變。";
+  return "快改即時套用，並保存到同一草稿；路線圖卡 10 會同步同一份資料。";
+}
+function annQuickSave() {
+  annQuickDirty = true;
+  /* 即時套用：重組 stops（ann 引用更新），保留目前站、
+     跟隨索引同錨站選擇；播報進行中唔打斷 */
+  var keepIdx = idx, keepFollowIdx = followIdx;
+  var keepAnchor = document.getElementById("nearStation").value;
+  loadStops();
+  idx = keepIdx; followIdx = keepFollowIdx;
+  document.getElementById("nearStation").value = keepAnchor;
+  document.getElementById("nearStation").disabled = follow;
+  render();
+  if (pendingSync && syncCandidateOk(pendingSync)) {
+    annQuickStatus("已即時套用；路線圖有較新資料，未寫入草稿，" +
+      "請按「更新資料」後再改一次保存。");
+    return;
+  }
+  if (annQuickDraftDeclined) {
+    annQuickStatus("已即時套用，未寫入草稿。");
+    return;
+  }
+  /* 分享連結／另一路線草稿：覆寫前確認，唔偷偷蓋走舊草稿 */
+  if (!annQuickDraftConfirmed) {
+    try {
+      var old = JSON.parse(localStorage.getItem("rmg-draft-v1") || "null");
+      if (old && old.project && old.project.routeNo &&
+          (String(old.project.routeNo).toUpperCase() !==
+             String(project.routeNo || "").toUpperCase() ||
+           String(old.project.company || "KMB").toUpperCase() !==
+             String(project.company || "KMB").toUpperCase())) {
+        if (!window.confirm("本機草稿是另一條路線（" +
+            old.project.routeNo + "）。快改保存會覆寫該草稿，繼續？")) {
+          annQuickDraftDeclined = true;
+          annQuickStatus("已即時套用，未寫入草稿。");
+          return;
+        }
+      }
+    } catch (e) {}
+    annQuickDraftConfirmed = true;
+  }
+  annQuickPersistPending = true;
+  clearTimeout(annQuickPersistTimer);
+  annQuickPersistTimer = setTimeout(annQuickPersist, 400);
+  annQuickStatus("已即時套用，保存中…");
+}
+function annQuickPersist() {
+  if (!annQuickPersistPending) return;
+  annQuickPersistPending = false;
+  if (pendingSync && syncCandidateOk(pendingSync)) {
+    annQuickStatus("已即時套用；路線圖有較新資料，未寫入草稿。");
+    statusEl.textContent = "報站文字已即時套用，未寫入草稿（路線圖有較新資料）";
+    return;
+  }
+  var savedAt = Date.now();
+  var payload = {savedAt: savedAt, sessionId: displaySessionId,
+    project: project};
+  try {
+    localStorage.setItem("rmg-draft-v1",
+      JSON.stringify({savedAt: savedAt, project: project}));
+    localStorage.setItem("rmg-display-latest-v1", JSON.stringify(payload));
+  } catch (e) {
+    annQuickStatus("已即時套用，但本機儲存失敗，重新整理後可能不保留。");
+    return;
+  }
+  appliedSavedAt = savedAt;
+  if (pendingSync && pendingSync.savedAt <= savedAt) pendingSync = null;
+  try {
+    if (displayChannel) displayChannel.postMessage(
+      {type: "announce-text-updated", savedAt: savedAt,
+       sessionId: displaySessionId, project: project});
+  } catch (e) {}
+  annQuickStatus("已即時套用並保存到本機草稿，唔使按「更新資料」。");
+}
+function openAnnQuick() {
+  if (!project || !window.AnnounceEditor) {
+    statusEl.textContent = "未有路線資料，未能編輯報站文字。";
+    return;
+  }
+  if (!annQuickEditor) {
+    annQuickEditor = AnnounceEditor.create({
+      tabs: document.getElementById("annQuickTabs"),
+      list: document.getElementById("annQuickList"),
+      filters: document.querySelectorAll("#annQuickPanel [data-ann-filter]"),
+      search: document.getElementById("annQuickSearch"),
+      getProject: function () { return project; },
+      onSave: annQuickSave,
+      onDone: closeAnnQuick,
+      onTrial: function () {
+        if (annSync.active || welcomeAnnouncing) {
+          annQuickStatus("播報進行中，完成後再試播，唔打斷目前報站。");
+          return true;
+        }
+        return false;
+      }
+    });
+  }
+  annQuickDraftDeclined = false;
+  var target = annQuickTarget();
+  document.getElementById("annQuickNote").textContent = annQuickNoteText();
+  annQuickStatus(target.label
+    ? "已定位下一站：" + target.label + "。改完即時套用。"
+    : "改完即時套用。");
+  document.getElementById("annQuickPanel").classList.remove("all");
+  document.getElementById("annQuickBackdrop").hidden = false;
+  annQuickEditor.setTarget(target.tab, target.key);
+  var openRow = document.querySelector(
+    '#annQuickList .ann-row.open');
+  if (openRow && openRow.scrollIntoView)
+    openRow.scrollIntoView({block: "start"});
+}
+function closeAnnQuick() {
+  clearTimeout(annQuickPersistTimer);
+  annQuickPersist();
+  document.getElementById("annQuickBackdrop").hidden = true;
+  /* 播報已完成先刷新 LED 停留畫面用新字；進行中唔打斷，
+     下一站自然用新字 */
+  if (annQuickDirty && !annSync.active && !welcomeAnnouncing) {
+    annSync.done = false; annSync.kind = ""; annSync.groups = [];
+    annSync.ledKey = "";
+    render();
+  }
+  annQuickDirty = false;
+}
+document.getElementById("annQuickBtn")
+  .addEventListener("click", openAnnQuick);
+document.getElementById("annQuickClose")
+  .addEventListener("click", closeAnnQuick);
+document.getElementById("annQuickDone")
+  .addEventListener("click", closeAnnQuick);
+document.getElementById("annQuickAll")
+  .addEventListener("click", function () {
+    document.getElementById("annQuickPanel").classList.add("all");
+    if (annQuickEditor) annQuickEditor.showAll();
+    var search = document.getElementById("annQuickSearch");
+    if (search) search.focus();
+  });
+document.getElementById("annQuickBackdrop")
+  .addEventListener("click", function (e) {
+    if (e.target === this) closeAnnQuick();
+  });
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape" &&
+      !document.getElementById("annQuickBackdrop").hidden)
+    closeAnnQuick();
+});
+
 document.getElementById("updateDataBtn").addEventListener("click", applyDataUpdate);
 document.getElementById("backHomeBtn").addEventListener("click", function(){ location.href="index.html"; });
 if (displayChannel) {
@@ -4114,7 +4419,7 @@ document.addEventListener("pointerdown", function firstPip(e) {
   var v = document.getElementById("pipVideo");
   if (pipInPip(v)) return;
   if (e.target && e.target.closest &&
-      e.target.closest("button,select,input,a,#controls,#panel"))
+      e.target.closest("button,select,input,a,#controls,#panel,#annQuickBackdrop"))
     return;
   document.removeEventListener("pointerdown", firstPip, true);
   if (enterPip(false))

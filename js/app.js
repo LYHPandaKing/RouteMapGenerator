@@ -1086,309 +1086,107 @@ function updateStatus(message, type) {
 /* ---------- 事件 ---------- */
 
 
-/* ---------- 10. 報站文字自訂 ----------
-   逐站朗讀／顯示文字存喺每站條目 ann，歡迎詞／結束詞存
-   project.announceCustom；隨草稿、資料庫、分享連結保存，
-   經 display sync 傳去乘車顯示。欄位預填自動生成稿，
-   改到同自動一樣即當冇自訂。 */
-const ANN_STOP_TYPES = ["stop", "bbi", "hospital", "hotel", "mtr", "kcr"];
-function annHasCustom(obj) {
-    return !!(obj && ((obj.speak && Object.keys(obj.speak).length) ||
-        (obj.disp && Object.keys(obj.disp).length)));
-}
-/* 自動分析結果（同乘車顯示同一套 led.js／tts.js 邏輯）：
-   顯示含 | 同語轉頁、^ 英文分行；朗讀係完整站名。 */
-function annAuto(entry) {
-    const L = window.LedAnnouncer, T = window.LocalTts;
-    const rawEntry = entry;
-    const cleaned = L && L._supplement
-        ? L._supplement(rawEntry, L._supplementOpts(APP.project || {}))
-        : rawEntry;
-    const tc = cleaned.tc || "", en = cleaned.en || "";
-    const dispTc = L ? L._tcPages(tc).join("|") : tc;
-    const dispEn = L ? L._enPages(en, tc).join("|").replace(/\n/g, "^") : en;
-    const speakTc = T ? T.cleanTc(tc) : tc;
-    /* 朗讀欄顯示可讀全名（唔係 TTS 拼讀改寫，改寫喺播報時先做） */
-    const speakEn = T ? T.expandEnAbbr(T.parenEn(en, false, tc)) : en;
-    return { dispTc, dispEn, dispZh: dispTc, speakTc, speakEn,
-        speakZh: speakTc,
-        abbr: dispTc.replace(/[|^]/g, "") !== tc.replace(/\s/g, "") ||
-              dispEn.replace(/[|^]/g, " ").replace(/\s+/g, " ").trim()
-                  .toUpperCase() !== en.replace(/\s+/g, " ").trim().toUpperCase() };
-}
-/* 歡迎詞／結束詞自動稿：顯示同乘車顯示 ledGroupsFor 一致，
-   朗讀同 tts.js welcomeTexts／arrivedTexts 一致，編輯欄
-   預填，唔留空（Lo 2026-12-28）。 */
-function annAutoSpecial(kind) {
-    const p = APP.project || {};
-    const route = String(p.routeNo || "").toUpperCase();
-    const fw = route.replace(/[A-Z0-9]/g, c =>
-        String.fromCharCode(c.charCodeAt(0) + 0xFEE0));
-    const plan = window.LocalTts && LocalTts.autoPlan
-        ? LocalTts.autoPlan(kind, p) : [];
-    const speak = {};
-    plan.forEach(it => { speak[it.key] = it.text; });
-    if (kind === "arrived") return {
-        dispTc: "巴士總站|多謝乘搭", dispZh: "巴士總站|多謝乘搭",
-        dispEn: "THANK YOU^FOR TRAVELLING",
-        speakTc: speak.yue || "", speakEn: speak.en || "",
-        speakZh: speak.zh || "", abbr: false };
-    return { dispTc: fw, dispZh: fw, dispEn: route,
-        speakTc: speak.yue || "", speakEn: speak.en || "",
-        speakZh: speak.zh || "", abbr: false };
-}
-let annTab = "outbound", annFilter = "all", annOpen = null, annSplitZh = false;
-function annIsCircular() {
-    return APP.project && APP.project.layout === "circular";
-}
-/* 循環線合為一個大「循環線」選項（Lo 2026-12-28），唔分去回程，
-   同網站上面路線模式操作統一；站序去程欄＋回程欄順序列出。 */
-function annTabs() {
-    return annIsCircular()
-        ? [{ v: "circular", label: "循環線", big: true },
-           { v: "welcome", label: "歡迎／結束" }]
-        : [{ v: "outbound", label: "去程" },
-           { v: "inbound", label: "回程" },
-           { v: "welcome", label: "歡迎／結束" }];
-}
-function annItems() {
-    if (annTab === "welcome") {
-        const c = APP.project.announceCustom || {};
-        return [{ key: "welcome", name: "歡迎詞", kind: "welcome",
-                  obj: c.welcome },
-                { key: "arrived", name: "結束詞", kind: "arrived",
-                  obj: c.arrived }];
-    }
-    const dirs = annTab === "circular" ? ["outbound", "inbound"] : [annTab];
-    const out = [];
-    dirs.forEach(dir => (APP.project[dir] || []).forEach((e, i) => {
-        if (ANN_STOP_TYPES.includes(e.type))
-            out.push({ key: dir + ":" + i, dir, idx: i, entry: e,
-                       name: e.tc || e.en || "（無站名）", kind: "stop" });
-    }));
-    return out;
-}
-function annObjOf(item) {
-    if (item.kind === "stop") {
-        if (!item.entry.ann) item.entry.ann = {};
-        return item.entry.ann;
-    }
-    if (!APP.project.announceCustom)
-        APP.project.announceCustom = { welcome: {}, arrived: {} };
-    if (!APP.project.announceCustom[item.kind])
-        APP.project.announceCustom[item.kind] = {};
-    return APP.project.announceCustom[item.kind];
-}
-function annSave() {
-    scheduleDraftSave();
-    scheduleDisplaySync();
-    const st = $("annStatus");
-    if (st) st.textContent = "已保存。乘車顯示分頁按「更新資料」後套用。";
-}
-function annEsc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g,
-        c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;",
-                '"': "&quot;", "'": "&#39;" }[c]));
-}
-/* 清單藍字「朗讀」只喺朗讀同顯示有出入先顯示（Lo 2026-12-28）：
-   分頁符 |／^、標點、空格、全半形唔算出入；中英邊樣唔同
-   先列邊樣（例如顯示 BBI、朗讀 Bus-bus Interchange 只列英文）。
-   用有效值比較，自訂文字改到一致一樣會收起。 */
-function annNorm(s) {
-    return String(s == null ? "" : s)
-        .replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
-        .toUpperCase()
-        .replace(/[\s|^·‧・\-–—_\/\\,，、:：;；.。()（）\[\]【】「」『』'"'’‘&＋+]/g, "");
-}
-function annSpeakDiff(it, auto) {
-    const obj = (it.entry ? it.entry.ann : it.obj) || {};
-    const eff = (kind, lang, autoVal) =>
-        (obj[kind] && obj[kind][lang]) || autoVal || "";
-    if (it.kind !== "stop") {
-        const t = eff("speak", "yue", auto.speakTc);
-        return t.length > 42 ? t.slice(0, 42) + "…" : t;
-    }
+/* ---------- 10. 報站文字（完整編輯） ----------
+   編輯邏輯抽到 js/announce-editor.js，同報站頁「快改下一站」
+   共用同一編輯器、同一份資料（逐站 ann＋announceCustom）。
+   卡 10 負責出發前完整編輯、保存、分享；報站頁快改寫回
+   同一草稿，經 BroadcastChannel 通知呢度合併，唔會兩份資料。 */
+let annEditor = null;
+function annUpdateSummary() {
+    const el = $("annModifiedSummary");
+    if (!el || !window.AnnounceEditor || !APP.project) return;
+    const m = AnnounceEditor.modifiedCount(APP.project);
     const parts = [];
-    const dispTc = eff("disp", "yue", auto.dispTc);
-    const speakTc = eff("speak", "yue", auto.speakTc);
-    if (annNorm(speakTc) !== annNorm(dispTc)) parts.push(speakTc);
-    const dispZh = eff("disp", "zh", dispTc);
-    const speakZh = eff("speak", "zh", speakTc);
-    if (annNorm(speakZh) !== annNorm(dispZh) &&
-        annNorm(speakZh) !== annNorm(speakTc))
-        parts.push("普通話 " + speakZh);
-    const dispEn = eff("disp", "en", auto.dispEn);
-    const speakEn = eff("speak", "en", auto.speakEn);
-    if (speakEn && annNorm(speakEn) !== annNorm(dispEn))
-        parts.push(speakEn);
-    return parts.join(" · ");
-}
-function annDispEff(it, auto) {
-    const obj = (it.entry ? it.entry.ann : it.obj) || {};
-    const eff = (kind, lang, autoVal) =>
-        (obj[kind] && obj[kind][lang]) || autoVal || "";
-    return { tc: eff("disp", "yue", auto.dispTc),
-             en: eff("disp", "en", auto.dispEn) };
+    if (m.stops) parts.push("已修改 " + m.stops + " 站");
+    if (m.welcome) parts.push("歡迎詞已修改");
+    if (m.arrived) parts.push("結束詞已修改");
+    el.textContent = parts.length ? "（" + parts.join("・") + "）" : "";
 }
 function renderAnnEditor() {
-    const tabsEl = $("annTabs"), listEl = $("annList");
-    if (!tabsEl || !listEl || !APP.project) return;
-    const tabs = annTabs();
-    if (!tabs.some(t => t.v === annTab)) annTab = tabs[0].v;
-    tabsEl.innerHTML = tabs.map(t =>
-        `<button type="button" data-ann-tab="${t.v}"` +
-        ` class="${t.big ? "ann-circular " : ""}${annTab === t.v ? "active" : ""}">` +
-        `${t.label}</button>`).join("");
-    tabsEl.querySelectorAll("[data-ann-tab]").forEach(b =>
-        b.addEventListener("click", () => {
-            annTab = b.dataset.annTab; annOpen = null; renderAnnEditor();
-        }));
-    document.querySelectorAll("[data-ann-filter]").forEach(b => {
-        b.classList.toggle("active", annFilter === b.dataset.annFilter);
-        const n = annItems().filter(it => annFilterMatch(it, b.dataset.annFilter)).length;
-        b.textContent = { all: "全部", abbr: "有簡稱", mod: "已修改" }[b.dataset.annFilter] + " " + n;
-    });
-    const q = ($("annSearch") ? $("annSearch").value : "").trim();
-    const items = annItems().filter(it =>
-        annFilterMatch(it, annFilter) &&
-        (!q || it.name.includes(q) ||
-         (it.entry && (it.entry.en || "").toLowerCase().includes(q.toLowerCase()))));
-    listEl.innerHTML = items.length ? "" :
-        '<div class="ann-row">沒有符合的站點。</div>';
-    items.forEach((it, n) => {
-        const auto = it.entry ? annAuto(it.entry)
-            : annAutoSpecial(it.kind);
-        const mod = annHasCustom(it.entry ? it.entry.ann : it.obj);
-        const row = document.createElement("div");
-        row.className = "ann-row";
-        const dispEff = annDispEff(it, auto);
-        const speakDiff = annSpeakDiff(it, auto);
-        row.innerHTML =
-            (mod ? '<span class="ann-badge">已修改</span>' : "") +
-            `<div class="ann-name">${annTab === "welcome" ? "" : (n + 1) + ". "}${annEsc(it.name)}</div>` +
-            `<div class="ann-auto"><span class="d">顯示 ${annEsc(dispEff.tc)}` +
-                (dispEff.en ? " · " + annEsc(dispEff.en) : "") + "</span>" +
-                (speakDiff
-                    ? `<br><span class="s">朗讀 ${annEsc(speakDiff)}</span>`
-                    : "") + "</div>";
-        row.addEventListener("click", () => {
-            annOpen = annOpen === it.key ? null : it.key;
-            renderAnnEditor();
-        });
-        listEl.appendChild(row);
-        if (annOpen === it.key) listEl.appendChild(annEditEl(it, auto));
-    });
-}
-function annFilterMatch(it, f) {
-    if (f === "all") return true;
-    if (f === "mod") return annHasCustom(it.entry ? it.entry.ann : it.obj);
-    return !!(it.entry && annAuto(it.entry).abbr);
-}
-function annEditEl(it, auto) {
-    const obj = annObjOf(it);
-    const get = (kind, lang, autoVal) =>
-        (obj[kind] && obj[kind][lang]) || autoVal || "";
-    const wrap = document.createElement("div");
-    wrap.className = "ann-edit";
-    const fields = [
-        ["disp", "yue", "顯示 · 廣／普", auto && auto.dispTc],
-        ["disp", "en", "顯示 · 英", auto && auto.dispEn],
-        ["speak", "yue", "朗讀 · 廣／普", auto && auto.speakTc],
-        ["speak", "en", "朗讀 · 英", auto && auto.speakEn]
-    ];
-    if (annSplitZh) {
-        fields.splice(1, 0, ["disp", "zh", "顯示 · 普通話",
-            (obj.disp && obj.disp.zh) || (auto && (auto.dispZh || auto.dispTc))]);
-        fields.push(["speak", "zh", "朗讀 · 普通話",
-            (obj.speak && obj.speak.zh) || (auto && (auto.speakZh || auto.speakTc))]);
-    }
-    wrap.innerHTML =
-        `<div class="hint">自動分析（可直接改）</div>` +
-        fields.map(([kind, lang, label, autoVal]) =>
-            `<label>${label}</label>` +
-            (it.kind !== "stop" && kind === "speak"
-                ? `<textarea class="ann-field" rows="4" data-kind="${kind}"` +
-                  ` data-lang="${lang}" data-auto="${annEsc(autoVal || "")}">` +
-                  `${annEsc(get(kind, lang, autoVal))}</textarea>`
-                : `<input type="text" class="ann-field" data-kind="${kind}"` +
-                  ` data-lang="${lang}" data-auto="${annEsc(autoVal || "")}"` +
-                  ` value="${annEsc(get(kind, lang, autoVal))}">`)).join("") +
-        `<label><input type="checkbox" id="annSplitZh" ${annSplitZh ? "checked" : ""}> 分開普通話</label>` +
-        `<div class="ann-btns">
-            <button type="button" data-ins="|">| 同語轉頁</button>
-            <button type="button" data-ins="^">^ 英文分行</button>
-            <button type="button" id="annReset">還原自動</button>
-            <button type="button" id="annTrial">試播</button>
-            <button type="button" id="annDone">完成</button>
-        </div>`;
-    let lastField = null;
-    wrap.querySelectorAll(".ann-field").forEach(input => {
-        input.addEventListener("focus", () => { lastField = input; });
-        input.addEventListener("input", () => {
-            const kind = input.dataset.kind, lang = input.dataset.lang;
-            const text = input.value.trim();
-            /* 改到同自動一樣即當冇自訂，唔留冗餘 */
-            const isAuto = text === (input.dataset.auto || "").trim();
-            const setLang = (l, t) => {
-                if (t) { if (!obj[kind]) obj[kind] = {}; obj[kind][l] = t; }
-                else if (obj[kind]) {
-                    delete obj[kind][l];
-                    if (!Object.keys(obj[kind]).length) delete obj[kind];
-                }
-            };
-            setLang(lang, isAuto ? "" : text);
-            /* 廣／普合併欄：普通話跟廣東話 */
-            if (!annSplitZh && lang === "yue") setLang("zh", "");
-            annSave();
-        });
-    });
-    wrap.querySelectorAll("[data-ins]").forEach(b =>
-        b.addEventListener("click", () => {
-            const f = lastField || wrap.querySelector(".ann-field");
-            if (!f) return;
-            const pos = f.selectionStart != null ? f.selectionStart : f.value.length;
-            f.value = f.value.slice(0, pos) + b.dataset.ins + f.value.slice(pos);
-            f.dispatchEvent(new Event("input", { bubbles: true }));
-            f.focus();
-        }));
-    wrap.querySelector("#annSplitZh").addEventListener("change", e => {
-        annSplitZh = e.target.checked; renderAnnEditor();
-    });
-    wrap.querySelector("#annReset").addEventListener("click", () => {
-        delete obj.speak; delete obj.disp; annSave(); renderAnnEditor();
-    });
-    wrap.querySelector("#annDone").addEventListener("click", () => {
-        annOpen = null; renderAnnEditor();
-    });
-    wrap.querySelector("#annTrial").addEventListener("click", () => {
-        if (!("speechSynthesis" in window)) return;
-        const yue = wrap.querySelector('[data-kind="speak"][data-lang="yue"]');
-        const en = wrap.querySelector('[data-kind="speak"][data-lang="en"]');
-        const zh = wrap.querySelector('[data-kind="speak"][data-lang="zh"]');
-        speechSynthesis.cancel();
-        [[yue && yue.value, "zh-HK"], [en && en.value, "en-HK"],
-         [zh && zh.value, "zh-CN"]]
-            .forEach(([text, lang]) => {
-                if (!text || !text.trim()) return;
-                const u = new SpeechSynthesisUtterance(
-                    it.kind === "stop"
-                        ? (lang === "zh-HK" ? "下一站係：" : "The next stop is: ") + text
-                        : text);
-                u.lang = lang;
-                speechSynthesis.speak(u);
-            });
-    });
-    return wrap;
+    if (!annEditor) { initAnnEditor(); return; }
+    annEditor.render();
+    annUpdateSummary();
 }
 function initAnnEditor() {
-    if (!$("annList")) return;
-    document.querySelectorAll("[data-ann-filter]").forEach(b =>
-        b.addEventListener("click", () => {
-            annFilter = b.dataset.annFilter; renderAnnEditor();
-        }));
-    const search = $("annSearch");
-    if (search) search.addEventListener("input", renderAnnEditor);
-    renderAnnEditor();
+    if (annEditor || !$("annList") || !window.AnnounceEditor) return;
+    annEditor = AnnounceEditor.create({
+        tabs: $("annTabs"), list: $("annList"),
+        filters: document.querySelectorAll("[data-ann-filter]"),
+        search: $("annSearch"),
+        getProject: () => APP.project,
+        onSave: () => {
+            scheduleDraftSave();
+            scheduleDisplaySync();
+            const st = $("annStatus");
+            if (st) st.textContent =
+                "已保存。報站頁快改與此處共用同一份資料；" +
+                "已開啟的報站頁按「更新資料」後套用。";
+            annUpdateSummary();
+        },
+        onRender: annUpdateSummary
+    });
+    annEditor.render();
+    annUpdateSummary();
+}
+/* 報站頁快改通知：只合併報站文字（ann／announceCustom），
+   唔覆蓋路線圖其他未保存修改；同一路線先合併。 */
+function annMergeFromDisplay(payload) {
+    const src = payload && payload.project;
+    if (!src || !APP.project || APP.loading) return;
+    if (String(src.routeNo || "").toUpperCase() !==
+            String(APP.project.routeNo || "").toUpperCase() ||
+        String(src.company || "KMB").toUpperCase() !==
+            String(APP.project.company || "KMB").toUpperCase())
+        return;
+    const cleanAnn = (value, maxLength) => {
+        if (!value || typeof value !== "object" || Array.isArray(value))
+            return undefined;
+        const out = {};
+        ["speak", "disp"].forEach(kind => {
+            const part = {};
+            ["yue", "en", "zh"].forEach(lang => {
+                const text = value[kind] &&
+                    typeof value[kind][lang] === "string"
+                    ? value[kind][lang].trim().slice(0, maxLength || 300) : "";
+                if (text) part[lang] = text;
+            });
+            if (Object.keys(part).length) out[kind] = part;
+        });
+        return Object.keys(out).length ? out : undefined;
+    };
+    ["outbound", "inbound"].forEach(dir => {
+        const mine = APP.project[dir] || [];
+        (src[dir] || []).forEach((e, i) => {
+            let target = null;
+            if (mine[i] && ((e.stopId && mine[i].stopId === e.stopId) ||
+                    (e.tc && mine[i].tc === e.tc)))
+                target = mine[i];
+            else if (e.stopId)
+                target = mine.find(x => x.stopId === e.stopId);
+            else if (e.tc)
+                target = mine.find(x => x.tc === e.tc);
+            if (!target) return;
+            const ann = cleanAnn(e.ann);
+            if (ann) target.ann = ann; else delete target.ann;
+        });
+    });
+    const custom = src.announceCustom || {};
+    APP.project.announceCustom = {
+        welcome: cleanAnn(custom.welcome, 1000) || {},
+        arrived: cleanAnn(custom.arrived, 1000) || {}
+    };
+    scheduleDraftSave();
+    const active = document.activeElement;
+    if (!active || !active.classList.contains("ann-field"))
+        renderAnnEditor();
+    const st = $("annStatus");
+    if (st) st.textContent = "已接收報站頁快改，保存到同一草稿。";
+}
+if (displayChannel) {
+    displayChannel.addEventListener("message", e => {
+        if (e.data && e.data.type === "announce-text-updated")
+            annMergeFromDisplay(e.data);
+    });
 }
 
 /* 重新搜尋同一路線：保留用家自訂報站文字，按 stopId／站名配回 */
