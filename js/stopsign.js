@@ -839,12 +839,6 @@
         ctx.lineTo(fx + 142 * MM, fy + topH);
         ctx.closePath(); ctx.fill();
         ctx.restore();
-        setGroup("標誌");
-        if (logo) {
-            var lw = 58 * MM, lh = lw * 49 / 177;
-            ctx.drawImage(logo, 0, 0, 177, 49,
-                cx - lw / 2, fy + 16 * MM, lw, lh);
-        }
         /* 中間白色內容格：固定位置大小，內容按類型仿經典款。
            白格四角必須留喺紅圓內（Lo 2026-12-31）：圓心
            (cx, fy+95mm)、半徑 86mm；白格 128×96mm、上邊
@@ -852,6 +846,22 @@
            （+1.5/+2mm）約 83mm，仍在圓內，四邊留紅邊。 */
         var gw = 128 * MM, gx = cx - gw / 2;
         var gy = fy + 48 * MM, gh = 96 * MM;
+        /* 標誌按原版放大並貼近白格（Lo 2026-12-31）：闊 88mm、
+           底邊距白格上邊 2mm；左右上角距圓心約 85.6mm，
+           盡量接近紅圓外框但不超出。與白格一樣以右下投影
+           營造浮空感。 */
+        setGroup("標誌");
+        if (logo) {
+            var lw = 88 * MM, lh = lw * 49 / 177;
+            ctx.save();
+            ctx.shadowColor = "rgba(0,0,0,0.35)";
+            ctx.shadowBlur = 1.2 * MM;
+            ctx.shadowOffsetX = 1.5 * MM;
+            ctx.shadowOffsetY = 2 * MM;
+            ctx.drawImage(logo, 0, 0, 177, 49,
+                cx - lw / 2, gy - 2 * MM - lh, lw, lh);
+            ctx.restore();
+        }
         setGroup("水晶路線格陰影");
         ctx.fillStyle = "rgba(0,0,0,0.22)";
         ctx.fillRect(gx + 1.5 * MM, gy + 2 * MM, gw, gh);
@@ -2438,7 +2448,9 @@
             fillStyle: "#000", strokeStyle: "#000", lineWidth: 1,
             font: "10px sans-serif", textAlign: "left",
             textBaseline: "alphabetic", letterSpacing: "0px",
-            globalAlpha: 1, _m: [1, 0, 0, 1, 0, 0], _stack: [], _path: [],
+            globalAlpha: 1, shadowColor: "rgba(0,0,0,0)",
+            shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0,
+            _m: [1, 0, 0, 1, 0, 0], _stack: [], _path: [],
             _clip: null,
             setGroup: function (name) { group = name; },
             _add: function (el) {
@@ -2467,7 +2479,10 @@
                     fillStyle: this.fillStyle, strokeStyle: this.strokeStyle,
                     lineWidth: this.lineWidth, font: this.font,
                     textAlign: this.textAlign, textBaseline: this.textBaseline,
-                    letterSpacing: this.letterSpacing, clip: this._clip });
+                    letterSpacing: this.letterSpacing, clip: this._clip,
+                    shadowColor: this.shadowColor, shadowBlur: this.shadowBlur,
+                    shadowOffsetX: this.shadowOffsetX,
+                    shadowOffsetY: this.shadowOffsetY });
             },
             restore: function () {
                 var s = this._stack.pop();
@@ -2477,6 +2492,9 @@
                 this.font = s.font; this.textAlign = s.textAlign;
                 this.textBaseline = s.textBaseline;
                 this.letterSpacing = s.letterSpacing; this._clip = s.clip;
+                this.shadowColor = s.shadowColor; this.shadowBlur = s.shadowBlur;
+                this.shadowOffsetX = s.shadowOffsetX;
+                this.shadowOffsetY = s.shadowOffsetY;
             },
             translate: function (x, y) {
                 var m = this._m;
@@ -2611,6 +2629,29 @@
                     var iw = img.naturalWidth || img.width;
                     var ih = img.naturalHeight || img.height;
                     var sx = dw / w, sy = dh / h;
+                    var shadowAlpha = /rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/
+                        .exec(this.shadowColor || "");
+                    if (shadowAlpha && parseFloat(shadowAlpha[1]) > 0) {
+                        clipSeq++;
+                        var scid = "clip" + clipSeq;
+                        defs.push('<clipPath id="' + scid + '"><rect x="' +
+                            (dp[0] + this.shadowOffsetX).toFixed(1) +
+                            '" y="' + (dp[1] + this.shadowOffsetY).toFixed(1) +
+                            '" width="' + (dw * this._m[0]).toFixed(1) +
+                            '" height="' + (dh * this._m[3]).toFixed(1) +
+                            '"/></clipPath>');
+                        this._add('<image x="' +
+                            (dp[0] - x * sx * this._m[0] +
+                                this.shadowOffsetX).toFixed(1) +
+                            '" y="' + (dp[1] - y * sy * this._m[3] +
+                                this.shadowOffsetY).toFixed(1) +
+                            '" width="' + (iw * sx * this._m[0]).toFixed(1) +
+                            '" height="' + (ih * sy * this._m[3]).toFixed(1) +
+                            '" href="' + imageHref(img) +
+                            '" clip-path="url(#' + scid + ')" opacity="' +
+                            shadowAlpha[1] +
+                            '" style="filter:brightness(0)"/>');
+                    }
                     this._add('<image x="' + (dp[0] - x * sx * this._m[0]).toFixed(1) +
                         '" y="' + (dp[1] - y * sy * this._m[3]).toFixed(1) +
                         '" width="' + (iw * sx * this._m[0]).toFixed(1) +
