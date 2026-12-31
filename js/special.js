@@ -1,110 +1,90 @@
 "use strict";
-(function () {
-    const COMPANY = { KMB: "九巴／龍運", CTB: "城巴", NLB: "嶼巴", GMB: "專線小巴" };
-    const root = document.getElementById("specialEvents");
-    const status = document.getElementById("specialStatus");
-    const search = document.getElementById("specialSearch");
-    const company = document.getElementById("specialCompany");
-    const type = document.getElementById("specialType");
-    let events = [];
-
-    function el(tag, cls, text) {
-        const node = document.createElement(tag);
-        if (cls) node.className = cls;
-        if (text != null) node.textContent = text;
-        return node;
-    }
-    function routeLabel(route) {
-        const dirs = route.directions || [];
-        const first = dirs[0] || {};
-        const names = dirs.map(d => `${d.orig_tc || ""} → ${d.dest_tc || ""}`);
-        return { first, names: [...new Set(names)].join("；") };
-    }
-    function matches(item) {
-        const q = search.value.trim().toUpperCase();
-        return (!q || item.route.toUpperCase().includes(q) ||
-                item.names.toUpperCase().includes(q)) &&
-            (!company.value || item.company === company.value) &&
-            (!type.value || item.type === type.value);
-    }
-    function render() {
-        root.replaceChildren();
-        let shown = 0;
-        for (const event of events) {
-            const visible = event.items.filter(matches);
-            if (!visible.length) continue;
-            shown += visible.length;
-            const section = el("section", "card special-event");
-            const head = el("div", "special-event-head");
-            const titleBox = el("div");
-            titleBox.append(el("p", "special-date", event.date),
-                el("h2", "", event.title),
-                el("p", "special-desc", event.description));
-            const archive = el("a", "special-archive", "通告原文存檔");
-            archive.href = event.archive;
-            head.append(titleBox, archive);
-            section.append(head);
-            for (const collection of event.collections) {
-                const items = visible.filter(x => x.collectionId === collection.id);
-                if (!items.length) continue;
-                section.append(el("h3", "special-collection-title",
-                    `${collection.type}（${items.length} 條）`));
-                const grid = el("div", "special-route-grid");
-                for (const item of items) {
-                    const a = el("a", "special-route");
-                    const params = new URLSearchParams({
-                        company: item.company, route: item.route,
-                        special: item.collectionId
-                    });
-                    a.href = `routemap.html?${params}`;
-                    a.append(el("span", "special-route-no", item.route),
-                        el("span", "special-route-meta",
-                            `${COMPANY[item.company] || item.company}・${item.type}`),
-                        el("span", "special-route-name", item.names));
-                    if (item.notice)
-                        a.append(el("span", "special-route-notice",
-                            item.notice));
-                    grid.append(a);
-                }
-                section.append(grid);
-            }
-            root.append(section);
-        }
-        status.textContent = shown
-            ? `顯示 ${shown} 條保存路線；點按路線會進入路線圖並自動載入保存版本。`
-            : "沒有符合條件的保存路線。";
-    }
-    async function load() {
-        try {
-            const index = await fetch("assets/special-days.json?v=485")
-                .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
-            events = await Promise.all((index.events || []).map(async event => {
-                const collections = await Promise.all(event.collections.map(async c => {
-                    const data = await fetch(`${c.file}?v=485`)
-                        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
-                    return { ...c, data };
-                }));
-                const items = collections.flatMap(c =>
-                    (c.data.routes || []).map(route => ({
-                        company: route.company, route: String(route.route),
-                        type: c.type, collectionId: c.id,
-                        names: routeLabel(route).names,
-                        notice: [...new Set((route.directions || [])
-                            .map(d => d.notice).filter(Boolean)
-                            .map(n => `${n.service}` +
-                                (n.fare != null
-                                    ? `・全程 $${Number(n.fare).toFixed(1)}`
-                                    : "")))].join("；")
-                    })));
-                return { ...event, collections, items };
-            }));
-            render();
-        } catch (e) {
-            status.textContent = "未能載入特別日子紀錄，請稍後重新整理。";
-            status.classList.add("status-error");
-        }
-    }
-    [search, company, type].forEach(node =>
-        node.addEventListener("input", render));
-    load();
+(function(){
+const COMPANY={KMB:"九巴／龍運",CTB:"城巴",NLB:"嶼巴",GMB:"專線小巴"};
+const $=id=>document.getElementById(id);
+const search=$("specialSearch"),list=$("specialList"),status=$("specialStatus");
+let events=[],items=[],eventId="",type="",company="",shownLimit=80;
+const params=new URLSearchParams(location.search);
+eventId=params.get("event")||"";type=params.get("type")||"";company=params.get("company")||"";search.value=params.get("q")||"";
+function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n}
+function currentEvent(){return events.find(e=>e.id===eventId)||events[0]}
+function syncUrl(){const p=new URLSearchParams();if(eventId)p.set("event",eventId);if(search.value.trim())p.set("q",search.value.trim());if(type)p.set("type",type);if(company)p.set("company",company);history.replaceState(null,"",location.pathname+(p.toString()?"?"+p:""))}
+function docLink(item){
+ const refs=item.refs.join(" ");
+ const m=refs.match(/[A-Z]{3}\d{4}---?\d{3}|[A-Z]{3}\d{4}-\d{3}/);
+ if(item.company==="KMB"&&m)return "assets/diversion-archive/2026-nye/kmb-notices/"+m[0]+".pdf";
+ if(item.company==="CTB"&&item.type==="特別線")return "assets/diversion-archive/2026-nye/citybus-nye-20261229.pdf";
+ return "assets/diversion-archive/2026-nye/td-nye-2026-chi.pdf";
+}
+function filtered(ignore){
+ const q=search.value.trim().toUpperCase();
+ return items.filter(x=>x.eventId===(currentEvent()||{}).id&&
+  (ignore==="type"||!type||x.type===type)&&
+  (ignore==="company"||!company||x.company===company)&&
+  (!q||x.search.includes(q)))
+ .sort((a,b)=>{
+   const ae=a.route.toUpperCase()===q?0:1,be=b.route.toUpperCase()===q?0:1;
+   return ae-be||a.route.localeCompare(b.route,"en",{numeric:true})||a.company.localeCompare(b.company);
+ });
+}
+function picker(root,options,value,onPick,cls){
+ root.replaceChildren();
+ for(const o of options){const b=el("button",cls,o.label);b.type="button";b.setAttribute("aria-pressed",String(o.value===value));if(o.value===value)b.classList.add("active");b.onclick=()=>onPick(o.value);root.append(b)}
+}
+function renderPickers(){
+ picker($("specialEventPicker"),events.map(e=>({value:e.id,label:e.title})),currentEvent()?.id,v=>{eventId=v;shownLimit=80;render()},"special-chip");
+ const ev=currentEvent();$("specialEventSummary").textContent=ev?`${ev.date}・${ev.summary||""}`:"";
+ const tc=filtered("type"),cc=filtered("company");
+ const count=(arr,fn)=>arr.filter(fn).length;
+ picker($("specialTypePicker"),[{value:"",label:`全部 ${tc.length}`},{value:"特別線",label:`特別線 ${count(tc,x=>x.type==="特別線")}`},{value:"改道",label:`改道 ${count(tc,x=>x.type==="改道")}`}],type,v=>{type=v;shownLimit=80;render()},"special-seg");
+ const comps=[...new Set(items.filter(x=>x.eventId===ev?.id).map(x=>x.company))];
+ picker($("specialCompanyPicker"),[{value:"",label:`全部公司 ${cc.length}`},...comps.map(c=>({value:c,label:`${COMPANY[c]||c} ${count(cc,x=>x.company===c)}`}))],company,v=>{company=v;shownLimit=80;render()},"special-chip");
+ for(const root of [$("specialDocs"),$("specialDocsMobile")]){
+  root.replaceChildren();
+  for(const d of ev?.documents||[]){const a=el("a","",d.title);a.href=d.file;a.target="_blank";a.rel="noopener";root.append(a)}
+ }
+}
+function render(){
+ if(!events.length)return;syncUrl();renderPickers();
+ const rows=filtered();list.replaceChildren();
+ for(const item of rows.slice(0,shownLimit)){
+  const row=el("div","special-row");
+  const a=el("a","special-row-main");
+  a.href="routemap.html?"+new URLSearchParams({company:item.company,route:item.route,special:item.collectionId});
+  const left=el("span","special-row-left");left.append(el("strong","special-route-no",item.route),el("span","special-route-meta",`${COMPANY[item.company]||item.company}・${item.type}`));
+  const mid=el("span","special-row-mid");mid.append(el("span","special-route-name",item.names),el("span","special-route-notice",item.notice));
+  a.append(left,mid);
+  const doc=el("a","special-doc-link");doc.href=docLink(item);doc.target="_blank";doc.rel="noopener";doc.title="通告原文";doc.setAttribute("aria-label",item.route+" 通告原文");
+  doc.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l4 4v16H6z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 2v5h5M9 12h6M9 16h6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+  row.append(a,doc);list.append(row);
+ }
+ if(rows.length>shownLimit){const more=el("button","special-more",`顯示更多（尚有 ${rows.length-shownLimit} 條）`);more.type="button";more.onclick=()=>{shownLimit+=80;render()};list.append(more)}
+ status.textContent=rows.length?`顯示 ${Math.min(rows.length,shownLimit)}／${rows.length} 條；點按路線即入路線圖保存版。`:"沒有符合條件的保存路線。";
+}
+async function load(){
+ try{
+  const index=await fetch("assets/special-days.json?v=487").then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
+  events=index.events||[];if(!events.some(e=>e.id===eventId))eventId=events[0]?.id||"";
+  items=[];
+  for(const event of events)for(const c of event.collections){
+   const data=await fetch(c.file+"?v=487").then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
+   for(const route of data.routes||[]){
+    const dirs=route.directions||[];
+    const names=[...new Set(dirs.map(d=>`${d.orig_tc||""} → ${d.dest_tc||""}`))].join("；");
+    const refs=[...new Set(dirs.map(d=>d.notice?.ref).filter(Boolean))];
+    const notice=[...new Set(dirs.map(d=>d.notice).filter(Boolean).map(n=>`${n.service}`+(n.fare!=null?`・全程 $${Number(n.fare).toFixed(1)}`:"")))].join("；");
+    const stops=dirs.flatMap(d=>(d.stops||[]).flatMap(s=>[s[1],s[2]])).join(" ");
+    items.push({eventId:event.id,company:route.company,route:String(route.route),type:c.type,collectionId:c.id,names,notice,refs,
+      search:`${route.route} ${COMPANY[route.company]||""} ${names} ${stops} ${refs.join(" ")}`.toUpperCase()});
+   }
+  }
+  render();if(matchMedia("(min-width:901px)").matches)search.focus();
+ }catch(e){status.textContent="未能載入特別日子紀錄，請稍後重新整理。";status.classList.add("status-error")}
+}
+search.addEventListener("input",()=>{shownLimit=80;render()});
+const dlg=$("specialDocsDialog");
+$("specialDocsBtn").onclick=()=>{dlg.showModal();$("specialDocsBtn").setAttribute("aria-expanded","true")};
+$("specialDocsClose").onclick=()=>dlg.close();
+dlg.addEventListener("close",()=>$("specialDocsBtn").setAttribute("aria-expanded","false"));
+load();
 })();

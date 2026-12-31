@@ -20,37 +20,27 @@
         }
       ],
       "summary": "15 條特別線・134 條改道路線",
-      "examples": [
-        [
-          "KMB",
-          "1A",
-          "diversion-2026-nye"
-        ],
-        [
-          "KMB",
-          "5A",
-          "diversion-2026-nye"
-        ],
-        [
-          "CTB",
-          "A21",
-          "diversion-2026-nye"
-        ],
-        [
-          "KMB",
-          "N243",
-          "special-2026-nye"
-        ],
-        [
-          "CTB",
-          "38S",
-          "special-2026-nye"
-        ],
-        [
-          "NLB",
-          "NB2",
-          "special-2026-nye"
-        ]
+      "documents": [
+        {
+          "title": "運輸署特別交通通告（全表）",
+          "file": "assets/diversion-archive/2026-nye/td-nye-2026-chi.pdf"
+        },
+        {
+          "title": "九巴／龍運通告索引（43 張）",
+          "file": "assets/diversion-archive/2026-nye/kmb-notices-index.json"
+        },
+        {
+          "title": "城巴新聞稿",
+          "file": "assets/diversion-archive/2026-nye/citybus-nye-20261229.pdf"
+        },
+        {
+          "title": "港鐵新聞稿",
+          "file": "assets/diversion-archive/2026-nye/mtr-pr26-086-c.pdf"
+        },
+        {
+          "title": "通告原文存檔索引",
+          "file": "assets/diversion-archive/2026-nye/README.md"
+        }
       ]
     }
   ]

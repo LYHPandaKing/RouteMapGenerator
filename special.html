@@ -1,42 +1,23 @@
 <!DOCTYPE html>
-<html lang="zh-HK">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Waypost 特別日子路線紀錄</title>
-<meta name="application-name" content="Waypost">
-<meta name="apple-mobile-web-app-title" content="Waypost">
-<meta property="og:site_name" content="Waypost">
-<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=486">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=486">
-<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=486">
+<html lang="zh-HK"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Waypost 特別日子路線紀錄</title><meta name="application-name" content="Waypost"><meta name="apple-mobile-web-app-title" content="Waypost"><meta property="og:site_name" content="Waypost">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=487"><link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=487"><link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=487">
 <meta name="description" content="Waypost 特別日子路線紀錄：保存特別線、改道及臨時安排，過時效後仍可搜尋及生成路線圖。">
-<link rel="stylesheet" href="style.css?v=486">
-<script>
-(function(){var s=null;try{s=localStorage.getItem("rmg-theme")}catch(e){}
-var d=s?s==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;
-document.documentElement.dataset.theme=d?"dark":"light";})();
-</script>
-</head>
-<body>
-<div class="container special-container">
-<header>
-<div class="page-topbar"><p class="back-home"><a href="index.html">← 主頁</a></p><button class="theme-toggle" type="button" title="深色模式" aria-label="深色模式">深色模式</button></div>
-<h1>特別日子路線紀錄</h1>
-<p class="subtitle">保存節日、封路及大型活動期間的特別線、改道、臨時總站與循環運作。官方資料下架後，仍可按路線查閱並生成路線圖。</p>
-</header>
-<section class="card special-tools" aria-label="篩選紀錄">
-<div class="special-filter-row">
-<label>搜尋路線<input id="specialSearch" type="search" placeholder="例如 1A、N243、A21" autocomplete="off"></label>
-<label>公司<select id="specialCompany"><option value="">全部公司</option><option value="KMB">九巴／龍運</option><option value="CTB">城巴</option><option value="NLB">嶼巴</option><option value="GMB">專線小巴</option></select></label>
-<label>類別<select id="specialType"><option value="">全部類別</option><option value="特別線">特別線</option><option value="改道">改道</option></select></label>
-</div>
+<link rel="stylesheet" href="style.css?v=487"><script>(function(){var s=null;try{s=localStorage.getItem("rmg-theme")}catch(e){}var d=s?s==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.dataset.theme=d?"dark":"light";})();</script></head>
+<body><div class="container special-container">
+<header class="special-header"><div class="page-topbar"><p class="back-home"><a href="index.html">← 主頁</a></p><div class="special-top-actions"><button id="specialDocsBtn" class="special-docs-btn" type="button" aria-expanded="false">官方資料</button><button class="theme-toggle" type="button" title="深色模式" aria-label="深色模式">深色模式</button></div></div>
+<h1>特別日子路線紀錄</h1><p class="subtitle">搜尋保存路線，點按即入路線圖；官方通告原文亦已存檔。</p></header>
+<div class="special-layout">
+<aside class="special-side">
+<section class="card"><h2>1. 揀日子</h2><div id="specialEventPicker" class="special-chips"></div><p id="specialEventSummary" class="special-summary"></p></section>
+<section class="card"><h2>2. 分類</h2><div id="specialTypePicker" class="special-segmented" role="group" aria-label="類別"></div><div id="specialCompanyPicker" class="special-chips" aria-label="公司"></div></section>
+<section class="card special-docs-card"><h2>先看官方資料</h2><nav id="specialDocs" class="special-docs"></nav></section>
+</aside>
+<main class="special-main card">
+<label class="special-search-label">搜尋路線、站名或通告編號<input id="specialSearch" type="search" placeholder="例如 1A、尖沙咀、LCK2612-060" autocomplete="off"></label>
 <p id="specialStatus" class="status" role="status">載入紀錄中…</p>
-</section>
-<main id="specialEvents"></main>
-<footer><p>非官方工具，與各巴士公司無關。紀錄按官方通告及開放數據整理，只供參考。</p></footer>
-</div>
-<script src="js/special.js?v=486"></script>
-<script src="js/theme.js?v=486"></script>
-</body>
-</html>
+<div id="specialList" class="special-list" aria-label="保存路線"></div>
+</main></div>
+<footer class="special-footer"><p>非官方工具，與各巴士公司無關。紀錄按官方通告及開放數據整理，只供參考。</p></footer>
+</div><dialog id="specialDocsDialog" class="special-docs-dialog"><div class="special-dialog-head"><strong>先看官方資料</strong><button id="specialDocsClose" type="button" aria-label="關閉">✕</button></div><nav id="specialDocsMobile" class="special-docs"></nav></dialog>
+<script src="js/special.js?v=487"></script><script src="js/theme.js?v=487"></script></body></html>
