@@ -1,0 +1,51 @@
+name: Snapshot watchdog
+on:
+  schedule:
+    - cron: "23 4 * * *" # 12:23 HKT daily
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+  issues: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check snapshot freshness, dispatch rerun and issue if stale
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+          from datetime import datetime, timezone
+          now = datetime.now(timezone.utc)
+          stale = []
+          for path, field in [("assets/kmb-data.json", "generatedAt"),
+                              ("assets/stop-poles.json", "retrievedAt"),
+                              ("assets/fares/index.json", "retrievedAt")]:
+              try:
+                  raw = json.load(open(path))[field].replace("Z", "+00:00")
+                  age = (now - datetime.fromisoformat(raw)).total_seconds() / 3600
+              except Exception as e:
+                  age, raw = 999, str(e)
+              print(path, raw, f"{age:.1f}h old")
+              if age > 30:
+                  stale.append(f"{path} ({age:.1f}h)")
+          if not stale:
+              print("all snapshots fresh"); raise SystemExit
+          subprocess.run(["gh", "workflow", "run", "daily-snapshot.yml"], check=True)
+          existing = subprocess.run(
+              ["gh", "issue", "list", "--search",
+               "Snapshot stale in:title", "--state", "open",
+               "--json", "number", "--jq", "length"],
+              capture_output=True, text=True).stdout.strip()
+          if existing in ("", "0"):
+              subprocess.run(["gh", "issue", "create", "--title",
+                              "Snapshot stale: watchdog dispatched rerun",
+                              "--body", "Stale (>30h): " + ", ".join(stale) +
+                              "\nWatchdog dispatched daily-snapshot.yml. "
+                              "Possible cause: schedule delayed/dropped or fetch failure."],
+                             check=True)
+          PY

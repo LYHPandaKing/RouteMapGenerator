@@ -37,9 +37,19 @@ def fetch(path):
                 return json.loads(raw.decode("utf-8")).get("data") or []
         except urllib.error.HTTPError as e:
             if e.code == 429:
-                print("HTTP 429: stopping, keeping old snapshot", file=sys.stderr)
+                print(f"::error::HTTP 429 from {path}: stopping, keeping old snapshot",
+                      file=sys.stderr)
                 sys.exit(2)
-            raise
+            last = e
+            if e.code != 403 and e.code < 500:
+                print(f"::error::HTTP {e.code} from {path}: keeping old snapshot",
+                      file=sys.stderr)
+                raise
+            # 403/5xx (suspected cause of the 2026-12-30 instant failure):
+            # back off and retry instead of dying on the first request.
+            wait = (60, 180, 300)[attempt]
+            print(f"HTTP {e.code} from {path}, retry in {wait}s", file=sys.stderr)
+            time.sleep(wait)
         except Exception as e:  # transient truncation etc: retry slowly
             last = e
             time.sleep(3 * (attempt + 1))

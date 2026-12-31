@@ -3,7 +3,7 @@
 # landed on main while the (long) fetch was running. Diagnostics are printed
 # at every step so a failed run log shows exactly where and why it failed.
 # Usage: commit_snapshot.sh "<commit message>" <path> [<path> ...]
-set -u
+set -uo pipefail
 
 MESSAGE="$1"
 shift

@@ -1,8 +1,6 @@
 name: Fetch KMB interchange and section fares
 on:
-  schedule:
-    - cron: "0 20 * * *" # 04:00 HKT daily
-  workflow_dispatch:
+  workflow_dispatch: # manual only; schedule moved to daily-snapshot.yml
 permissions:
   contents: write
 concurrency:
@@ -13,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - name: Fetch KMB fares (throttled, 429 stops, stale kept)

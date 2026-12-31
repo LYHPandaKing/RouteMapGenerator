@@ -1,0 +1,59 @@
+name: Daily data snapshot (combined)
+on:
+  schedule:
+    - cron: "23 19 * * *" # 03:23 HKT daily (odd minute, off peak)
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: daily-snapshot
+  cancel-in-progress: false
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      # Sequential in one job: one commit, one push, no inter-workflow
+      # collision. A failed part keeps its old snapshot (stale) while
+      # the other parts still commit; the job fails at the end so the
+      # failure stays visible.
+      - name: Fetch KMB company data snapshot
+        id: kmb
+        continue-on-error: true
+        run: |
+          python3 tools/fetch_kmb_data.py
+          python3 tools/build_dest_corridors.py
+      - name: Fetch KMB stop poles
+        id: poles
+        continue-on-error: true
+        run: python3 tools/fetch_stop_poles.py
+      - name: Fetch KMB interchange and section fares
+        id: fares
+        continue-on-error: true
+        env:
+          FARES_OPERATORS: kmb
+        run: python3 tools/fetch_fares.py
+      - name: Upload fetched snapshots as artifact (pre-commit backup)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-snapshot-${{ github.run_id }}
+          path: |
+            assets/kmb-data.json
+            assets/dest-corridors.json
+            assets/stop-poles.json
+            assets/route-sign-colors.json
+            assets/fares
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Commit snapshots once (diagnostics + rebase on collision)
+        if: always()
+        run: bash tools/commit_snapshot.sh "Update daily data snapshots" assets/kmb-data.json assets/dest-corridors.json assets/stop-poles.json assets/route-sign-colors.json assets/fares
+      - name: Fail job if any part failed (stale part kept old data)
+        if: steps.kmb.outcome == 'failure' || steps.poles.outcome == 'failure' || steps.fares.outcome == 'failure'
+        run: |
+          echo "::error::snapshot part failed: kmb=${{ steps.kmb.outcome }} poles=${{ steps.poles.outcome }} fares=${{ steps.fares.outcome }} (successful parts committed, failed part kept previous snapshot)"
+          exit 1

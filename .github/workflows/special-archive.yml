@@ -1,0 +1,46 @@
+name: Special route archive (observe-only)
+on:
+  schedule:
+    - cron: "23 */3 * * *" # every 3 hours at :23
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: special-archive
+  cancel-in-progress: false
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Diff route lists and press releases, capture candidates
+        env:
+          SPECIAL_ARCHIVE_SUMMARY: ${{ runner.temp }}/special-archive-summary.json
+        run: python3 tools/fetch_special_archive.py
+      - name: Commit archive state/candidates if changed
+        run: bash tools/commit_snapshot.sh "Archive special-route candidates (observe-only)" assets/special-archive
+      - name: Open issue for new candidates awaiting confirmation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPECIAL_ARCHIVE_SUMMARY: ${{ runner.temp }}/special-archive-summary.json
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          s = json.load(open(os.environ["SPECIAL_ARCHIVE_SUMMARY"]))
+          if not s["candidates"]:
+              print("no new candidates"); raise SystemExit
+          body = ("Observe-only capture awaiting confirmation.\n\nCandidates:\n"
+                  + "\n".join(f"- {c}" for c in s["candidates"])
+                  + "\n\nPress hits:\n"
+                  + "\n".join(f"- {h['title']} {h['url']} routes={','.join(h['routes'])}" for h in s["pressHits"])
+                  + "\n\nRaw captures are in assets/special-archive/pending/. "
+                    "Reply with event name/dates to confirm, or mark regular route. "
+                    "Nothing enters the site index automatically.")
+          subprocess.run(["gh", "issue", "create", "--title",
+                          f"Special-route candidates {s['at']}",
+                          "--body", body], check=True)
+          PY

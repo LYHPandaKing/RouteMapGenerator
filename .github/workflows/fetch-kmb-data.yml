@@ -1,8 +1,6 @@
 name: Fetch KMB company data snapshot
 on:
-  schedule:
-    - cron: "15 20 * * *" # 04:15 HKT daily
-  workflow_dispatch:
+  workflow_dispatch: # manual only; schedule moved to daily-snapshot.yml
 permissions:
   contents: write
 concurrency:
@@ -13,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - name: Fetch KMB routes/stops/route-stops (3 bulk requests, 429 stops, stale kept)
