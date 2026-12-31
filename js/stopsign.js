@@ -8,7 +8,7 @@
     if (!canvas) return;
     var ctx = canvas.getContext("2d"); /* SVG 匯出時暫換錄製 ctx */
     var W = canvas.width, H = canvas.height, MM = W / 210;
-    var logo = null;
+    var logo = null, logoMain = null;
     var routeColors = { green: {}, red: {} };
     var routeColorsReady = false;
 
@@ -445,7 +445,17 @@
                 var white = svg.replace(/fill:#[0-9a-fA-F]{6}/g, "fill:#ffffff");
                 return new Promise(function (res) {
                     var img = new Image();
-                    img.onload = function () { logo = img; res(); };
+                    img.onload = function () {
+                        logo = img;
+                        /* 水晶款主標誌預裁加透明邊：陰影唔會俾
+                           裁切框底邊／右邊切成直線硬邊 */
+                        var c = document.createElement("canvas");
+                        c.width = (177 + 20) * 4; c.height = (49 + 20) * 4;
+                        c.getContext("2d").drawImage(img, 0, 0, 177, 49,
+                            40, 40, 177 * 4, 49 * 4);
+                        logoMain = c;
+                        res();
+                    };
                     img.onerror = function () { res(); };
                     img.src = "data:image/svg+xml;charset=utf-8," +
                         encodeURIComponent(white);
@@ -850,19 +860,6 @@
            79.2mm，並維持原來中間點：原中心位於白格上邊
            以上 2mm 加原高度一半。與白格一樣以右下投影
            營造浮空感。 */
-        setGroup("標誌");
-        if (logo) {
-            var lw = 79.2 * MM, lh = lw * 49 / 177;
-            var logoCy = gy - 2 * MM - (88 * MM * 49 / 177) / 2;
-            ctx.save();
-            ctx.shadowColor = "rgba(0,0,0,0.35)";
-            ctx.shadowBlur = 1.2 * MM;
-            ctx.shadowOffsetX = 1.5 * MM;
-            ctx.shadowOffsetY = 2 * MM;
-            ctx.drawImage(logo, 0, 0, 177, 49,
-                cx - lw / 2, logoCy - lh / 2, lw, lh);
-            ctx.restore();
-        }
         setGroup("水晶路線格陰影");
         ctx.fillStyle = "rgba(0,0,0,0.22)";
         ctx.fillRect(gx + 1.5 * MM, gy + 2 * MM, gw, gh);
@@ -1081,6 +1078,28 @@
             ctx.beginPath();
             ctx.moveTo(gx, gy + gh / 2); ctx.lineTo(gx + gw, gy + gh / 2);
             ctx.stroke();
+        }
+        /* 標誌最後畫：浮空陰影落在紅圓同白格上邊，
+           唔俾白格遮住切成直線（Lo 2026-12-31 綠圈）。
+           用預裁加透明邊版本，陰影四邊自然淡出。 */
+        setGroup("標誌");
+        if (logoMain || logo) {
+            var lw = 79.2 * MM, lh = lw * 49 / 177;
+            var logoCy = gy - 2 * MM - (88 * MM * 49 / 177) / 2;
+            ctx.save();
+            ctx.shadowColor = "rgba(0,0,0,0.28)";
+            ctx.shadowBlur = 1.6 * MM;
+            ctx.shadowOffsetX = 1.2 * MM;
+            ctx.shadowOffsetY = 1.6 * MM;
+            if (logoMain) {
+                var pad = lw * 10 / 177;
+                ctx.drawImage(logoMain, cx - lw / 2 - pad,
+                    logoCy - lh / 2 - pad, lw + pad * 2, lh + pad * 2);
+            } else {
+                ctx.drawImage(logo, 0, 0, 177, 49,
+                    cx - lw / 2, logoCy - lh / 2, lw, lh);
+            }
+            ctx.restore();
         }
         /* 四角螺絲 */
         setGroup("水晶螺絲");
@@ -2662,6 +2681,18 @@
                     return;
                 }
                 var p = this._pt(x, y);
+                var sAlpha = /rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/
+                    .exec(this.shadowColor || "");
+                if (sAlpha && parseFloat(sAlpha[1]) > 0) {
+                    this._add('<image x="' +
+                        (p[0] + this.shadowOffsetX).toFixed(1) +
+                        '" y="' + (p[1] + this.shadowOffsetY).toFixed(1) +
+                        '" width="' + (w * this._m[0]).toFixed(1) +
+                        '" height="' + (h * this._m[3]).toFixed(1) +
+                        '" href="' + imageHref(img) + '" opacity="' +
+                        sAlpha[1] + '" style="filter:brightness(0) blur(' +
+                        (this.shadowBlur / 2).toFixed(1) + 'px)"/>');
+                }
                 this._add('<image x="' + p[0].toFixed(1) + '" y="' + p[1].toFixed(1) +
                     '" width="' + (w * this._m[0]).toFixed(1) + '" height="' +
                     (h * this._m[3]).toFixed(1) + '" href="' + imageHref(img) + '"/>');
