@@ -1289,22 +1289,21 @@
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(gx, gy, gw, gh);
         /* 標題行跟原版（Lo 2026-12-29）：英文正常闊度常規字體加大加字距，
-           ROUTE 由左起、NOS./NO. 置中對正中間格線；
+           ROUTE 由左起、NOS. 置中對正中間格線；
            中文一點明體「線」糸部作「小」，字距拉開右置。 */
         setGroup("標題行");
         ctx.fillStyle = "#111111";
         ctx.textBaseline = "middle";
-        /* 個別落客站一大格，分享路線（逗號分隔）同格並列；
-           標題行一條路線用 NO.，多條用 NOS.。 */
+        /* 標題行全數用「ROUTE NOS. 路線號」（Lo 2026-12-31：
+           一條路線亦不漏 S，不用 NO.）。 */
         var singleCell = signKind === "alighting-route" ||
             (terminus && (list.length <= 1 || sharedTerminus));
-        var singleTitle = (terminus || oneByOne || signKind === "alighting-route") && list.length <= 1;
         ctx.font = "400 " + 7 * MM + "px 'Liberation Sans',Arial,sans-serif";
         try { ctx.letterSpacing = (1.2 * MM) + "px"; } catch (e) {}
         ctx.textAlign = "left";
         ctx.fillText("ROUTE", gx + 14 * MM, gy + titleH / 2 + 1);
         ctx.textAlign = "center";
-        ctx.fillText(singleTitle ? "NO." : "NOS.", cx, gy + titleH / 2 + 1);
+        ctx.fillText("NOS.", cx, gy + titleH / 2 + 1);
         try { ctx.letterSpacing = "0px"; } catch (e) {}
         ctx.font = "400 " + 7.5 * MM + "px 'I.Ming','Noto Serif TC',serif";
         ctx.textAlign = "right";
@@ -1671,6 +1670,10 @@
             ctx.strokeRect(x, y, cellW, cellH);
         }
         setGroup("格線");
+        /* 經典格線色 #333333、線寬 2（Lo 2026-12-31 補回）：
+           1×1／落客／總站一大格不經格仔迴圈，須在此明設，
+           否則會沿用裁切記號的淺灰幼線。 */
+        ctx.strokeStyle = "#333333"; ctx.lineWidth = 2;
         ctx.strokeRect(gx, gy, gw, gh);
         ctx.beginPath(); ctx.moveTo(gx, gy + titleH);
         ctx.lineTo(gx + gw, gy + titleH); ctx.stroke();
