@@ -225,7 +225,7 @@
 </style>
 </head>
 <body>
-<div class="led-strip" id="ledStrip"><canvas id="ledCanvas" width="816" height="128" aria-label="點陣報站機 BM-2000-KMB"></canvas></div>
+<div class="led-strip" id="ledStrip"><canvas id="ledCanvas" width="816" height="128" aria-label="點陣報站機"></canvas></div>
 <div class="screen" id="screen">
   <div class="header" id="header"><span id="routeNo"></span><span class="dest" id="dest"></span></div>
   <div class="panel" id="panel"><div class="empty">載入中</div></div>
@@ -3807,7 +3807,7 @@ window.addEventListener("pagehide", function () {
 var DisplayModules = {
   top: {
     none: {label: "上方：不顯示", apply: function () {}},
-    bm2000: {label: "上方：報站機 BM-2000-KMB", apply: function (on) {
+    bm2000: {label: "上方：點陣報站機", apply: function (on) {
       document.getElementById("ledStrip").classList.toggle("on", on);
       if (window.LedAnnouncer) LedAnnouncer.setEnabled(on);
     }}

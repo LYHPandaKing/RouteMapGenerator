@@ -1,10 +1,9 @@
-# 九巴舊版路線圖生成器 KMB Old-Style Route Map Generator
+# Waypost
 
-非官方工具：融合九巴開放數據（data.etabus.gov.hk）與 OpenStreetMap，
-復刻舊款九巴車廂路線圖，輸出尺寸與官方舊圖相同（**954 × 1320**），
-另可生成 A4 PDF 直接列印。
+非官方工具：路線圖・站牌・報站。經典路線圖輸出尺寸 **954 × 1320**，
+另可生成 A4 PDF 直接列印。生成內容所用的營運商標誌及資料按所選路線保留。
 
-**網站：** https://lyhpandaking.github.io/RouteMapGenerator/
+**網站：** https://he8072.github.io/waypost/
 
 ## 功能
 
