@@ -1,0 +1,385 @@
+{
+ "event": "2026除夕至2027元旦特別交通安排",
+ "captured": "2026-12-31 evening HKT",
+ "operators": [
+  "港鐵",
+  "輕鐵",
+  "港鐵巴士",
+  "九巴",
+  "龍運",
+  "城巴",
+  "嶼巴",
+  "過海巴士",
+  "專線小巴",
+  "跨境巴士",
+  "港珠澳穿梭巴士",
+  "高鐵",
+  "天星小輪",
+  "新渡輪",
+  "港九小輪",
+  "愉景灣航運",
+  "珀麗灣客運",
+  "電車",
+  "中環至半山扶梯"
+ ],
+ "specialRoutes": [
+  "4S",
+  "18R",
+  "38S",
+  "N6X",
+  "NB3",
+  "R22",
+  "N43",
+  "N64P",
+  "N243",
+  "N272",
+  "NB2",
+  "B13S",
+  "N600",
+  "N603",
+  "R11"
+ ],
+ "files": [
+  {
+   "path": "td-nye-2026-chi.pdf",
+   "desc": "運輸署交通通告「2026年除夕及2027年元旦的特別交通及運輸安排」63頁（權威全表）",
+   "bytes": 1698332,
+   "sha256": "4565ec90bb24f0a880bdc5817b7cec6b88cae7aed993605e084a3b0ebcc8cee2"
+  },
+  {
+   "path": "td-nye-2026-chi.txt",
+   "desc": "上 PDF 純文字抽取",
+   "bytes": 176316,
+   "sha256": "08c1a4d996ba475c2267f04d4ffd9b9fc83733e2c7154d66edff242eaf2e369b"
+  },
+  {
+   "path": "td-nye-figures.pdf",
+   "desc": "運輸署除夕封路附圖",
+   "bytes": 1957671,
+   "sha256": "920c6d17d62279d1e1f102cef515602f64ab99ca1bc9ffd9e165c0145dcce81c"
+  },
+  {
+   "path": "td-kaitak-concert.pdf",
+   "desc": "運輸署啟德體育園演唱會交通安排（3頁）",
+   "bytes": 302325,
+   "sha256": "5497d0038e287a7d1a629c811623274b589de3eccfe89884e04e87d6f103701d"
+  },
+  {
+   "path": "gov-td-1228.html",
+   "desc": "政府新聞公報 2026-12-28 除夕特別交通及運輸安排",
+   "bytes": 20573,
+   "sha256": "9981b7eadac86845faaa686507c5a4d9f449512a58f4c6d7f8957e9ae2c6b813"
+  },
+  {
+   "path": "gov-border-1228.html",
+   "desc": "政府新聞公報 2026-12-28 除夕跨境安排",
+   "bytes": 22886,
+   "sha256": "20ad058e0684f584a82f06c75ede7826bb422a637744876d09e883aeb0a4a4c4"
+  },
+  {
+   "path": "citybus-nye-20261229.pdf",
+   "desc": "城巴新聞稿 2026-12-29 跨年夜逾50條路線加強（5頁）",
+   "bytes": 4003900,
+   "sha256": "5d8d89287d6500b833e9b4ff8d4aa0d039c29d4a2574bd9a389925fdf7942205"
+  },
+  {
+   "path": "citybus-nye-20261229.txt",
+   "desc": "上 PDF 純文字抽取",
+   "bytes": 5285,
+   "sha256": "cc4267f7ab7968310cb1a15f92896391e7a338e552a91c7944ba0dff4311ebe5"
+  },
+  {
+   "path": "mtr-pr26-086-c.pdf",
+   "desc": "港鐵新聞稿 PR086/26 中文（12頁）",
+   "bytes": 2752856,
+   "sha256": "565a7978d426be69da1ce70370b7b4d0e36631a90066e74def7abdbf61178573"
+  },
+  {
+   "path": "mtr-pr26-086-e.pdf",
+   "desc": "港鐵新聞稿 PR086/26 英文（12頁）",
+   "bytes": 2558383,
+   "sha256": "7501f21f684d4e6e4b9bfdacb426115525ab0e8f0918979e350a2b23b2d27a77"
+  },
+  {
+   "path": "mtr-pr26-086-c.txt",
+   "desc": "上 PDF 純文字抽取",
+   "bytes": 6315,
+   "sha256": "7f43d090b044766c2b541a85a186108701802f599648b0e6d6040038521b5ebb"
+  },
+  {
+   "path": "kmb-nye-special-service.pdf",
+   "desc": "九巴乘客通告：除夕特別服務安排",
+   "bytes": 2730193,
+   "sha256": "724e8c88d89f14af97ed4277f0d61d80c2dc5b7855f457c8410da98422c90b62"
+  },
+  {
+   "path": "kmb-nye-special-service.txt",
+   "desc": "上 PDF 純文字抽取",
+   "bytes": 29390,
+   "sha256": "227cf2c5d458c3c80470d940fc3bdac7a9130fb8b261add3708e42c0963879c4"
+  },
+  {
+   "path": "kmb-nye-enhanced.pdf",
+   "desc": "九巴乘客通告：除夕加強服務",
+   "bytes": 4103608,
+   "sha256": "c9e9214ab6ad75a6646561854546e8f7005e8051cbd4e51d6199a16ca04657e4"
+  },
+  {
+   "path": "kmb-nye-enhanced.txt",
+   "desc": "上 PDF 純文字抽取",
+   "bytes": 33498,
+   "sha256": "976fce1c820dfd94fa60eceac940db37c28b360d6df46f1181a8fe99909cf594"
+  },
+  {
+   "path": "kmb-disney-nye.pdf",
+   "desc": "九巴乘客通告：迪士尼樂園除夕特別日子加開服務",
+   "bytes": 1073884,
+   "sha256": "070ede49ff32979159d1251492e34b2768c9ce79f59586fffd85a838290920cf"
+  },
+  {
+   "path": "kmb-disney-nye.txt",
+   "desc": "上 PDF 純文字抽取",
+   "bytes": 4793,
+   "sha256": "56c1f13db9761dcbb2db03e246f64aae7b33234c114593db0b8b51beff36cf68"
+  },
+  {
+   "path": "td-kaitak-concert.txt",
+   "desc": "啟德通告純文字抽取",
+   "bytes": 5754,
+   "sha256": "9bbfe7d76c5ff0bce8b20b107f061b22b5feb735af871e7ccb2356588afdcc6f"
+  },
+  {
+   "path": "kmb-news-2026.html",
+   "desc": "九巴2026新聞頁快照（除夕新聞稿原文及通告連結）",
+   "bytes": 1246787,
+   "sha256": "32056861bd37fb37b06a592c791c68b1b7182ec03607db363684554d1ddd021c"
+  },
+  {
+   "path": "kmb-notices/LCK2612-060.pdf",
+   "desc": "九巴通告 LCK2612-060 除夕夜 - 巴士改道安排（路線 1,1A,2,6,7）",
+   "bytes": 703246,
+   "sha256": "b1a44397851d11295b47fe061b6822e6c972e7b5678423f7bff031cb1f927733"
+  },
+  {
+   "path": "kmb-notices/LCK2612-092.pdf",
+   "desc": "九巴通告 LCK2612-092 除夕夜 - 巴士改道安排（路線 11,203E,95）",
+   "bytes": 663075,
+   "sha256": "52d6dc425b676181b73e8d5e8a34cd3bf05b9b74062a21282ffdeff26c200509"
+  },
+  {
+   "path": "kmb-notices/LCK2612-067.pdf",
+   "desc": "九巴通告 LCK2612-067 除夕夜 - 巴士改道安排（路線 12）",
+   "bytes": 676814,
+   "sha256": "4e1f2616af6c7b06414765273bf91f3a785a8ffef832fd5d1ee40e1ac7c95fc4"
+  },
+  {
+   "path": "kmb-notices/LCK2612-068.pdf",
+   "desc": "九巴通告 LCK2612-068 除夕夜 – 巴士改道安排（路線 13X,26,26X,98D,98P）",
+   "bytes": 710867,
+   "sha256": "b86d086d2a557a30f342d226ae8a94c79f4f72137f7b8171c01b1307a4855212"
+  },
+  {
+   "path": "kmb-notices/LCK2612-091.pdf",
+   "desc": "九巴通告 LCK2612-091 除夕夜 – 巴士改道安排（路線 14,238X,3C）",
+   "bytes": 682351,
+   "sha256": "5d5efe09215f7b2751568eb9481c19b9808bfb157c656efc5e9483e444d52737"
+  },
+  {
+   "path": "kmb-notices/LCK2612-069.pdf",
+   "desc": "九巴通告 LCK2612-069 除夕夜 – 巴士改道安排（路線 14X,213X,219X,224X）",
+   "bytes": 696114,
+   "sha256": "c88395399543e9b0b803e925796eedde9ea01685281d128ca22a5e811247d43b"
+  },
+  {
+   "path": "kmb-notices/LCK2612-093.pdf",
+   "desc": "九巴通告 LCK2612-093 除夕夜 - 巴士改道安排（路線 15,297,7B,85X）",
+   "bytes": 674577,
+   "sha256": "d912cbba01ec26562b2a5024a53378e9f58781fb79acf7ddfd7af34306cec0bc"
+  },
+  {
+   "path": "kmb-notices/KBD2612---104.pdf",
+   "desc": "九巴通告 KBD2612 - 104 除夕夜加強服務（路線 1A,213M,215X,296D,5C）",
+   "bytes": 404621,
+   "sha256": "0ba1bae09a316fa5e50ca2119674e944204678c8a81f72a9f69a449e583e1666"
+  },
+  {
+   "path": "kmb-notices/KBD2612-054-.pdf",
+   "desc": "九巴通告 KBD2612 – 054 (第一次更正) 2026 冬至, 平安夜及除夕服務改動(將軍澳區)（路線 213E）",
+   "bytes": 450324,
+   "sha256": "54177028674324840f0012d35988e5904c51b0cd35cb63de58c47fbd4f6048d9"
+  },
+  {
+   "path": "kmb-notices/LCK2612-074.pdf",
+   "desc": "九巴通告 LCK2612-074 除夕夜 - 巴士改道安排（路線 213E,215X）",
+   "bytes": 685117,
+   "sha256": "fc537c407e570ede965871a67a0fc08ddb7b1468c83b70eaa464d6e767cd9835"
+  },
+  {
+   "path": "kmb-notices/KBD2612---059.pdf",
+   "desc": "九巴通告 KBD2612 - 059 2026 冬至, 平安夜及除夕服務改動 (觀塘及黃大仙區)（路線 215X,26X,5P）",
+   "bytes": 432144,
+   "sha256": "3686d8f7e23b07d7b6cab6b7476286009c88acd486bf536cdea2414329059d8b"
+  },
+  {
+   "path": "kmb-notices/LCK2612-075.pdf",
+   "desc": "九巴通告 LCK2612-075 除夕夜 - 巴士改道安排（路線 234X,9）",
+   "bytes": 237526,
+   "sha256": "4fe47d3867cb9707254734925d82151f1cdd53b3ffdc9811f579f7167424a150"
+  },
+  {
+   "path": "kmb-notices/KBD2612---051.pdf",
+   "desc": "九巴通告 KBD2612 - 051 特別服務安排(冬至, 平安夜及除夕夜)（路線 26,26X）",
+   "bytes": 478078,
+   "sha256": "d569a5ca7cf4b857a12e4dabda009932b44c8ef78ac2dadfab47b932b2414f74"
+  },
+  {
+   "path": "kmb-notices/TM2612-028.pdf",
+   "desc": "九巴通告 TM2612-028 冬至、平安夜及除夕服務改動（路線 260X,60X,N252）",
+   "bytes": 192336,
+   "sha256": "c4d394f844e0a00224cdf0c3baec92890765e74db755bfe9320f7a543b451aeb"
+  },
+  {
+   "path": "kmb-notices/LCK2612-076.pdf",
+   "desc": "九巴通告 LCK2612-076 除夕夜 – 巴士改道安排（路線 260X）",
+   "bytes": 692538,
+   "sha256": "4df8a41e7e737886520c7449b0a4d7c7ced0ca0b38b8f2cf13443193dec6faf8"
+  },
+  {
+   "path": "kmb-notices/LCK2612-062.pdf",
+   "desc": "九巴通告 LCK2612-062 除夕夜 - 巴士改道安排（路線 28,5,5C）",
+   "bytes": 505588,
+   "sha256": "647d99f96f170af031fa9116aee57ca9e40eb7eb88cc28d0b071a1a52eb1786c"
+  },
+  {
+   "path": "kmb-notices/STD2612-040.pdf",
+   "desc": "九巴通告 STD2612-040 除夕延長服務時間（路線 281A）",
+   "bytes": 492897,
+   "sha256": "15c7dec5dcaca30ff70f9391e49e178c87de0b2129698a9872011656082a3bf0"
+  },
+  {
+   "path": "kmb-notices/LCK2612-077.pdf",
+   "desc": "九巴通告 LCK2612-077 除夕夜 – 巴士改道安排（路線 281A）",
+   "bytes": 221161,
+   "sha256": "fb1131bf30db185e2adfef2aee05e87765ac8c5da5133f0b9cdbbe8b96d2941a"
+  },
+  {
+   "path": "kmb-notices/STD2612-028.pdf",
+   "desc": "九巴通告 STD2612-028 2026 冬至、平安夜及除夕服務改動（路線 287D,87E）",
+   "bytes": 486142,
+   "sha256": "a2b1735d5162971d9f2351369786ec86d4fcce229a6f30d5246460b89d34d881"
+  },
+  {
+   "path": "kmb-notices/LCK2612-071.pdf",
+   "desc": "九巴通告 LCK2612-071 除夕夜 – 巴士改道安排（路線 287D,81C,87C,87D）",
+   "bytes": 220477,
+   "sha256": "7774ff71b7f12559275bfd4fd81ba4ad41d97541dd38d90e88b2ab4cbb506c93"
+  },
+  {
+   "path": "kmb-notices/LCK2612-083.pdf",
+   "desc": "九巴通告 LCK2612-083 除夕夜 – 巴士改道安排（路線 296D）",
+   "bytes": 233011,
+   "sha256": "b1a0c51122e683ac9bada95b36a3a3273c2b16979f724da7e293d87f320e49f6"
+  },
+  {
+   "path": "kmb-notices/KBD2612---102.pdf",
+   "desc": "九巴通告 KBD2612 - 102 除夕夜延長服務時間（路線 296D）",
+   "bytes": 600979,
+   "sha256": "2d5a8009a7a60d750ccdf5d9b0864e49664f73cfbd4fffcf7fd45ead73a59530"
+  },
+  {
+   "path": "kmb-notices/LCK2612-063.pdf",
+   "desc": "九巴通告 LCK2612-063 除夕夜 - 巴士改道安排（路線 5A）",
+   "bytes": 676016,
+   "sha256": "90b5e70a1d6ebd82663b435d720473f70a8e7ac05438468816d6a7a596bc46c6"
+  },
+  {
+   "path": "kmb-notices/LCK2612-064.pdf",
+   "desc": "九巴通告 LCK2612-064 除夕夜 - 巴士改道安排（路線 5P）",
+   "bytes": 672618,
+   "sha256": "f499c3a648452b2f4ec3bc3d2bab4145f56f22ceb5135c9f9626ad515987e49f"
+  },
+  {
+   "path": "kmb-notices/LCK2612-094.pdf",
+   "desc": "九巴通告 LCK2612-094 平安夜及除夕延長服務時間（路線 6）",
+   "bytes": 155550,
+   "sha256": "c733692c808388db2502f9a1c9a57e3368fc0551955251d282decc91bd830f41"
+  },
+  {
+   "path": "kmb-notices/LCK2612-065.pdf",
+   "desc": "九巴通告 LCK2612-065 除夕夜 - 巴士改道安排（路線 8）",
+   "bytes": 675282,
+   "sha256": "ecd83bfe4abe98f62d342db58d921f4ed35bfee7a942ff182268315b0dafc11e"
+  },
+  {
+   "path": "kmb-notices/LCK2612-066.pdf",
+   "desc": "九巴通告 LCK2612-066 除夕夜 - 巴士改道安排（路線 8P）",
+   "bytes": 675000,
+   "sha256": "305d44eea32b2023a735f5390d0f5c1eb56c4c9cae744c6569ffedc1337c1c69"
+  },
+  {
+   "path": "kmb-notices/LCK2612-128.pdf",
+   "desc": "九巴通告 LCK2612-128 除夕特別服務安排（路線 934）",
+   "bytes": 725567,
+   "sha256": "fb1d4aa4592b82d20c8a1e4fccc5838bfbd85462663847933a4979a911e38cfd"
+  },
+  {
+   "path": "kmb-notices/LCK2612-059.pdf",
+   "desc": "九巴通告 LCK2612-059 除夕延長服務時間（路線 HK1）",
+   "bytes": 171646,
+   "sha256": "772549c3c19a8045df137105e3710d8837d5431674132e477fd54482890a3317"
+  },
+  {
+   "path": "kmb-notices/LCK2612-084.pdf",
+   "desc": "九巴通告 LCK2612-084 除夕夜– 巴士改道安排（路線 HK1）",
+   "bytes": 244052,
+   "sha256": "34dd3c4e5face016f608369920252b6f20ccf43f96147e80d7496c3ba7bc40f2"
+  },
+  {
+   "path": "kmb-notices/LCK2612-112.pdf",
+   "desc": "九巴通告 LCK2612-112 平安夜及除夕臨時車務安排（路線 N241）",
+   "bytes": 669036,
+   "sha256": "e62d02455201c4cc4b9224f7b81a3c2972219f13382fb59864941a7d9bcc0c15"
+  },
+  {
+   "path": "kmb-notices/LCK2612-085.pdf",
+   "desc": "九巴通告 LCK2612-085 除夕夜– 巴士改道安排（路線 N241）",
+   "bytes": 722251,
+   "sha256": "c0b263057ef8e66f142b9997f70b6178271a7b380a4c102b56b7dbb2b5dda862"
+  },
+  {
+   "path": "kmb-notices/STD2612-039.pdf",
+   "desc": "九巴通告 STD2612-039 2026年冬至、平安夜及除夕特別服務安排 (大埔區)（路線 N272）",
+   "bytes": 202271,
+   "sha256": "2e1f9287b3449dde19594ac13b275e6b53b689ddaa494a910fa5fffd7ffcb4e6"
+  },
+  {
+   "path": "kmb-notices/STD2701-008.pdf",
+   "desc": "九巴通告 STD2701-008 2027年元旦深宵特別服務（路線 N64P）",
+   "bytes": 332035,
+   "sha256": "bc24f61be6bb499b93eb197267636c61a87ad83fa237a5b862a6dac4c79a5206"
+  },
+  {
+   "path": "kmb-notices/IMPLW120526.pdf",
+   "desc": "九巴通告 IMPLW120526 除夕夜加開R33服務（路線 R33）",
+   "bytes": 528092,
+   "sha256": "2c42618b555f9a0a7c74fc324fb1ea5f03f4913250a953bb04e490acaeed78e8"
+  },
+  {
+   "path": "kmb-notices/IMPLW120426.pdf",
+   "desc": "九巴通告 IMPLW120426 除夕夜加開R42服務（路線 R42）",
+   "bytes": 501686,
+   "sha256": "475f4356c1887f4d1dda7344f92652785cb483224e11235973919513e66eddf2"
+  },
+  {
+   "path": "kmb-notices/LCK2612-088.pdf",
+   "desc": "九巴通告 LCK2612-088 除夕夜 – 巴士改道安排（路線 W4）",
+   "bytes": 224256,
+   "sha256": "29da089f4bc49a529801fb441003645088d7537d07aab0ce536688dbb924277a"
+  },
+  {
+   "path": "kmb-notices-index.json",
+   "desc": "九巴37張除夕通告索引（編號/標題/路線/原檔名）",
+   "bytes": 10280
+  }
+ ]
+}
