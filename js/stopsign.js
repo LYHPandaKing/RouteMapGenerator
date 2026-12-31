@@ -962,14 +962,13 @@
         var cx = W / 2, cy = 108 * MM, R = 100 * MM;
         ctx.fillStyle = val("signCircleColor");
         ctx.beginPath();
-        if (big) ctx.ellipse(cx, cy, R, 88 * MM, 0, 0, Math.PI * 2);
-        else ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
         ctx.fill();
         setGroup("標誌");
         /* logo 全白，較貼白格、與圓頂留距離 */
         if (logo) {
             var lw = 62.7 * MM, lh = lw * 71 / 177;
-            ctx.drawImage(logo, cx - lw / 2, cy - (big ? 80 : 86) * MM, lw, lh);
+            ctx.drawImage(logo, cx - lw / 2, cy - 86 * MM, lw, lh);
         }
         /* 白格區欄數按路線數目判定（Lo 2026-12-29 提供可見例子）：
            總站 1 條一大格；中途站 1 條及 2–4 條 2×2；
@@ -996,7 +995,7 @@
         var gridAutoText = document.getElementById("signGridAutoText");
         if (gridAutoText) {
             gridAutoText.textContent = big
-                ? "大數字款：白格只顯示一個大路線號。"
+                ? "大數字類型：白色內容區只顯示一個大路線號。"
                 : signKind === "alighting-route" && list.length > 3
                 ? "上格自動格仔（最多橫6×直3），下格落客字不退讓。"
                 : (signKind === "alighting" || signKind === "alighting-route" || sharedTerminus)
@@ -1012,7 +1011,7 @@
         if (status) {
             var capacity = cols * rows;
             if (big && list.length !== 1) {
-                status.textContent = "大數字款只顯示一個路線號；請只輸入一條路線。";
+                status.textContent = "大數字類型只顯示一個路線號；請只輸入一條路線。";
             } else if (!sharedTerminus && signKind !== "alighting" && signKind !== "alighting-route" && list.length > capacity) {
                 status.textContent = "警告：" + (splitMode ? "本張" : "") +
                     "橫" + cols + "×直" + rows + " 只可顯示 " +
@@ -1040,8 +1039,8 @@
             }
         }
         var gx = cx - 77 * MM, gw = 154 * MM;
-        var gy = cy - (big ? 50 : 52) * MM, gh = (big ? 84 : 96) * MM;
-        var titleH = big ? 0 : 9 * MM;
+        var gy = cy - 52 * MM, gh = 96 * MM;
+        var titleH = 9 * MM;
         setGroup("路線格");
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(gx, gy, gw, gh);
@@ -1055,8 +1054,7 @@
            標題行一條路線用 NO.，多條用 NOS.。 */
         var singleCell = signKind === "alighting-route" ||
             (terminus && (list.length <= 1 || sharedTerminus));
-        var singleTitle = (terminus || signKind === "alighting-route") && list.length <= 1;
-        if (!big) {
+        var singleTitle = (terminus || big || signKind === "alighting-route") && list.length <= 1;
         ctx.font = "400 " + 7 * MM + "px 'Liberation Sans',Arial,sans-serif";
         try { ctx.letterSpacing = (1.2 * MM) + "px"; } catch (e) {}
         ctx.textAlign = "left";
@@ -1067,7 +1065,6 @@
         ctx.font = "400 " + 7.5 * MM + "px 'I.Ming','Noto Serif TC',serif";
         ctx.textAlign = "right";
         ctx.fillText("路 線 號", gx + gw - 12 * MM, gy + titleH / 2 + 1);
-        }
         var cellW = gw / cols, cellH = (gh - titleH) / rows;
         var fillRatio = cols <= 2 ? 0.82 : cols === 3 ? 0.90 : 0.96;
         var hRatio = rows === 1 ? 0.95 : rows === 2 ? 0.95 :
@@ -1093,9 +1090,10 @@
         })();
         setGroup("路線號");
         if (big) {
-            /* 大數字款（Lo 2026-12-31 參考相 N241）：紅橢圓牌，
-               中央白格只有一個大路線號，下方 BUS STOP，
-               再下站名鐵牌；不畫 ROUTE NO. 標題行及格線。 */
+            /* 大數字係經典紅鐵牌其中一種類型（Lo 2026-12-31 更正）：
+               同巴士站／總站／落客站同一圓牌架構、標誌、標題行、
+               兩側字、BUS STOP 同站名鐵牌，只係中間白色內容區
+               置中放置一個大路線號，不畫格線。 */
             if (list.length) {
                 var bigRoute = list[0];
                 var bigSize = 72 * MM;
@@ -1116,7 +1114,7 @@
                 var bigAsc = ctx.measureText("B8").actualBoundingBoxAscent;
                 if (!(bigAsc >= bigSize * 0.55 && bigAsc <= bigSize * 0.90))
                     bigAsc = bigSize * 0.72;
-                drawRoute(bigRoute, cx, gy + gh / 2 + bigAsc / 2,
+                drawRoute(bigRoute, cx, gy + titleH + (gh - titleH) / 2 + bigAsc / 2,
                     gw, bigSize, "#111111", 0.96, bigSize);
             }
         } else if (signKind === "alighting") {
@@ -1430,10 +1428,8 @@
         }
         setGroup("格線");
         ctx.strokeRect(gx, gy, gw, gh);
-        if (!big) {
-            ctx.beginPath(); ctx.moveTo(gx, gy + titleH);
-            ctx.lineTo(gx + gw, gy + titleH); ctx.stroke();
-        }
+        ctx.beginPath(); ctx.moveTo(gx, gy + titleH);
+        ctx.lineTo(gx + gw, gy + titleH); ctx.stroke();
         /* 兩側直寫，超貼白格與圓邊 */
         /* 兩側直寫（Lo 2026-12-29 藍線）：13.5mm，士中心對正格區中線，
            巴頂站底掂藍線；總站「總」糸部作「小」用一點明體加描邊加粗。 */
@@ -1459,7 +1455,7 @@
         var foot = terminus ? "TERMINUS" : "BUS STOP";
         var footSize = fitFont(foot, 128 * MM, 24 * MM, "700", "'Liberation Sans',Arial,sans-serif");
         ctx.font = "700 " + footSize + "px 'Liberation Sans',Arial,sans-serif";
-        ctx.fillText(foot, cx, gy + gh + (big ? 21 : 17) * MM);
+        ctx.fillText(foot, cx, gy + gh + 17 * MM);
         setGroup("站名鐵牌");
         /* 站名牌：上白下紅，右上角站柱編號 */
         var px = cx - 78 * MM, pw = 156 * MM, py = cy + R + 8 * MM, ph = 48 * MM;
@@ -1693,14 +1689,13 @@
     })();
     function syncTypeSegmented() {
         var kind = val("signType");
-        if (kind !== "big" && kind !== "crystal") lastClassicType = kind;
+        if (kind !== "crystal") lastClassicType = kind;
         var style = document.getElementById("signStyle");
-        if (style) style.value = kind === "crystal" ? "crystal" :
-            kind === "big" ? "big" : "classic";
+        if (style) style.value = kind === "crystal" ? "crystal" : "classic";
         document.querySelectorAll("[data-sign-type]").forEach(function (btn) {
             var t = btn.getAttribute("data-sign-type");
             btn.setAttribute("aria-pressed", t === kind ? "true" : "false");
-            btn.hidden = kind === "crystal" && (t === "stop" || t === "terminus");
+            btn.hidden = kind === "crystal" && (t === "stop" || t === "terminus" || t === "big");
         });
     }
     /* 空白狀態：預覽提示，下載停用並講明原因，不出空白檔 */
@@ -1711,7 +1706,7 @@
             return "未有內容：搜尋站柱或手動填入後才可下載。";
         }
         if (kind === "big" && n !== 1) {
-            return "大數字款只顯示一個路線號，請只輸入一條路線，才可下載。";
+            return "大數字類型只顯示一個路線號，請只輸入一條路線，才可下載。";
         }
         if (kind === "crystal" && !n) {
             return "水晶站柱請先輸入路線號，才可下載。";
@@ -2020,7 +2015,7 @@
             : kind === "alighting-route"
             ? "路線號（與其他路線分享可用逗號分隔，例如 3D, N3D）"
             : kind === "big"
-            ? "路線號（大數字款只輸入一條路線）"
+            ? "路線號（大數字類型只輸入一條路線）"
             : kind === "crystal"
             ? "路線號（水晶站柱九宮格，最多 12 條；格底色自動判定，可逐條更改）"
             : kind === "terminus"
