@@ -2994,6 +2994,10 @@ function ncEffectiveDate(text) {
 function drawNightCrystalRouteMap(ctx, project) {
     if (ctx.setGroup) ctx.setGroup("夜水晶路線圖");
     const W = 954, H = ncHeight(project), M = 28;
+    /* 車費欄右邊內縮露底色；QR 右邊同車費欄右邊拍齊。 */
+    const fareInset = 24, fareW = 116;
+    const fareRight = W - M - fareInset;
+    const qrSize = 82, qrX = fareRight - qrSize;
     const settings = ncSettings(project);
     const warnings = [];
     const data = ncRows(project, warnings);
@@ -3161,23 +3165,32 @@ function drawNightCrystalRouteMap(ctx, project) {
                 .replace(/[（(]循環線[）)]/g, "").trim(),
             en: String(shownDestRaw.en || "")
                 .replace(/\(circular\)/gi, "").trim() };
-    const destAreaX = M + 268, destAreaW = W - M - 104 - destAreaX;
+    const destAreaX = M + 268, destAreaW = qrX - 12 - destAreaX;
     ctx.fillStyle = "#ffffff";
     ncDrawTextFit(ctx, shownDest.tc || "", destAreaX + destAreaW / 2,
         titleY + 36, destAreaW - 12, 58, "bold", "center");
     ncDrawTextFit(ctx, titleCaseEn(shownDest.en || ""),
         destAreaX + destAreaW / 2, titleY + 76, destAreaW - 12, 27, "",
         "center");
-    const qrOk = ncDrawQr(ctx, W - M - 96, titleY + 9, 82, settings.qrUrl);
-    if (settings.qrUrl && !qrOk)
+    /* QR 預設自動用運輸署 GTFS 官方 route_url 格式，
+       公眾瀏覽器可直接開路線頁；手動連結優先。
+       方向參數未有公開證據：bound 只見於內部接口，
+       唔估入 QR，入頁後方向可能要再揀。 */
+    const autoQrUrl = isKmb && String(project.routeNo || "").trim()
+        ? "https://search.kmb.hk/KMBWebSite/?action=routesearch&route=" +
+          encodeURIComponent(String(project.routeNo).trim()) + "&lang=zh-hk"
+        : "";
+    const effectiveQrUrl = settings.qrUrl || autoQrUrl;
+    const qrOk = ncDrawQr(ctx, qrX, titleY + 9, qrSize, effectiveQrUrl);
+    if (effectiveQrUrl && !qrOk)
         warnings.push("夜水晶 QR 連結太長，未能製成可掃 QR；請改用較短連結。");
 
     const bodyY = titleY + titleH + 14;
     const bodyBottom = H - 64;
     const leftX = M, leftW = 272;
     const rightX = M + leftW + 16, rightW = W - M - rightX;
-    const fareW = 128;
-    const stopAreaW = rightW - fareW;
+    const fareX0 = fareRight - fareW;
+    const stopAreaW = fareX0 - rightX;
     const lineX = rightX + stopAreaW - 34;
 
     /* 行高按權重平均分佈填滿全高（標籤較薄）；少站亦由頂至底
@@ -3208,7 +3221,7 @@ function drawNightCrystalRouteMap(ctx, project) {
     ctx.fillStyle = overnight ? "#24301f" : "#dcebc8";
     roundRect(ctx, rightX, bodyY, rightW, bodyBottom - bodyY, 8);
     ctx.fill();
-    const fareX = rightX + stopAreaW;
+    const fareX = fareX0;
     ctx.fillStyle = overnight ? "#1b2733" : "#f4f8fc";
     ctx.fillRect(fareX, bodyY, fareW, bodyBottom - bodyY);
     ctx.strokeStyle = "#7fb2d9";
