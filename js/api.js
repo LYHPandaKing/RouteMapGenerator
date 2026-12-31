@@ -150,6 +150,51 @@ const KmbApi = (() => {
 /* ---------- 其他巴士公司（城巴／嶼巴）開放數據 ---------- */
 const BusApi = (() => {
     const caches = {};
+    /* 除夕特別線網站保存版：獨立資料檔，不放入每日快照，
+       營辦商下架後仍可搜尋及載入站序。 */
+    let specialPromise = null;
+    function loadSpecialRoutes() {
+        if (!specialPromise) {
+            specialPromise = fetchWithTimeout(
+                "assets/special-routes.json?v=465", 15000)
+                .then(r => { if (!r.ok) throw new Error("special " + r.status); return r.json(); })
+                .then(d => (d && Array.isArray(d.routes)) ? d : null)
+                .catch(() => null);
+        }
+        return specialPromise;
+    }
+    async function specialVariants(company, routeNo) {
+        const data = await loadSpecialRoutes();
+        if (!data) return [];
+        const route = data.routes.find(r => r.company === company &&
+            String(r.route).toUpperCase() === routeNo);
+        if (!route) return [];
+        return route.directions.map(d => ({
+            bound: d.bound,
+            service_type: `${data.id}-${d.bound}`,
+            pairId: data.id,
+            orig_tc: d.orig_tc, orig_en: d.orig_en,
+            dest_tc: d.dest_tc, dest_en: d.dest_en,
+            circular: !!d.circular,
+            loop_tc: d.loop_tc || "", loop_en: d.loop_en || "",
+            regionLabel: data.label || "特別線（網站保存）",
+            archivedSpecial: true
+        }));
+    }
+    async function specialStops(company, routeNo, bound, serviceType) {
+        const data = await loadSpecialRoutes();
+        if (!data || !String(serviceType || "").startsWith(data.id + "-"))
+            return null;
+        const route = data.routes.find(r => r.company === company &&
+            String(r.route).toUpperCase() === routeNo);
+        const dir = route && route.directions.find(d => d.bound === bound);
+        if (!dir) return [];
+        return dir.stops.map(st => {
+            const coord = normalizeStopCoord(st[3], st[4]);
+            return { id: st[0], tc: st[1], en: st[2],
+                lat: coord.lat, long: coord.long };
+        });
+    }
     async function fetchRaw(url) {
         const r = await fetchWithTimeout(url, 15000);
         if (!r.ok) throw new Error(`API 回應錯誤 (${r.status})`);
@@ -622,6 +667,9 @@ const BusApi = (() => {
     }
     const gmbStopCache = new Map();
     async function getRouteStopsInner(company, routeNo, bound, serviceType) {
+        const archived = await specialStops(
+            company, routeNo, bound, serviceType);
+        if (archived) return archived;
         if (company === "DB") {
             const list = await dbData();
             const r = list.find(x => x.route === routeNo &&
@@ -706,6 +754,7 @@ const BusApi = (() => {
         ctbStopCache.clear();
         ctbRouteStopCache.clear();
         gmbStopCache.clear();
+        specialPromise = null;
         /* 即時重新攞各公司路線表驗證更新 */
         const counts = {};
         const jobs = [
@@ -755,15 +804,32 @@ const BusApi = (() => {
         try {
             variants = await getRouteVariantsInner(company, routeNo);
         } catch (err) {
-            if (generation !== searchGeneration) throw staleSearchError();
-            throw err;
+            const archived = await specialVariants(company, routeNo);
+            if (!archived.length) {
+                if (generation !== searchGeneration) throw staleSearchError();
+                throw err;
+            }
+            variants = [];
         }
+        const archived = await specialVariants(company, routeNo);
+        if (archived.length) variants = [...(variants || []), ...archived];
         if (generation !== searchGeneration) throw staleSearchError();
         return (variants || []).map(annotateVariant);
     }
     async function getSimilarRoutes(company, routeNo) {
         const generation = searchGeneration;
-        const similar = await getSimilarRoutesInner(company, routeNo);
+        let similar = [];
+        try { similar = await getSimilarRoutesInner(company, routeNo); }
+        catch (e) { similar = []; }
+        const special = await loadSpecialRoutes();
+        if (special) {
+            for (const r of special.routes) {
+                const no = String(r.route).toUpperCase();
+                if (r.company === company && no.startsWith(routeNo) &&
+                    !similar.includes(no)) similar.push(no);
+            }
+            similar = similar.slice(0, 8);
+        }
         if (generation !== searchGeneration) throw staleSearchError();
         return similar;
     }
