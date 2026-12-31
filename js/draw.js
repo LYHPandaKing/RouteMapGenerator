@@ -2238,6 +2238,45 @@ function ncDrawTextFit(ctx, text, x, y, maxWidth, baseSize, weight, align) {
     ctx.fillText(t, 0, 0);
     ctx.restore();
 }
+/* 夜水晶站名英文：太長先分兩行，字級不變；揀最平衡嘅
+   分行點，兩行都放不下先由繪圖時橫向壓字。 */
+function ncWrapEnTwoLines(ctx, text, maxWidth, size) {
+    const t = String(text || "").trim();
+    if (!t) return [];
+    setNcFont(ctx, size);
+    if (ctx.measureText(t).width <= maxWidth) return [t];
+    const words = t.split(/\s+/);
+    if (words.length < 2) return [t, ""].filter(Boolean);
+    let best = null;
+    for (let i = 1; i < words.length; i++) {
+        const a = words.slice(0, i).join(" ");
+        const b = words.slice(i).join(" ");
+        const wa = ctx.measureText(a).width;
+        const wb = ctx.measureText(b).width;
+        let score = Math.max(wa, wb);
+        if (/[-–—(/]$/.test(a)) score += maxWidth;
+        if (/^[)\],.]/.test(b)) score += maxWidth;
+        /* 兩行都放得落時，優先喺名稱構成邊界分行 */
+        if (wa <= maxWidth && wb <= maxWidth) {
+            if (/,$/.test(a)) score -= maxWidth * 0.3;
+            if (/^[-–—(]/.test(b)) score -= maxWidth * 0.3;
+        }
+        if (!best || score < best.score) best = { lines: [a, b], score };
+    }
+    return best.lines;
+}
+function ncDrawEnLine(ctx, text, x, y, maxWidth, size) {
+    if (!text) return;
+    setNcFont(ctx, size);
+    const w = ctx.measureText(text).width;
+    const scaleX = Math.min(1, maxWidth / Math.max(1, w));
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scaleX, 1);
+    ctx.textAlign = "left";
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+}
 function ncEstLines(text, width, fontSize) {
     let lines = 0;
     String(text || "").split("\n").forEach(par => {
@@ -3202,10 +3241,43 @@ function drawNightCrystalRouteMap(ctx, project) {
     /* 行高按權重平均分佈填滿全高（標籤較薄）；少站亦由頂至底
        分佈，起點近底部，不上下置中留空。 */
     const availH = bodyBottom - bodyY;
-    const totalWeight = Math.max(1,
-        rows.reduce((n, r) => n + r.weight, 0));
-    const unitH = availH / totalWeight;
-    const fontTc = Math.max(11, Math.min(22, unitH * 0.5));
+    const enX = rightX + stopAreaW * 0.47;
+    /* 英文長名分兩行，嗰行權重加大容納兩行白格；字級
+       按最終行高定，分行後唔縮字。迭代至行數穩定。 */
+    rows.forEach(r => { r.baseWeight = r.weight; r.enLines = null; });
+    let unitH = 0, fontTc = 22;
+    for (let iter = 0; iter < 4; iter++) {
+        const totalWeight = Math.max(1,
+            rows.reduce((n, r) => n + r.weight, 0));
+        unitH = availH / totalWeight;
+        fontTc = Math.max(11, Math.min(22, unitH * 0.5));
+        let changed = false;
+        rows.forEach(r => {
+            if (r.kind !== "stop") return;
+            const en = titleCaseEn(displayEntry(r.entry).en || "");
+            const avail = lineX - (r.isStop ? 24 : 54) - enX;
+            const lines = en
+                ? ncWrapEnTwoLines(ctx, en, avail, fontTc * 0.8) : [];
+            const w = r.baseWeight * (lines.length > 1 ? 1.6 : 1);
+            if (Math.abs(w - r.weight) > 0.001) changed = true;
+            r.weight = w;
+            r.enLines = lines;
+        });
+        if (!changed) break;
+    }
+    {
+        const totalWeight = Math.max(1,
+            rows.reduce((n, r) => n + r.weight, 0));
+        unitH = availH / totalWeight;
+        fontTc = Math.max(11, Math.min(22, unitH * 0.5));
+        rows.forEach(r => {
+            if (r.kind !== "stop") return;
+            const en = titleCaseEn(displayEntry(r.entry).en || "");
+            const avail = lineX - (r.isStop ? 24 : 54) - enX;
+            r.enLines = en
+                ? ncWrapEnTwoLines(ctx, en, avail, fontTc * 0.8) : [];
+        });
+    }
     let cursorY = bodyY;
     rows.forEach(r => {
         r.y = cursorY;
@@ -3258,7 +3330,6 @@ function drawNightCrystalRouteMap(ctx, project) {
     ctx.closePath(); ctx.fill();
 
     /* 車站列：英文固定中間欄左對齊，中文在左欄，互不重疊 */
-    const enX = rightX + stopAreaW * 0.47;
     /* 地區標籤底色等長：以該線實際顯示標籤中最長者為準，
        全部統一長度，唔因地區名長短逐個變。 */
     const labelTcSize0 = Math.min(30, fontTc * 1.35);
@@ -3319,7 +3390,10 @@ function drawNightCrystalRouteMap(ctx, project) {
                白格右端伸過直線，覆蓋箭嘴身，令紅／灰只喺
                站與站之間露出；原圖白底只比站名字略高
                （約字高 1.22 倍），行距拉開時白底不跟住變高。 */
-            const bandH = Math.min(r.h * 0.9, fontTc * 1.22);
+            const enLineCount = (r.enLines || []).length;
+            const bandH = Math.min(r.h * 0.96, Math.max(
+                fontTc * 1.22,
+                enLineCount > 1 ? fontTc * 0.8 * 2.35 : 0));
             ctx.fillStyle = overnight ? "#2b2b2b" : "#ffffff";
             ctx.fillRect(rightX + 26, cy - bandH / 2,
                 lineX + 14 - (rightX + 26), bandH);
@@ -3337,11 +3411,16 @@ function drawNightCrystalRouteMap(ctx, project) {
                 Math.min(20, Math.max(13, unitH * 0.55)));
         ncDrawTextFit(ctx, e.tc || "", rightX + 36, cy + 1,
             enX - rightX - 44, fontTc, "", "left");
-        const en = titleCaseEn(e.en || "");
-        if (en)
-            ncDrawTextFit(ctx, en, enX, cy + 1,
-                lineX - (r.isStop ? 24 : 54) - enX,
-                fontTc * 0.8, "", "left");
+        const enLines = r.enLines && r.enLines.length ? r.enLines
+            : [titleCaseEn(e.en || "")].filter(Boolean);
+        const enAvail = lineX - (r.isStop ? 24 : 54) - enX;
+        const enSize = fontTc * 0.8;
+        enLines.forEach((line, li) => {
+            const ly3 = enLines.length > 1
+                ? cy + 1 + (li === 0 ? -enSize * 0.56 : enSize * 0.56)
+                : cy + 1;
+            ncDrawEnLine(ctx, line, enX, ly3, enAvail, enSize);
+        });
         if (!r.isStop && ["tunnel", "highway"].includes(r.entry.type))
             drawIcon(ctx, r.entry.type, lineX - 30, cy,
                 Math.min(26, Math.max(15, unitH * 0.7)));
