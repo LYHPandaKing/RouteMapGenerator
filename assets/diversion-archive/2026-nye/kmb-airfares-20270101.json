@@ -1,0 +1,1355 @@
+{
+ "1|1": [
+  [
+   "竹園邨巴士總站",
+   "CHUK YUEN EST B/T",
+   6.7
+  ],
+  [
+   "彌敦道門牌648號",
+   "NATHAN RDO/S HSE NO. 648",
+   5.8
+  ]
+ ],
+ "1|2": [
+  [
+   "尖沙咀碼頭巴士總站",
+   "STAR FERRY B/T",
+   6.7
+  ],
+  [
+   "洗衣街門牌151號",
+   "SAI YEE STREETO/S HSE NO. 151",
+   6.3
+  ]
+ ],
+ "11|1": [
+  [
+   "慈雲山（中）巴士總站",
+   "TSZ WAN SHAN (CENTRAL) B/T",
+   5.8
+  ]
+ ],
+ "11|2": [
+  [
+   "九龍站巴士總站",
+   "KOWLOON STATION B/T",
+   5.8
+  ]
+ ],
+ "12|1": [
+  [
+   "深旺道海麗商場對出過了巴士總站出口",
+   "SHAM MONG ROADO/S HOI LAI SHOPPING CENTREAFTER EXIT OF BUS TERMINUS",
+   5.6
+  ]
+ ],
+ "12|2": [
+  [
+   "尖沙咀東(麼地道)巴士總站永安廣場側",
+   "TSIM SHA TSUI EAST (MODY ROAD)BUS TERMINUSADJACENT TO WING ON PLAZA",
+   5.6
+  ]
+ ],
+ "13X|1": [
+  [
+   "寶達商場",
+   "PO TAT SHOPPING CENTRE",
+   8.6
+  ]
+ ],
+ "13X|2": [
+  [
+   "尖沙咀東巴士總站",
+   "TSIM SHA TSUI EAST B/T",
+   8.6
+  ],
+  [
+   "啟祥道機電工程署總部外",
+   "KAI CHEUNG RDOUTSIDE EMSD HEADQUARTERS",
+   6.7
+  ]
+ ],
+ "14|1": [
+  [
+   "鯉魚門邨巴士總站",
+   "LEI YUE MUN ESTATE BUS TERMINUS",
+   7.8
+  ],
+  [
+   "太子道東采頤花園對面",
+   "PRINCE EDWARD ROAD EASTOPPOSITE TO RHYTHM GARDEN",
+   6.7
+  ]
+ ],
+ "14|2": [
+  [
+   "中港碼頭巴士總站",
+   "CHINA FERRY TERMINAL B/T",
+   7.8
+  ],
+  [
+   "觀塘道九龍灣站對面東九文化中心外",
+   "KWUN TONG ROADOPPOSITE TO KOWLOON BAY STATIONOUTSIDE EAST KOWLOON CULTURAL CENTRE",
+   6.7
+  ],
+  [
+   "觀塘道近康寧道",
+   "KWUN TONG ROADNEAR HONG NING ROAD",
+   5.2
+  ]
+ ],
+ "14X|1": [
+  [
+   "崇德圍Peninsula East 外",
+   "SHUNG TAK WAIOUTSIDE PENINSULA EAST",
+   8.6
+  ],
+  [
+   "牛頭角道花園大廈喜鵲樓外",
+   "NGAU TAU KOK ROADOUTSIDE HAY CHEUK LAUGARDEN ESTATE",
+   6.7
+  ],
+  [
+   "觀塘道近康寧道",
+   "KWUN TONG ROADNEAR HONG NING ROAD",
+   5.2
+  ]
+ ],
+ "14X|2": [
+  [
+   "崇德圍Peninsula East 外",
+   "SHUNG TAK WAIOUTSIDE PENINSULA EAST",
+   8.6
+  ],
+  [
+   "牛頭角道花園大廈喜鵲樓外",
+   "NGAU TAU KOK ROADOUTSIDE HAY CHEUK LAUGARDEN ESTATE",
+   6.7
+  ],
+  [
+   "觀塘道近康寧道",
+   "KWUN TONG ROADNEAR HONG NING ROAD",
+   5.2
+  ]
+ ],
+ "15|1": [
+  [
+   "平田巴士總站",
+   "PING TIN BUS TERMINUS",
+   7.8
+  ],
+  [
+   "寶其利街門牌2號A-H過明安街口",
+   "BULKELEY STREETO/S HSE NO. 2A-2HAFTER MING ON STREET",
+   6.3
+  ]
+ ],
+ "15|2": [
+  [
+   "紅磡(紅鸞道)巴士總站",
+   "HUNG HOM (HUNG LUEN ROAD)BUS TERMINUS",
+   7.8
+  ],
+  [
+   "觀塘道九龍灣站對面東九文化中心外",
+   "KWUN TONG ROADOPPOSITE TO KOWLOON BAY STATIONOUTSIDE EAST KOWLOON CULTURAL CENTRE",
+   6.7
+  ],
+  [
+   "觀塘道近康寧道",
+   "KWUN TONG ROADNEAR HONG NING ROAD",
+   5.2
+  ]
+ ],
+ "1A|1": [
+  [
+   "中秀茂坪巴士總站",
+   "SAU MAU PING (CENTRAL) B/T",
+   8.2
+  ],
+  [
+   "觀塘(裕民坊)總站",
+   "KWUN TONG (YUE MAN SQUARE) B/T",
+   7.9
+  ],
+  [
+   "太子道東采頤花園對面",
+   "PRINCE EDWARD ROAD EASTOPPOSITE TO RHYTHM GARDEN",
+   6.7
+  ],
+  [
+   "彌敦道門牌648號",
+   "NATHAN RDO/S HSE NO. 648",
+   5.8
+  ]
+ ],
+ "1A|2": [
+  [
+   "尖沙咀碼頭巴士總站",
+   "STAR FERRY B/T",
+   8.2
+  ],
+  [
+   "洗衣街門牌151號",
+   "SAI YEE STREETO/S HSE NO. 151",
+   7.9
+  ],
+  [
+   "觀塘道九龍灣站對面東九文化中心外",
+   "KWUN TONG ROADOPPOSITE TO KOWLOON BAY STATIONOUTSIDE EAST KOWLOON CULTURAL CENTRE",
+   6.7
+  ],
+  [
+   "觀塘道apm創紀之城五期對面",
+   "KWUN TONG ROADOPPOSITE TO APM MILLENNIUM CITY 5",
+   5.1
+  ]
+ ],
+ "2|1": [
+  [
+   "尖沙咀碼頭巴士總站",
+   "STAR FERRY B/T",
+   5.6
+  ]
+ ],
+ "2|2": [
+  [
+   "蘇屋巴士總站",
+   "SO UK B/T",
+   5.6
+  ]
+ ],
+ "203E|1": [
+  [
+   "彩虹巴士總站",
+   "CHOI HUNG B/T",
+   6.7
+  ],
+  [
+   "彩虹道黃大仙警署對面",
+   "CHOI HUNG ROADOPPOSITE TO WONG TAI SINPOLICE STATION",
+   5.8
+  ]
+ ],
+ "203E|2": [
+  [
+   "九龍站巴士總站",
+   "KOWLOON STATION B/T",
+   6.7
+  ],
+  [
+   "亞皆老街門牌83號先施大廈",
+   "ARGYLE STREETO/S HSE NO. 83SINCERE HOUSE",
+   6.3
+  ]
+ ],
+ "213E|1": [
+  [
+   "安愉道近安峰",
+   "ON YU ROADNEAR MOUNT ANDERSON",
+   8.3
+  ],
+  [
+   "啟褔道宏展街對面",
+   "KAI FUK ROADOPPOSITE TO WANG CHIN STREET",
+   7.8
+  ],
+  [
+   "漆咸道南理工大學對出",
+   "CHATHAM RD SOUTHO/S POLYTECHNIC UNIVERSITYLP E5212-4",
+   7.4
+  ],
+  [
+   "九龍公園徑近中間道",
+   "KOWLOON PARK DRIVENEAR MIDDLE ROAD",
+   5.6
+  ]
+ ],
+ "213E|2": [
+  [
+   "九龍站巴士總站",
+   "KOWLOON STATION B/T",
+   8.3
+  ],
+  [
+   "啟褔道近宏展街",
+   "KAI FUK ROADNEAR WANG CHIN STREET",
+   7.4
+  ],
+  [
+   "寶琳路近秀茂坪道",
+   "PO LAM ROADNEAR SAU MAU PING ROAD",
+   3.3
+  ]
+ ],
+ "213X|1": [
+  [
+   "安茵街安泰邨恆泰樓對面",
+   "ON YAN STREETOPPOSITE TO HANG TAI HOUSEON TAI ESTATE",
+   9.8
+  ],
+  [
+   "秀茂坪道近秀茂坪邨秀程樓",
+   "SAU MAU PING ROADNEAR SAU CHING HOUSESAU MAU PING ESTATE",
+   8.6
+  ],
+  [
+   "漆咸道南理工大學對出",
+   "CHATHAM RD SOUTHO/S POLYTECHNIC UNIVERSITYLP E5212-4",
+   9.8
+  ],
+  [
+   "啟祥道機電工程署總部外",
+   "KAI CHEUNG RDOUTSIDE EMSD HEADQUARTERS",
+   6.7
+  ]
+ ],
+ "213X|2": [
+  [
+   "安茵街安泰邨恆泰樓對面",
+   "ON YAN STREETOPPOSITE TO HANG TAI HOUSEON TAI ESTATE",
+   9.8
+  ],
+  [
+   "秀茂坪道近秀茂坪邨秀程樓",
+   "SAU MAU PING ROADNEAR SAU CHING HOUSESAU MAU PING ESTATE",
+   8.6
+  ],
+  [
+   "漆咸道南理工大學對出",
+   "CHATHAM RD SOUTHO/S POLYTECHNIC UNIVERSITYLP E5212-4",
+   9.8
+  ],
+  [
+   "啟祥道機電工程署總部外",
+   "KAI CHEUNG RDOUTSIDE EMSD HEADQUARTERS",
+   6.7
+  ]
+ ],
+ "215X|1": [
+  [
+   "藍田(廣田邨)巴士總站",
+   "LAM TIN (KWONG TIN ESTATE) B/T",
+   8.6
+  ]
+ ],
+ "215X|2": [
+  [
+   "九龍站巴士總站",
+   "KOWLOON STATION B/T",
+   8.6
+  ],
+  [
+   "偉業街One Bay East 對面",
+   "WAI YIP STREETOPPOSITE TO ONE BAY EAST",
+   6.7
+  ],
+  [
+   "觀塘道近康寧道",
+   "KWUN TONG ROADNEAR HONG NING ROAD",
+   5.2
+  ],
+  [
+   "藍田站巴士總站(落客站)",
+   "LAM TIN STATION BUS TERMINUS(ALIGHTING STOP)",
+   4.0
+  ]
+ ],
+ "219X|1": [
+  [
+   "麗港城巴士總站",
+   "LAGUNA CITY BUS TERMINUS",
+   8.6
+  ]
+ ],
+ "219X|2": [
+  [
+   "麗港城巴士總站",
+   "LAGUNA CITY BUS TERMINUS",
+   8.6
+  ]
+ ],
+ "224X|1": [
+  [
+   "啟業巴士總站",
+   "KAI YIP B/T",
+   8.6
+  ]
+ ],
+ "224X|2": [
+  [
+   "啟業巴士總站",
+   "KAI YIP B/T",
+   8.6
+  ]
+ ],
+ "234X|1": [
+  [
+   "尖沙咀東(麼地道)巴士總站永安廣場側",
+   "TSIM SHA TSUI EAST (MODY ROAD)BUS TERMINUSADJACENT TO WING ON PLAZA",
+   10.2
+  ],
+  [
+   "荔枝角道美孚巴士總站對面",
+   "LAI CHI KOK ROADOPP. TO MEI FOO BUS TERMINUS",
+   7.4
+  ],
+  [
+   "青山公路近建明街即電話公司對出",
+   "CASTLE PEAK ROADNEAR KIN MING STREETO/S CSL",
+   4.6
+  ]
+ ],
+ "234X|2": [
+  [
+   "灣景花園青山公路翠濤閣對面",
+   "BAYVIEW GARDEN B/TCASTLE PEAK ROAD OPP.GREENVIEW COURT",
+   10.2
+  ],
+  [
+   "長沙灣道美孚站",
+   "CHEUNG SHA WAN ROADNEAR MEI FOO STATION",
+   7.2
+  ],
+  [
+   "彌敦道門牌776號",
+   "NATHAN RDO/S HSE NO. 776",
+   5.8
+  ]
+ ],
+ "238X|1": [
+  [
+   "海濱花園怡樂街海濱廣場",
+   "RIVIERA GARDEN B/TYI LOK STREETRIVIERA PLAZA",
+   9.3
+  ],
+  [
+   "長沙灣道美孚站",
+   "CHEUNG SHA WAN ROADNEAR MEI FOO STATION",
+   7.2
+  ],
+  [
+   "彌敦道門牌780號廣東（香港）旅遊有限公司",
+   "NATHAN RDO/S HSE NO. 780 OUTSIDE GUANGDONG (HK) TOURS CO. LTD.",
+   5.8
+  ]
+ ],
+ "238X|2": [
+  [
+   "中港碼頭巴士總站",
+   "CHINA FERRY TERMINAL B/T",
+   9.3
+  ],
+  [
+   "荔枝角道美孚巴士總站對面",
+   "LAI CHI KOK ROADOPP. TO MEI FOO BUS TERMINUS",
+   7.4
+  ]
+ ],
+ "26|1": [
+  [
+   "順安道順天巴士總站",
+   "SHUN ON ROADSHUN TIN BUS TERMINUS",
+   7.8
+  ],
+  [
+   "太子道東采頤花園對面",
+   "PRINCE EDWARD ROAD EASTOPPOSITE TO RHYTHM GARDEN",
+   6.7
+  ]
+ ],
+ "26|2": [
+  [
+   "尖沙咀東巴士總站",
+   "TSIM SHA TSUI EAST B/T",
+   7.8
+  ],
+  [
+   "太子道東近沙浦道",
+   "PRINCE EDWARD ROAD EASTNEAR SA PO ROAD",
+   6.7
+  ]
+ ],
+ "260X|1": [
+  [
+   "寶田邨",
+   "PO TIN ESTATE",
+   17.2
+  ],
+  [
+   "匯民道柯士甸站對出",
+   "WUI MAN ROADO/S AUSTIN STATION",
+   5.8
+  ]
+ ],
+ "260X|2": [
+  [
+   "紅磡站巴士總站",
+   "HUNG HOM STATION BUS TERMINUS",
+   17.2
+  ],
+  [
+   "屯門公路屯門公路轉車站",
+   "TUEN MUN ROADTUEN MUN ROAD INTERCHANGE",
+   9.6
+  ],
+  [
+   "屯喜路屯門市廣場橋底燈Z3300",
+   "TUEN HI ROADTUEN MUN TOWN PLAZAUNDER L/P Z3300",
+   5.1
+  ]
+ ],
+ "268B|1": [
+  [
+   "朗屏站總站燈柱GD2530",
+   "LONG PING STATION BUS TERMINUSNEAR L/P GD2530",
+   20.8
+  ],
+  [
+   "匯民道柯士甸站對出",
+   "WUI MAN ROADO/S AUSTIN STATION",
+   5.8
+  ]
+ ],
+ "268B|2": [
+  [
+   "紅磡(紅鸞道)巴士總站",
+   "HUNG HOM (HUNG LUEN ROAD)BUS TERMINUS",
+   20.8
+  ],
+  [
+   "大欖隧道大欖隧道轉車站",
+   "TAI LAM TUNNELTAI LAM TUNNEL INTERCHANGE",
+   11.5
+  ],
+  [
+   "青山公路近燈柱FA7847",
+   "CASTLE PEAK RDNEAR L/P FA7847",
+   5.1
+  ]
+ ],
+ "269B|1": [
+  [
+   "天水圍市中心總站",
+   "TIN SHUI WAI TOWN CENTRE B/T",
+   20.8
+  ],
+  [
+   "匯民道柯士甸站對出",
+   "WUI MAN ROADO/S AUSTIN STATION",
+   5.8
+  ]
+ ],
+ "269B|2": [
+  [
+   "紅磡(紅鸞道)巴士總站",
+   "HUNG HOM (HUNG LUEN ROAD)BUS TERMINUS",
+   20.8
+  ],
+  [
+   "大欖隧道大欖隧道轉車站",
+   "TAI LAM TUNNELTAI LAM TUNNEL INTERCHANGE",
+   11.5
+  ],
+  [
+   "天福路聚星樓天耀邨對面燈柱AAD6669對面",
+   "TIN FUK RDNEAR TSUI SING LAUOPP L/P AAD6669",
+   5.1
+  ]
+ ],
+ "26X|1": [
+  [
+   "順安道順天巴士總站",
+   "SHUN ON ROADSHUN TIN BUS TERMINUS",
+   8.6
+  ],
+  [
+   "佐敦道九龍佑寧堂外",
+   "JORDAN ROADO/S KOWLOON UNION CHURCH",
+   6.7
+  ]
+ ],
+ "26X|2": [
+  [
+   "尖沙咀東巴士總站",
+   "TSIM SHA TSUI EAST B/T",
+   8.6
+  ],
+  [
+   "太子道東近采頤花園第五座",
+   "PRINCE EDWARD ROAD EASTNEAR BLOCK 5RHYTHM GARDEN",
+   6.7
+  ]
+ ],
+ "28|1": [
+  [
+   "樂華巴士總站",
+   "LOK WAH BUS TERMINUS",
+   6.7
+  ]
+ ],
+ "28|2": [
+  [
+   "尖沙咀碼頭巴士總站",
+   "STAR FERRY B/T",
+   6.7
+  ],
+  [
+   "牛頭角道淘大商場外",
+   "NGAU TAU KOK ROADOUTSIDE AMOY PLAZA",
+   5.8
+  ]
+ ],
+ "281A|1": [
+  [
+   "廣源巴士總站",
+   "KWONG YUEN B/T",
+   9.0
+  ],
+  [
+   "窩打老道聯合道以南",
+   "WATERLOO RDSOUTH OF JUNCTION RD",
+   7.4
+  ]
+ ],
+ "281A|2": [
+  [
+   "九龍站巴士總站",
+   "KOWLOON STATION B/T",
+   9.0
+  ],
+  [
+   "銀城街第一城中心外",
+   "NGAN SHING ST.O/S CITY ONE PLAZA",
+   6.3
+  ]
+ ],
+ "287D|1": [
+  [
+   "紅磡站巴士總站",
+   "HUNG HOM STATION BUS TERMINUS",
+   11.8
+  ],
+  [
+   "大涌橋路近敦煌畫舫",
+   "TAI CHUNG KIU ROADNEAR TREASURE FLOATING",
+   7.4
+  ],
+  [
+   "馬鞍山祟真中學對面(亞公角街)",
+   "A KUNG KOK STREETOPP. TSUNG TSIN SEC. SCH.",
+   5.1
+  ]
+ ],
+ "287D|2": [
+  [
+   "紅磡站巴士總站",
+   "HUNG HOM STATION BUS TERMINUS",
+   11.8
+  ],
+  [
+   "大涌橋路近敦煌畫舫",
+   "TAI CHUNG KIU ROADNEAR TREASURE FLOATING",
+   7.4
+  ],
+  [
+   "馬鞍山祟真中學對面(亞公角街)",
+   "A KUNG KOK STREETOPP. TSUNG TSIN SEC. SCH.",
+   5.1
+  ]
+ ],
+ "296D|1": [
+  [
+   "尚德商場",
+   "SHEUNG TAK SHOPPING CENTRE",
+   10.8
+  ],
+  [
+   "佐敦道九龍佑寧堂外",
+   "JORDAN ROADO/S KOWLOON UNION CHURCH",
+   7.4
+  ]
+ ],
+ "296D|2": [
+  [
+   "九龍站巴士總站",
+   "KOWLOON STATION B/T",
+   10.8
+  ],
+  [
+   "將軍澳隧道轉車站",
+   "TSEUNG KWAN O TUNNELINTERCHANGE",
+   5.8
+  ]
+ ],
+ "297|1": [
+  [
+   "新都城二期",
+   "METRO CITY PHASE II",
+   11.3
+  ]
+ ],
+ "297|2": [
+  [
+   "紅磡(紅鸞道)巴士總站",
+   "HUNG HOM (HUNG LUEN ROAD)BUS TERMINUS",
+   11.3
+  ],
+  [
+   "將軍澳隧道轉車站",
+   "TSEUNG KWAN O TUNNELINTERCHANGE",
+   5.8
+  ]
+ ],
+ "3C|1": [
+  [
+   "慈雲山（北）總站",
+   "TSZ WAN SHAN (NORTH) B/T",
+   6.7
+  ],
+  [
+   "彌敦道門牌678號近旺角中心",
+   "NATHAN RDO/S HSE NO. 678NEAR ARGYLE CENTRE",
+   5.8
+  ]
+ ],
+ "3C|2": [
+  [
+   "中港碼頭巴士總站",
+   "CHINA FERRY TERMINAL B/T",
+   6.7
+  ],
+  [
+   "亞皆老街門牌83號先施大廈",
+   "ARGYLE STREETO/S HSE NO. 83SINCERE HOUSE",
+   6.3
+  ],
+  [
+   "龍翔道黃大仙中心北館外",
+   "LUNG CHEUNG ROADOUTSIDE TEMPLE MALL NORTH",
+   5.1
+  ]
+ ],
+ "5|1": [
+  [
+   "富山邨巴士總站",
+   "FU SHAN ESTATEPUBLIC TRANSPORT TERMINUS",
+   6.7
+  ],
+  [
+   "蒲崗村道近瓊軒苑",
+   "PO KONG VILLAGE ROADNEAR KING HIN COURT",
+   5.8
+  ]
+ ],
+ "5|2": [
+  [
+   "尖沙咀碼頭巴士總站",
+   "STAR FERRY B/T",
+   6.7
+  ],
+  [
+   "梳士巴利道中間道公園燈柱AA7970-2",
+   "SALISBURY RDMIDDLE ROAD PARKL/P AA7970-2",
+   5.8
+  ]
+ ],
+ "5A|1": [
+  [
+   "沐虹街保良局何壽南小學外",
+   "MUK HUNG STREETOUTSIDE PLK STANLEY HO SAU NANPRIMARY SCHOOL",
+   5.1
+  ]
+ ],
+ "5A|2": [
+  [
+   "尖沙咀碼頭巴士總站",
+   "STAR FERRY B/T",
+   5.1
+  ]
+ ],
+ "5C|1": [
+  [
+   "慈雲山（中）巴士總站",
+   "TSZ WAN SHAN (CENTRAL) B/T",
+   6.7
+  ]
+ ],
+ "5C|2": [
+  [
+   "尖沙咀碼頭巴士總站",
+   "STAR FERRY B/T",
+   6.7
+  ],
+  [
+   "彩虹道天主教伍華中學外",
+   "CHOI HUNG ROADOUTISDE NG WAH CATHOLICSECONDARY SCHOOL",
+   5.8
+  ]
+ ],
+ "5P|1": [
+  [
+   "慈雲山（中）巴士總站",
+   "TSZ WAN SHAN (CENTRAL) B/T",
+   6.7
+  ]
+ ],
+ "5P|2": [
+  [
+   "尖沙咀碼頭巴士總站",
+   "STAR FERRY B/T",
+   6.7
+  ],
+  [
+   "彩虹道樂善堂王仲銘中學外",
+   "CHOI HUNG ROADOUTSIDE LOK SIN TONGWONG CHUNG MING SECONDARY SCHOOL",
+   5.8
+  ]
+ ],
+ "6|1": [
+  [
+   "尖沙咀碼頭巴士總站",
+   "STAR FERRY B/T",
+   5.8
+  ]
+ ],
+ "6|2": [
+  [
+   "荔枝角巴士總站",
+   "LAI CHI KOK B/T",
+   5.8
+  ]
+ ],
+ "7|1": [
+  [
+   "尖沙咀碼頭巴士總站",
+   "STAR FERRY B/T",
+   5.6
+  ]
+ ],
+ "7|2": [
+  [
+   "樂富巴士總站",
+   "LOK FU B/T",
+   5.6
+  ]
+ ],
+ "7B|1": [
+  [
+   "紅磡(紅鸞道)巴士總站",
+   "HUNG HOM (HUNG LUEN ROAD)BUS TERMINUS",
+   6.7
+  ]
+ ],
+ "7B|2": [
+  [
+   "樂富巴士總站",
+   "LOK FU B/T",
+   6.7
+  ],
+  [
+   "寶其利街門牌2號A-H過明安街口",
+   "BULKELEY STREETO/S HSE NO. 2A-2HAFTER MING ON STREET",
+   6.3
+  ]
+ ],
+ "8|1": [
+  [
+   "尖沙咀碼頭巴士總站",
+   "STAR FERRY B/T",
+   5.8
+  ]
+ ],
+ "8|2": [
+  [
+   "九龍站 巴士總站",
+   "KOWLOON STATION B/T",
+   5.8
+  ],
+  [
+   "寶其利街門牌14號過黃埔街口",
+   "BULKELEY STREETO/S HSE NO. 14AFTER WHAMPOA STREET",
+   5.1
+  ]
+ ],
+ "81C|1": [
+  [
+   "耀安巴士總站",
+   "YIU ON B/T",
+   10.2
+  ],
+  [
+   "大涌橋路濱景花園對面",
+   "TAI CHUNG KIU RD.OPP. RAVANA GARDEN",
+   9.0
+  ],
+  [
+   "窩打老道聯合道以南",
+   "WATERLOO RDSOUTH OF JUNCTION RD",
+   7.4
+  ]
+ ],
+ "81C|2": [
+  [
+   "尖沙咀東(麼地道)巴士總站永安廣場側",
+   "TSIM SHA TSUI EAST (MODY ROAD)BUS TERMINUSADJACENT TO WING ON PLAZA",
+   10.2
+  ],
+  [
+   "獅隧收費廣場",
+   "LION ROCK TUNNEL RD. TOLL PLA.",
+   7.4
+  ],
+  [
+   "富安花園巴士總站",
+   "CHEVALIER GARDEN B/T",
+   5.1
+  ]
+ ],
+ "85X|1": [
+  [
+   "馬鞍山市中心巴士總站",
+   "MA ON SHAN TOWN CENTRE BUSTERMINUS",
+   9.8
+  ],
+  [
+   "大涌橋路濱景花園對面",
+   "TAI CHUNG KIU RD.OPP. RAVANA GARDEN",
+   8.6
+  ],
+  [
+   "太子道東采頤花園對面",
+   "PRINCE EDWARD ROAD EASTOPPOSITE TO RHYTHM GARDEN",
+   7.4
+  ],
+  [
+   "德民街近紅磡道門牌27號",
+   "TAK MAN STHSE NO. 27 NEAR HUNG HOM RD",
+   5.6
+  ]
+ ],
+ "85X|2": [
+  [
+   "紅磡(紅鸞道)巴士總站",
+   "HUNG HOM (HUNG LUEN ROAD)BUS TERMINUS",
+   9.8
+  ],
+  [
+   "大老山隧道收費廣場",
+   "TATE'S CAIRN TUNNEL TOLL PLAZA",
+   7.4
+  ],
+  [
+   "馬鞍山祟真中學對面(亞公角街)",
+   "A KUNG KOK STREETOPP. TSUNG TSIN SEC. SCH.",
+   5.1
+  ]
+ ],
+ "87C|1": [
+  [
+   "錦英苑巴士總站",
+   "KAM YING COURT B/T",
+   10.8
+  ],
+  [
+   "窩打老道聯合道以南",
+   "WATERLOO RDSOUTH OF JUNCTION RD",
+   7.4
+  ]
+ ],
+ "87C|2": [
+  [
+   "紅磡站巴士總站",
+   "HUNG HOM STATION BUS TERMINUS",
+   10.8
+  ],
+  [
+   "馬鞍山路欣安商場第二期對面燈柱GE5673對面",
+   "MA ON SHAN ROADOPP YAN ON SHOPPING CENTRE (PHASE 2)OPP LP GE5673",
+   5.1
+  ]
+ ],
+ "87D|1": [
+  [
+   "錦英苑巴士總站",
+   "KAM YING COURT B/T",
+   10.8
+  ],
+  [
+   "大涌橋路濱景花園對面",
+   "TAI CHUNG KIU RD.OPP. RAVANA GARDEN",
+   9.0
+  ],
+  [
+   "窩打老道聯合道以南",
+   "WATERLOO RDSOUTH OF JUNCTION RD",
+   7.4
+  ]
+ ],
+ "87D|2": [
+  [
+   "紅磡站巴士總站",
+   "HUNG HOM STATION BUS TERMINUS",
+   10.8
+  ],
+  [
+   "獅隧收費廣場",
+   "LION ROCK TUNNEL RD. TOLL PLA.",
+   7.4
+  ],
+  [
+   "馬鞍山祟真中學對面(亞公角街)",
+   "A KUNG KOK STREETOPP. TSUNG TSIN SEC. SCH.",
+   5.1
+  ]
+ ],
+ "8P|1": [
+  [
+   "海逸豪園巴士總站",
+   "LAGUNA VERDE B/T",
+   5.1
+  ]
+ ],
+ "8P|2": [
+  [
+   "海逸豪園巴士總站",
+   "LAGUNA VERDE B/T",
+   5.1
+  ]
+ ],
+ "9|1": [
+  [
+   "彩榮路彩福邨彩樂樓外",
+   "CHOI WING ROADOUTSIDE CHOI LOK HOUSECHOI FOOK ESTATE",
+   6.7
+  ],
+  [
+   "龍翔道彩虹邨丹鳳樓外",
+   "LUNG CHEUNG ROADOUTSIDE TAN FUNG HOUSECHOI HUNG ESTATE",
+   5.8
+  ]
+ ],
+ "9|2": [
+  [
+   "尖沙咀東(麼地道)巴士總站永安廣場側",
+   "TSIM SHA TSUI EAST (MODY ROAD)BUS TERMINUSADJACENT TO WING ON PLAZA",
+   6.7
+  ],
+  [
+   "彌敦道寧波街以北門牌331-333號",
+   "NATHAN RDO/S HSE NO. 331-333 NORTH OFNING PO ST",
+   6.3
+  ]
+ ],
+ "95|1": [
+  [
+   "翠林巴士總站",
+   "TSUI LAM BUS TERMINUS",
+   8.4
+  ],
+  [
+   "寶琳路近寶達邨",
+   "PO LAM ROADNEAR PO TAT ESTATE",
+   8.2
+  ],
+  [
+   "龍翔道彩虹邨丹鳳樓外",
+   "LUNG CHEUNG ROADOUTSIDE TAN FUNG HOUSECHOI HUNG ESTATE",
+   6.0
+  ]
+ ],
+ "95|2": [
+  [
+   "九龍站巴士總站",
+   "KOWLOON STATION B/T",
+   8.4
+  ],
+  [
+   "清水灣道近彩雲聖若瑟小學",
+   "CLEAR WATER BAY ROADNEAR CHOI WAN ST. JOSEPH'SPRIMARY SCHOOL",
+   7.1
+  ],
+  [
+   "寶琳路近安達臣道",
+   "PO LAM ROADNEAR ANDERSON ROAD",
+   5.8
+  ]
+ ],
+ "98D|1": [
+  [
+   "坑口(北)巴士總站近將軍澳醫院",
+   "HANG HAU (NORTH) BUS TERMINUSNEAR TSEUNG KWAN O HOSPITAL",
+   11.3
+  ],
+  [
+   "佐敦道九龍佑寧堂外",
+   "JORDAN ROADO/S KOWLOON UNION CHURCH",
+   7.4
+  ]
+ ],
+ "98D|2": [
+  [
+   "尖沙咀東巴士總站",
+   "TSIM SHA TSUI EAST B/T",
+   11.3
+  ],
+  [
+   "將軍澳隧道轉車站",
+   "TSEUNG KWAN O TUNNELINTERCHANGE",
+   5.8
+  ]
+ ],
+ "98P|1": [
+  [
+   "康盛花園巴士總站",
+   "HONG SING GARDEN B/T",
+   11.3
+  ],
+  [
+   "佐敦道九龍佑寧堂外",
+   "JORDAN ROADO/S KOWLOON UNION CHURCH",
+   7.4
+  ]
+ ],
+ "98P|2": [
+  [
+   "尖沙咀東巴士總站",
+   "TSIM SHA TSUI EAST B/T",
+   11.3
+  ],
+  [
+   "寶琳路近安達臣道",
+   "PO LAM ROADNEAR ANDERSON ROAD",
+   5.8
+  ]
+ ],
+ "HK1|1": [
+  [
+   "尖沙咀碼頭巴士總站",
+   "STAR FERRY B/T",
+   40.0
+  ]
+ ],
+ "HK1|2": [
+  [
+   "尖沙咀碼頭巴士總站",
+   "STAR FERRY B/T",
+   40.0
+  ]
+ ],
+ "N216|1": [
+  [
+   "油塘巴士總站",
+   "YAU TONG BUS TERMINUS",
+   15.4
+  ],
+  [
+   "太子道西近柏德豪廷",
+   "PRINCE EDWARD ROAD WESTNEAR PADEK PALACE",
+   9.8
+  ]
+ ],
+ "N216|2": [
+  [
+   "紅磡站巴士總站",
+   "HUNG HOM STATION BUS TERMINUS",
+   15.4
+  ],
+  [
+   "太子道東近沙浦道",
+   "PRINCE EDWARD ROAD EASTNEAR SA PO ROAD",
+   9.8
+  ]
+ ],
+ "N241|1": [
+  [
+   "紅磡站巴士總站",
+   "HUNG HOM STATION BUS TERMINUS",
+   17.9
+  ],
+  [
+   "美孚巴士總站",
+   "MEI FOO B/T",
+   10.4
+  ]
+ ],
+ "N241|2": [
+  [
+   "長宏巴士總站",
+   "CHEUNG WANG B/T",
+   17.9
+  ],
+  [
+   "長沙灣道中電大樓對出近美荔道以東",
+   "CHEUNG SHA WAN ROADEAST OF MEI LAI ROADO/S CLP POWER STATION",
+   10.4
+  ]
+ ],
+ "N243|1": [
+  [
+   "青衣站總站",
+   "TSING YI STATION BUS TERMINUS",
+   8.1
+  ]
+ ],
+ "N243|2": [
+  [
+   "青衣站總站",
+   "TSING YI STATION BUS TERMINUS",
+   8.1
+  ]
+ ],
+ "N271|1": [
+  [
+   "富亨總站",
+   "FU HENG B/T",
+   21.8
+  ],
+  [
+   "源禾路禾輋村對面",
+   "YUEN WO RD.,OPP. WO CHE EST.",
+   13.0
+  ]
+ ],
+ "N271|2": [
+  [
+   "紅磡站巴士總站",
+   "HUNG HOM STATION BUS STATION",
+   21.8
+  ],
+  [
+   "獅隧收費廣場",
+   "LION ROCK TUNNEL RD. TOLL PLA.",
+   13.0
+  ]
+ ],
+ "N272|1": [
+  [
+   "大學站巴士總站",
+   "UNIVERSITY STATION BUS TERMINUS",
+   8.1
+  ]
+ ],
+ "N272|2": [
+  [
+   "大學站巴士總站",
+   "UNIVERSITY STATION BUS TERMINUS",
+   8.1
+  ]
+ ],
+ "N281|1": [
+  [
+   "錦英苑巴士總站",
+   "KAM YING COURT B/T",
+   19.4
+  ],
+  [
+   "大涌橋路濱景花園對面",
+   "TAI CHUNG KIU RD.OPP. RAVANA GARDEN",
+   13.0
+  ]
+ ],
+ "N281|2": [
+  [
+   "紅磡站巴士總站",
+   "HUNG HOM STATION BUS TERMINUS",
+   19.4
+  ],
+  [
+   "獅隧收費廣場",
+   "LION ROCK TUNNEL RD. TOLL PLA.",
+   9.8
+  ]
+ ],
+ "N43|1": [
+  [
+   "荃灣站總站青山公路南豐中心",
+   "TSUEN WAN STATION BUS TERMINUSCASTLE PEAK RAODNAM FUNG CENTRE",
+   12.5
+  ]
+ ],
+ "N43|2": [
+  [
+   "荃灣站總站青山公路南豐中心",
+   "TSUEN WAN STATION BUS TERMINUSCASTLE PEAK RAODNAM FUNG CENTRE",
+   12.5
+  ]
+ ],
+ "N600|1": [
+  [
+   "統一碼頭道海港政府大樓外",
+   "PIER ROAD O/S HARBOUR BUILDING",
+   22.7
+  ],
+  [
+   "東區海底隧道收費廣場",
+   "EASTERN HARBOUR CROSSINGTOLL PLAZA",
+   12.2
+  ]
+ ],
+ "N600|2": [
+  [
+   "統一碼頭道海港政府大樓外",
+   "PIER ROAD O/S HARBOUR BUILDING",
+   22.7
+  ],
+  [
+   "東區海底隧道收費廣場",
+   "EASTERN HARBOUR CROSSINGTOLL PLAZA",
+   12.2
+  ]
+ ],
+ "N603|1": [
+  [
+   "中環渡輪碼頭",
+   "CENTRAL FERRY PIERS",
+   22.7
+  ],
+  [
+   "東區海底隧道收費廣場",
+   "EASTERN HARBOUR CROSSINGTOLL PLAZA",
+   12.2
+  ]
+ ],
+ "N603|2": [
+  [
+   "中環渡輪碼頭",
+   "CENTRAL FERRY PIERS",
+   22.7
+  ],
+  [
+   "東區海底隧道收費廣場",
+   "EASTERN HARBOUR CROSSINGTOLL PLAZA",
+   12.2
+  ]
+ ],
+ "N64P|1": [
+  [
+   "新達廣場",
+   "UPTOWN PLAZA",
+   11.2
+  ]
+ ],
+ "N64P|2": [
+  [
+   "新達廣場",
+   "UPTOWN PLAZA",
+   11.2
+  ]
+ ],
+ "W4|1": [
+  [
+   "匯民道柯士甸站對出",
+   "WUI MAN ROADO/S AUSTIN STATION",
+   5.7
+  ]
+ ],
+ "W4|2": [
+  [
+   "匯民道柯士甸站對出",
+   "WUI MAN ROADO/S AUSTIN STATION",
+   5.7
+  ]
+ ]
+}

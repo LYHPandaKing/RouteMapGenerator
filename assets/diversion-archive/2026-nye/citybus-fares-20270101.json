@@ -1,0 +1,845 @@
+{
+ "source": "Citybus official route fare table https://mobile.citybus.com.hk/nwp3/printout1.php?l=1 captured 2027-01-01",
+ "rows": [
+  [
+   "1",
+   "Central (Macao Ferry) - Happy Valley (Upper)",
+   "CTB",
+   "",
+   "4.8"
+  ],
+  [
+   "1",
+   "Happy Valley (Upper) - Central (Macao Ferry)",
+   "CTB",
+   "",
+   "4.8"
+  ],
+  [
+   "1M",
+   "Exhibition Centre Station - Happy Valley / Wong Nai Chung Gap",
+   "CTB",
+   "",
+   "7.5"
+  ],
+  [
+   "1M",
+   "Happy Valley / Wong Nai Chung Gap - Exhibition Centre Station",
+   "CTB",
+   "",
+   "7.5"
+  ],
+  [
+   "2",
+   "Central (Macao Ferry) - Grand Promenade",
+   "CTB",
+   "",
+   "5.5"
+  ],
+  [
+   "2",
+   "Grand Promenade - Central (Macao Ferry)",
+   "CTB",
+   "",
+   "5.5"
+  ],
+  [
+   "2A",
+   "Yiu Tung Estate - Exhibition Centre Station",
+   "CTB",
+   "King's Road Line",
+   "5.5"
+  ],
+  [
+   "2A",
+   "Exhibition Centre Station - Yiu Tung Estate",
+   "CTB",
+   "King's Road Line",
+   "5.5"
+  ],
+  [
+   "2X",
+   "Grand Promenade - Exhibition Centre Station",
+   "CTB",
+   "Express",
+   "7.7"
+  ],
+  [
+   "2X",
+   "Exhibition Centre Station - Grand Promenade",
+   "CTB",
+   "Express",
+   "7.7"
+  ],
+  [
+   "4S",
+   "Central (Exchange Square) - Wong Chuk Hang",
+   "CTB",
+   "Service on specified day",
+   "17.1"
+  ],
+  [
+   "5B",
+   "Felix Villas / Kennedy Town - Causeway Bay / Hong Kong Stadium",
+   "CTB",
+   "",
+   "4.8"
+  ],
+  [
+   "5B",
+   "Causeway Bay / Hong Kong Stadium - Felix Villas / Kennedy Town",
+   "CTB",
+   "",
+   "4.8"
+  ],
+  [
+   "5X",
+   "Causeway Bay (Whitfield Road) - Kennedy Town",
+   "CTB",
+   "",
+   "6.1"
+  ],
+  [
+   "5X",
+   "Kennedy Town - Causeway Bay (Whitfield Road)",
+   "CTB",
+   "",
+   "6.1"
+  ],
+  [
+   "6",
+   "Stanley Market - Central (Exchange Square)",
+   "CTB",
+   "Scenic Summit",
+   "11.4"
+  ],
+  [
+   "6",
+   "Central (Exchange Square) - Stanley Market",
+   "CTB",
+   "Scenic Summit",
+   "11.4"
+  ],
+  [
+   "6X",
+   "Stanley Market - Central (Exchange Square)",
+   "CTB",
+   "Scenic Summit",
+   "11.7"
+  ],
+  [
+   "6X",
+   "Central (Exchange Square) - Stanley Market",
+   "CTB",
+   "Scenic Summit",
+   "11.7"
+  ],
+  [
+   "7",
+   "Shek Pai Wan - Central (Ferry Piers)",
+   "CTB",
+   "",
+   "7.4"
+  ],
+  [
+   "7",
+   "Central (Ferry Piers) - Shek Pai Wan",
+   "CTB",
+   "",
+   "7.4"
+  ],
+  [
+   "8",
+   "Heng Fa Chuen - Exhibition Centre Station",
+   "CTB",
+   "",
+   "8.1"
+  ],
+  [
+   "8",
+   "Exhibition Centre Station - Heng Fa Chuen",
+   "CTB",
+   "",
+   "8.1"
+  ],
+  [
+   "8P",
+   "Siu Sai Wan (Island Resort) - Exhibition Centre Station",
+   "CTB",
+   "Express",
+   "8.1"
+  ],
+  [
+   "8P",
+   "Exhibition Centre Station - Siu Sai Wan (Island Resort)",
+   "CTB",
+   "Express",
+   "8.1"
+  ],
+  [
+   "10",
+   "North Point Ferry Pier - Kennedy Town",
+   "CTB",
+   "",
+   "4.8"
+  ],
+  [
+   "10",
+   "Kennedy Town - North Point Ferry Pier",
+   "CTB",
+   "",
+   "4.8"
+  ],
+  [
+   "11",
+   "Jardine's Lookout - Central (Ferry Piers)",
+   "CTB",
+   "Circular, City Circle",
+   "8.6"
+  ],
+  [
+   "11",
+   "Central (Ferry Piers) - Jardine's Lookout",
+   "CTB",
+   "Circular, City Circle",
+   "8.6"
+  ],
+  [
+   "12",
+   "Robinson Road / Park Road - Central Pier 3",
+   "CTB",
+   "Circular",
+   "6.1"
+  ],
+  [
+   "12",
+   "Central Pier 3 - Robinson Road / Park Road",
+   "CTB",
+   "Circular",
+   "6.1"
+  ],
+  [
+   "12A",
+   "Admiralty (Tamar Street) - MacDonnell Road",
+   "CTB",
+   "Circular",
+   "6.1"
+  ],
+  [
+   "13",
+   "Admiralty (Tamar Street) - Kotewall Road (Mid-levels)",
+   "CTB",
+   "",
+   "6.8"
+  ],
+  [
+   "13",
+   "Kotewall Road (Mid-levels) - Admiralty (Tamar Street)",
+   "CTB",
+   "",
+   "6.8"
+  ],
+  [
+   "15",
+   "The Peak - Central",
+   "CTB",
+   "",
+   "13.0"
+  ],
+  [
+   "15",
+   "Central - The Peak",
+   "CTB",
+   "",
+   "13.0"
+  ],
+  [
+   "15C",
+   "Central (Hong Kong Observation Wheel) - Garden Road",
+   "CTB",
+   "",
+   "6.1"
+  ],
+  [
+   "15C",
+   "Garden Road - Central (Hong Kong Observation Wheel)",
+   "CTB",
+   "",
+   "6.1"
+  ],
+  [
+   "18",
+   "North Point (Healthy Street Central) - Kennedy Town (Belcher Bay) / Sheung Wan",
+   "CTB",
+   "",
+   "7.0"
+  ],
+  [
+   "18",
+   "Kennedy Town (Belcher Bay) / Sheung Wan - North Point (Healthy Street Central)",
+   "CTB",
+   "",
+   "7.0"
+  ],
+  [
+   "18R",
+   "Central (Hong Kong Observation Wheel) - Heng Fa Chuen",
+   "CTB",
+   "Service on specified day",
+   "22.9"
+  ],
+  [
+   "20A",
+   "HSR West Kowloon Station (via: Mong Kok) - Kai Tak Cruise Terminal (via: Mong Kok)",
+   "CTB",
+   "Nathan Road Line",
+   "7.5"
+  ],
+  [
+   "20A",
+   "Kai Tak Cruise Terminal (via: Mong Kok) - HSR West Kowloon Station (via: Mong Kok)",
+   "CTB",
+   "Nathan Road Line",
+   "7.5"
+  ],
+  [
+   "25",
+   "Central (Pier 3/5) - Braemar Hill",
+   "CTB",
+   "City Circle",
+   "9.4"
+  ],
+  [
+   "25",
+   "Braemar Hill - Central (Pier 3/5)",
+   "CTB",
+   "City Circle",
+   "9.4"
+  ],
+  [
+   "25A",
+   "Exhibition Centre Station - Braemar Hill",
+   "CTB",
+   "",
+   "5.6"
+  ],
+  [
+   "25A",
+   "Braemar Hill - Exhibition Centre Station",
+   "CTB",
+   "",
+   "5.6"
+  ],
+  [
+   "26",
+   "Lai Tak Tsuen - Hollywood Road",
+   "CTB",
+   "Circular",
+   "6.8"
+  ],
+  [
+   "26",
+   "Hollywood Road - Lai Tak Tsuen",
+   "CTB",
+   "Circular",
+   "6.8"
+  ],
+  [
+   "38S",
+   "Causeway Bay (Central Library) - Chi Fu Fa Yuen",
+   "CTB",
+   "Service on specified day",
+   "14.0"
+  ],
+  [
+   "40",
+   "Wah Fu (North) - Exhibition Centre Station",
+   "CTB",
+   "",
+   "7.5"
+  ],
+  [
+   "40",
+   "Exhibition Centre Station - Wah Fu (North)",
+   "CTB",
+   "",
+   "7.5"
+  ],
+  [
+   "40M",
+   "Wah Fu (North) - Exhibition Centre Station",
+   "CTB",
+   "",
+   "7.5"
+  ],
+  [
+   "50",
+   "Tsim Sha Tsui (Kowloon Station) - Tuen Mun (Ching Tin and Wo Tin)",
+   "CTB",
+   "Tuen Mun Line",
+   "17.7"
+  ],
+  [
+   "50",
+   "Tuen Mun (Ching Tin and Wo Tin) - Tsim Sha Tsui (Kowloon Station)",
+   "CTB",
+   "Tuen Mun Line",
+   "17.7"
+  ],
+  [
+   "79P",
+   "High Speed Rail West Kowloon Station - Queen's Hill Fanling",
+   "CTB",
+   "Monday to Friday only",
+   "17.2"
+  ],
+  [
+   "79P",
+   "Queen's Hill Fanling - High Speed Rail West Kowloon Station",
+   "CTB",
+   "Monday to Friday only",
+   "17.2"
+  ],
+  [
+   "90",
+   "Central (Exchange Square) - Ap Lei Chau Estate",
+   "CTB",
+   "",
+   "6.6"
+  ],
+  [
+   "90",
+   "Ap Lei Chau Estate - Central (Exchange Square)",
+   "CTB",
+   "",
+   "6.6"
+  ],
+  [
+   "91",
+   "Central (Ferry Piers) - Ap Lei Chau Estate",
+   "CTB",
+   "",
+   "8.0"
+  ],
+  [
+   "91",
+   "Ap Lei Chau Estate - Central (Ferry Piers)",
+   "CTB",
+   "",
+   "8.0"
+  ],
+  [
+   "104",
+   "Pak Tin Estate - Kennedy Town",
+   "CTB",
+   "Cross Harbour",
+   "12.9"
+  ],
+  [
+   "104",
+   "Kennedy Town - Pak Tin Estate",
+   "CTB",
+   "Cross Harbour",
+   "12.9"
+  ],
+  [
+   "110",
+   "Shau Kei Wan - Tsim Sha Tsui (Mody Road)",
+   "CTB",
+   "Circular, Cross Harbour",
+   "12.2"
+  ],
+  [
+   "110",
+   "Tsim Sha Tsui (Mody Road) - Shau Kei Wan",
+   "CTB",
+   "Circular, Cross Harbour",
+   "12.2"
+  ],
+  [
+   "587",
+   "Sai Sha Residences (via: Tai Wai) - Tsim Sha Tsui (Mody Road)",
+   "CTB",
+   "Monday to Friday only",
+   "13.6"
+  ],
+  [
+   "587",
+   "Tsim Sha Tsui (Mody Road) - Sai Sha Residences (via: Tai Wai)",
+   "CTB",
+   "Monday to Friday only",
+   "13.6"
+  ],
+  [
+   "681",
+   "Ma On Shan Town Centre - Central (Hong Kong Station)",
+   "CTB",
+   "Cross Harbour",
+   "24.4"
+  ],
+  [
+   "681",
+   "Central (Hong Kong Station) - Ma On Shan Town Centre",
+   "CTB",
+   "Cross Harbour",
+   "24.4"
+  ],
+  [
+   "720",
+   "Central (Macao Ferry / Wing Wo Street) - Grand Promenade",
+   "CTB",
+   "Express",
+   "8.7"
+  ],
+  [
+   "720",
+   "Grand Promenade - Central (Macao Ferry / Wing Wo Street)",
+   "CTB",
+   "Express",
+   "8.7"
+  ],
+  [
+   "722",
+   "Central (Ferry Piers) - Yiu Tung Estate",
+   "CTB",
+   "Express",
+   "8.7"
+  ],
+  [
+   "722",
+   "Yiu Tung Estate - Central (Ferry Piers)",
+   "CTB",
+   "Express",
+   "8.7"
+  ],
+  [
+   "780",
+   "Chai Wan (East) - Central (Ferry Piers)",
+   "CTB",
+   "",
+   "8.7"
+  ],
+  [
+   "780",
+   "Central (Ferry Piers) - Chai Wan (East)",
+   "CTB",
+   "",
+   "8.7"
+  ],
+  [
+   "788",
+   "Central (Macao Ferry) - Siu Sai Wan (Island Resort)",
+   "CTB",
+   "Express",
+   "8.7"
+  ],
+  [
+   "788",
+   "Siu Sai Wan (Island Resort) - Central (Macao Ferry)",
+   "CTB",
+   "Express",
+   "8.7"
+  ],
+  [
+   "905",
+   "Lai Chi Kok - Exhibition Centre Station",
+   "CTB",
+   "Cross Harbour (WHC)",
+   "12.9"
+  ],
+  [
+   "905",
+   "Exhibition Centre Station - Lai Chi Kok",
+   "CTB",
+   "Cross Harbour (WHC)",
+   "12.9"
+  ],
+  [
+   "930",
+   "Exhibition Centre Station - Tsuen Wan (Discovery Park / Tsuen Wan West Station)",
+   "CTB",
+   "Cross Harbour (WHC)",
+   "20.8"
+  ],
+  [
+   "930",
+   "Tsuen Wan (Discovery Park / Tsuen Wan West Station) - Exhibition Centre Station",
+   "CTB",
+   "Cross Harbour (WHC)",
+   "20.8"
+  ],
+  [
+   "973",
+   "Stanley Market - Tsim Sha Tsui (Mody Road)",
+   "CTB",
+   "Cross Harbour (WHC)",
+   "18.1"
+  ],
+  [
+   "973",
+   "Tsim Sha Tsui (Mody Road) - Stanley Market",
+   "CTB",
+   "Cross Harbour (WHC)",
+   "18.1"
+  ],
+  [
+   "A21",
+   "Hung Hom Station - Airport (via HZMB Hong Kong Port)",
+   "CTB",
+   "",
+   "34.6"
+  ],
+  [
+   "A21",
+   "Airport (via HZMB Hong Kong Port) - Hung Hom Station",
+   "CTB",
+   "",
+   "34.6"
+  ],
+  [
+   "A25",
+   "Kai Tak (via Tsim Sha Tsui) - Airport (via HZMB Hong Kong Port)",
+   "CTB",
+   "",
+   "40.8"
+  ],
+  [
+   "A25",
+   "Airport (via HZMB Hong Kong Port) - Kai Tak (via Tsim Sha Tsui)",
+   "CTB",
+   "",
+   "40.8"
+  ],
+  [
+   "B13",
+   "Siu Sai Wan (Island Resort) - Huanggang Port",
+   "CTB",
+   "Boundary, Cross Harbour (WHC)",
+   "27.6"
+  ],
+  [
+   "B13",
+   "Huanggang Port - Siu Sai Wan (Island Resort)",
+   "CTB",
+   "Boundary, Cross Harbour (WHC)",
+   "27.6"
+  ],
+  [
+   "B13S",
+   "Huanggang Port - Central",
+   "CTB",
+   "Service on specified day, Boundary, Cross Harbour (WHC)",
+   "53.7"
+  ],
+  [
+   "B13S",
+   "Central - Huanggang Port",
+   "CTB",
+   "Service on specified day, Boundary, Cross Harbour (WHC)",
+   "53.7"
+  ],
+  [
+   "E11A",
+   "Tin Hau Station - SKYCITY (via Tung Chung North)",
+   "CTB",
+   "Cross Harbour (WHC)",
+   "21.7"
+  ],
+  [
+   "E11A",
+   "SKYCITY (via Tung Chung North) - Tin Hau Station",
+   "CTB",
+   "Cross Harbour (WHC)",
+   "21.7"
+  ],
+  [
+   "E11B",
+   "Tin Hau Station - Tung Chung (Mun Tung Estate)",
+   "CTB",
+   "Cross Harbour (WHC)",
+   "21.7"
+  ],
+  [
+   "E11B",
+   "Tung Chung (Mun Tung Estate) - Tin Hau Station",
+   "CTB",
+   "Cross Harbour (WHC)",
+   "21.7"
+  ],
+  [
+   "H1",
+   "Central Ferry - Star Ferry - Tsim Sha Tsui",
+   "CTB",
+   "Open-Top Bus, HK City Sightseeing - Heritage Route",
+   "47.6"
+  ],
+  [
+   "H2",
+   "Tsim Sha Tsui - Central Ferry - Star Ferry",
+   "CTB",
+   "Open-Top Bus, HK City Sightseeing - Cultural Route",
+   "47.6"
+  ],
+  [
+   "H2K",
+   "Central Ferry - Star Ferry - West Kowloon Cultural District",
+   "CTB",
+   "Open-Top Bus, HK City Sightseeing - Night Scene Hong Kong",
+   "47.6"
+  ],
+  [
+   "H2K",
+   "West Kowloon Cultural District - Central Ferry - Star Ferry",
+   "CTB",
+   "Open-Top Bus, HK City Sightseeing - Night Scene Hong Kong",
+   "47.6"
+  ],
+  [
+   "N6X",
+   "Central (Exchange Square) - Stanley Market",
+   "CTB",
+   "Service on specified day",
+   "17.1"
+  ],
+  [
+   "N8P",
+   "Siu Sai Wan (Island Resort) - Wan Chai (Harbour Road)",
+   "CTB",
+   "Overnight",
+   "9.7"
+  ],
+  [
+   "N8P",
+   "Wan Chai (Harbour Road) - Siu Sai Wan (Island Resort)",
+   "CTB",
+   "Overnight",
+   "9.7"
+  ],
+  [
+   "N20",
+   "Tai Kok Tsui (Island Harbourview) - Kai Tak Cruise Terminal",
+   "CTB",
+   "Overnight",
+   "13.5"
+  ],
+  [
+   "N20",
+   "Kai Tak Cruise Terminal - Tai Kok Tsui (Island Harbourview)",
+   "CTB",
+   "Overnight",
+   "13.5"
+  ],
+  [
+   "N21",
+   "Tsim Sha Tsui (Star Ferry) - Airport (Ground Transportation Centre)",
+   "CTB",
+   "Overnight",
+   "23.8"
+  ],
+  [
+   "N21",
+   "Airport (Ground Transportation Centre) - Tsim Sha Tsui (Star Ferry)",
+   "CTB",
+   "Overnight",
+   "23.8"
+  ],
+  [
+   "N21A",
+   "Tsim Sha Tsui (Star Ferry) - Airport (via Yat Tung Estate)",
+   "CTB",
+   "Overnight",
+   "23.8"
+  ],
+  [
+   "N21A",
+   "Airport (via Yat Tung Estate) - Tsim Sha Tsui (Star Ferry)",
+   "CTB",
+   "Overnight",
+   "23.8"
+  ],
+  [
+   "N50",
+   "Tsim Sha Tsui (Kowloon Station) - Tuen Mun (Ching Tin and Wo Tin)",
+   "CTB",
+   "Overnight",
+   "32.4"
+  ],
+  [
+   "N50",
+   "Tuen Mun (Ching Tin and Wo Tin) - Tsim Sha Tsui (Kowloon Station)",
+   "CTB",
+   "Overnight",
+   "32.4"
+  ],
+  [
+   "N796",
+   "LOHAS Park - Mongkok (via Tsim Sha Tsui)",
+   "CTB",
+   "Overnight, Circular",
+   "19.6"
+  ],
+  [
+   "N796",
+   "Mongkok (via Tsim Sha Tsui) - LOHAS Park",
+   "CTB",
+   "Overnight, Circular",
+   "19.6"
+  ],
+  [
+   "NA20",
+   "Whampoa Garden - Airport / HZMB Hong Kong Port",
+   "CTB",
+   "",
+   "39.3"
+  ],
+  [
+   "NA20",
+   "Airport / HZMB Hong Kong Port - Whampoa Garden",
+   "CTB",
+   "",
+   "39.3"
+  ],
+  [
+   "NB3",
+   "Tuen Mun Pier Head - Shenzhen Bay Port",
+   "CTB",
+   "Overnight, Service on specified day",
+   "24.2"
+  ],
+  [
+   "NB3",
+   "Shenzhen Bay Port - Tuen Mun Pier Head",
+   "CTB",
+   "Overnight, Service on specified day",
+   "24.2"
+  ],
+  [
+   "R11",
+   "Disneyland - North Point Ferry Pier",
+   "CTB",
+   "Service on specified day, Disneyland",
+   "39.8"
+  ],
+  [
+   "R22",
+   "Disneyland - Yau Tong",
+   "CTB",
+   "Service on specified day, Disneyland",
+   "39.8"
+  ],
+  [
+   "X15",
+   "Central (Star Ferry) - The Peak",
+   "CTB",
+   "",
+   "16.8"
+  ],
+  [
+   "X15",
+   "The Peak - Central (Star Ferry)",
+   "CTB",
+   "",
+   "16.8"
+  ]
+ ]
+}

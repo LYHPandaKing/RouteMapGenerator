@@ -2111,6 +2111,7 @@ function bindEvents() {
             if (generation === APP.loadGeneration) APP.loading = false;
         }
         if (generation !== APP.loadGeneration) return;
+        applyArchivedNotice();
         projectToUI();
         generatePreview();
         if (APP.refreshEtaIfOn) APP.refreshEtaIfOn();
@@ -2149,6 +2150,7 @@ function bindEvents() {
             if (generation === APP.loadGeneration) APP.loading = false;
         }
         if (generation !== APP.loadGeneration) return;
+        applyArchivedNotice();
         projectToUI();
         generatePreview();
         if (APP.refreshEtaIfOn) APP.refreshEtaIfOn();
@@ -2625,6 +2627,49 @@ function variantLabel(v, company) {
     return `${v.orig_tc} → ${v.dest_tc}${special}${region}`;
 }
 
+/* 保存版通告時間／車費：揀除夕特別線或改道版時自動填入
+   時間表及收費表（通告原文存檔，唔靠 GTFS，特別線 GTFS 無）。
+   雙向兩邊都係保存版時，固定班次左右欄配對、收費雙向。 */
+function applyArchivedNotice() {
+    const out = selectedVariant("O");
+    const inn = APP.project.layout === "dual" ? selectedVariant("I") : null;
+    const notices = [out, inn].filter(v => v && v.archivedSpecial && v.notice)
+        .map(v => v.notice);
+    if (!notices.length) {
+        /* 由保存版轉返正常班次：清走保存版時間表／收費，唔留舊資料 */
+        if (/除夕|New Year's Day early/.test(APP.project.timetableText || "")) {
+            APP.project.timetableText =
+                "[星期一至星期五 Mondays to Fridays]\n" +
+                "[星期六 Saturdays]\n" +
+                "[星期日及假期 Sundays & Holidays]\n";
+            APP.project.fareText = "";
+            APP.project.fareMode = "single";
+        }
+        return "";
+    }
+    const times = n => String(n.timetableText || "").split("\n")
+        .filter(l => /^\d{1,2}:\d{2}$/.test(l.trim()));
+    if (notices.length === 2 && times(notices[0]).length &&
+            times(notices[1]).length) {
+        const left = times(notices[0]), right = times(notices[1]);
+        const lines = ["[2027年1月1日凌晨 New Year's Day early morning]"];
+        for (let i = 0; i < Math.max(left.length, right.length); i++)
+            lines.push(`${left[i] || ""} || ${right[i] || ""}`.trim());
+        APP.project.timetableText = lines.join("\n");
+    } else {
+        APP.project.timetableText = notices.map(n => n.timetableText)
+            .filter(Boolean).join("\n");
+    }
+    APP.project.fareText = notices.map(n => n.fareText)
+        .filter(Boolean).join("\n");
+    APP.project.fareMode = notices.length === 2 ? "dual" : "single";
+    APP.project.effectiveDate = "2026-12-31";
+    const desc = notices.map(n =>
+        `${n.service}${n.fare != null ? `，全程 $${Number(n.fare).toFixed(1)}` : ""}` +
+        `（${n.ref}）`).join("；");
+    return `通告時間及車費已填入：${desc}。`;
+}
+
 async function searchRoute(preferredSpecialId) {
     const routeNo = $("routeInput").value.trim().toUpperCase();
     if (!routeNo) {
@@ -2723,6 +2768,7 @@ async function searchRoute(preferredSpecialId) {
             if (!stale()) APP.loading = false;
         }
         annRestore(APP.project, annSnap);
+        const noticeNote = applyArchivedNotice();
         projectToUI();
         loadPresetLogo();
         generatePreview();
@@ -2737,7 +2783,7 @@ async function searchRoute(preferredSpecialId) {
             : "";
         updateStatus(`已載入路線 ${routeNo}：去程 ${outCount} 項` +
             (inCount ? `、回程 ${inCount} 項` : "") +
-            `，模式：${{ dual: "雙向", single: "單向", circular: "循環線" }[APP.project.layout]}。${loopNote}`, "success");
+            `，模式：${{ dual: "雙向", single: "單向", circular: "循環線" }[APP.project.layout]}。${loopNote}${noticeNote}`, "success");
     } catch (err) {
         if (stale()) return;
         if (loadStarted) {

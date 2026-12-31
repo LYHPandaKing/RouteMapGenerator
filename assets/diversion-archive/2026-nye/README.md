@@ -1,6 +1,10 @@
 # 2026 年除夕特別交通安排存檔
 
-擷取時間：2026-12-31 晚上（香港時間）。目的：官方通告及特別路線過時效後會消失，
+擷取時間：2026-12-31 晚上至 2027-01-01 凌晨（香港時間）。
+通告服務時間及車費已入保存版：special-routes.json／diversion-routes.json
+每方向 notice（service／fare／ref／timetableText／fareText），由
+tools/build_notice_times_fares.py 生成；車費快照 kmb-airfares-20270101.json、
+citybus-fares-20270101.json、gmb-fares-20270101.json。目的：官方通告及特別路線過時效後會消失，
 故將今晚（2026-12-31 除夕至 2027-01-01 元旦凌晨）所有公共交通營運商的特別安排
 原文保存於此，永不刪除。特別路線站序另存於 `assets/special-routes.json`（網站搜尋可用）。
 
@@ -24,7 +28,7 @@
 - 人流管制（即時消息）：尖沙咀站 H、R 出口及尖東站 J、L1、L3、L4、L5、L6、N3、P3
   出口曾暫時關閉。
 
-### 九巴／龍運（kmb-nye-*.pdf 乘客通告、kmb-news-2026.html、kmb-notices/ 37 張通告）
+### 九巴／龍運（kmb-nye-*.pdf 乘客通告、kmb-news-2026.html、kmb-notices/ 43 張通告）
 - 近百條繁忙路線除夕下午班次提早開出；多條延長／加強。
 - 延長例子：6 至 01:30、60X／215X／281A／296D 至 01:00、260X 至 01:30、
   213M 至 02:30、N241 加停尖沙咀碼頭、N252 首班 00:30、934 加開 00:20、

@@ -61,6 +61,9 @@
                         el("span", "special-route-meta",
                             `${COMPANY[item.company] || item.company}・${item.type}`),
                         el("span", "special-route-name", item.names));
+                    if (item.notice)
+                        a.append(el("span", "special-route-notice",
+                            item.notice));
                     grid.append(a);
                 }
                 section.append(grid);
@@ -73,11 +76,11 @@
     }
     async function load() {
         try {
-            const index = await fetch("assets/special-days.json?v=483")
+            const index = await fetch("assets/special-days.json?v=485")
                 .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
             events = await Promise.all((index.events || []).map(async event => {
                 const collections = await Promise.all(event.collections.map(async c => {
-                    const data = await fetch(`${c.file}?v=483`)
+                    const data = await fetch(`${c.file}?v=485`)
                         .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
                     return { ...c, data };
                 }));
@@ -85,7 +88,13 @@
                     (c.data.routes || []).map(route => ({
                         company: route.company, route: String(route.route),
                         type: c.type, collectionId: c.id,
-                        names: routeLabel(route).names
+                        names: routeLabel(route).names,
+                        notice: [...new Set((route.directions || [])
+                            .map(d => d.notice).filter(Boolean)
+                            .map(n => `${n.service}` +
+                                (n.fare != null
+                                    ? `・全程 $${Number(n.fare).toFixed(1)}`
+                                    : "")))].join("；")
                     })));
                 return { ...event, collections, items };
             }));

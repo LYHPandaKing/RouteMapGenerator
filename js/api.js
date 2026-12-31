@@ -162,8 +162,8 @@ const BusApi = (() => {
                 .then(d => (d && Array.isArray(d.routes)) ? d : null)
                 .catch(() => null);
             specialPromise = Promise.all([
-                load("assets/special-routes.json?v=465"),
-                load("assets/diversion-routes.json?v=483")
+                load("assets/special-routes.json?v=485"),
+                load("assets/diversion-routes.json?v=485")
             ]).then(files => {
                 const routes = [];
                 for (const d of files) {
@@ -190,6 +190,7 @@ const BusApi = (() => {
             circular: !!d.circular,
             loop_tc: d.loop_tc || "", loop_en: d.loop_en || "",
             regionLabel: d.label || route._label || "特別線（網站保存）",
+            notice: d.notice || null,
             archivedSpecial: true
         })));
     }

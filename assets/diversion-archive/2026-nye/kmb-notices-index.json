@@ -440,5 +440,71 @@
   "ref": "LCK2612-088",
   "saved": "LCK2612-088.pdf",
   "bytes": 224256
+ },
+ "LCK2612-111": {
+  "file": "1797922657_4014_0.pdf",
+  "routes": [
+   "N243"
+  ],
+  "title": "N243 特別巴士服務",
+  "title_en": "Special Bus Service",
+  "ref": "LCK2612-111",
+  "saved": "LCK2612-111.pdf",
+  "bytes": 701423
+ },
+ "STD2612-046": {
+  "file": "1798014970_7826_0.pdf",
+  "routes": [
+   "N272"
+  ],
+  "title": "RT. N272 節日通宵服務：大學站 往 白石角(博研路)(循環線)",
+  "title_en": "Festival Overnight Service : University Station to Pak Shek Kok",
+  "ref": "STD2612-046",
+  "saved": "STD2612-046.pdf",
+  "bytes": 337905
+ },
+ "LCK2612-110": {
+  "file": "1797922638_2559_0.pdf",
+  "routes": [
+   "N43"
+  ],
+  "title": "N43 特別巴士服務",
+  "title_en": "Special Bus Service",
+  "ref": "LCK2612-110",
+  "saved": "LCK2612-110.pdf",
+  "bytes": 704586
+ },
+ "KBD2701 - 002": {
+  "file": "1798422071_4348_0.pdf",
+  "routes": [
+   "N600"
+  ],
+  "title": "除夕夜特別巴士服務",
+  "title_en": "Special Bus Service in New Year’s Eve",
+  "ref": "KBD2701 - 002",
+  "saved": "KBD2701---002.pdf",
+  "bytes": 603436
+ },
+ "KBD2701 - 001": {
+  "file": "1798684067_6431_0.pdf",
+  "routes": [
+   "N603"
+  ],
+  "title": "除夕夜特別巴士服務",
+  "title_en": "Special Bus Service in New Year’s Eve",
+  "ref": "KBD2701 - 001",
+  "saved": "KBD2701---001.pdf",
+  "bytes": 669212
+ },
+ "KBD2612 - 111 (第一次更正)": {
+  "file": "1798613785_1288_0.pdf",
+  "routes": [
+   "N603"
+  ],
+  "title": "除夕活動- 路線暫時改道",
+  "title_en": "New Year Eve Event - Temporary Route Diversion",
+  "ref": "KBD2612 - 111 (第一次更正)",
+  "saved": "KBD2612---111.pdf",
+  "bytes": 655641
  }
 }

@@ -1,0 +1,25 @@
+{
+ "source": "Transport Department GTFS fare_attributes.txt max fare per GMB route_id, captured 2027-01-01; route_id via data.etagmb.gov.hk",
+ "fullFare": {
+  "HKI|1": 11.8,
+  "HKI|22": 9.9,
+  "HKI|22S": 9.9,
+  "HKI|3": 7.6,
+  "HKI|31": 13.3,
+  "HKI|4C": 10.9,
+  "HKI|54": 9.5,
+  "HKI|N31": 18.8,
+  "HKI|N4A": 12.5,
+  "HKI|N4C": 12.5,
+  "HKI|N4X": 12.5,
+  "KLN|26": 7.5,
+  "KLN|26A": 7.9,
+  "KLN|3": 7.5,
+  "KLN|74": 7.8,
+  "KLN|78": 9.0,
+  "KLN|8": 8.0,
+  "KLN|8S": 8.0,
+  "NT|606S": 25.0,
+  "NT|610S": 25.8
+ }
+}
