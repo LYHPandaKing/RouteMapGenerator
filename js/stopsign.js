@@ -65,7 +65,7 @@
        站名鐵牌共用。合併一張保留作選項。 */
     var setMode = false, signs = [], activeSign = 0, poleRecords = [];
     var KIND_NAMES = { stop: "巴士站", terminus: "總站",
-        alighting: "落客站", "alighting-route": "落客站" };
+        alighting: "落客站", "alighting-route": "落客站", big: "大數字" };
     function makeSign(kind, routeList, destTc, destEn, note) {
         return { kind: kind, routes: routeList.slice(),
             destTc: destTc || "", destEn: destEn || "", note: note || "",
@@ -707,6 +707,7 @@
         var list = sheetRoutes(sheet);
         var signKind = val("signType");
         var terminus = signKind === "terminus";
+        var big = signKind === "big";
         var sharedTerminus = isSharedTerminus();
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, W, H);
@@ -721,12 +722,15 @@
         setGroup("圓牌");
         var cx = W / 2, cy = 108 * MM, R = 100 * MM;
         ctx.fillStyle = val("signCircleColor");
-        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath();
+        if (big) ctx.ellipse(cx, cy, R, 88 * MM, 0, 0, Math.PI * 2);
+        else ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.fill();
         setGroup("標誌");
         /* logo 全白，較貼白格、與圓頂留距離 */
         if (logo) {
             var lw = 62.7 * MM, lh = lw * 71 / 177;
-            ctx.drawImage(logo, cx - lw / 2, cy - 86 * MM, lw, lh);
+            ctx.drawImage(logo, cx - lw / 2, cy - (big ? 80 : 86) * MM, lw, lh);
         }
         /* 白格區欄數按路線數目判定（Lo 2026-12-29 提供可見例子）：
            總站 1 條一大格；中途站 1 條及 2–4 條 2×2；
@@ -740,19 +744,21 @@
            21–29 條跟 30 條例子用橫 6×直 5；
            超過 30 條不靜默截走，顯示警告要分拆。 */
         function autoGrid(count) {
-            if (signKind === "alighting" || signKind === "alighting-route") return [1, 1];
+            if (big || signKind === "alighting" || signKind === "alighting-route") return [1, 1];
             if (sharedTerminus) return [1, 1];
             if (count <= 1) return terminus ? [1, 1] : [2, 2];
             return gridForCount(count);
         }
         var manual = splitMode ? null : /^(\d+)x(\d+)$/.exec(val("signCols"));
-        var grid = (manual && !sharedTerminus && signKind !== "alighting" && signKind !== "alighting-route")
+        var grid = (manual && !big && !sharedTerminus && signKind !== "alighting" && signKind !== "alighting-route")
             ? [parseInt(manual[1], 10), parseInt(manual[2], 10)]
             : autoGrid(list.length);
         var cols = grid[0], rows = grid[1];
         var gridAutoText = document.getElementById("signGridAutoText");
         if (gridAutoText) {
-            gridAutoText.textContent = signKind === "alighting-route" && list.length > 3
+            gridAutoText.textContent = big
+                ? "大數字款：白格只顯示一個大路線號。"
+                : signKind === "alighting-route" && list.length > 3
                 ? "上格自動格仔（最多橫6×直3），下格落客字不退讓。"
                 : (signKind === "alighting" || signKind === "alighting-route" || sharedTerminus)
                 ? "一大格固定。"
@@ -766,7 +772,9 @@
         var status = document.getElementById("signGridStatus");
         if (status) {
             var capacity = cols * rows;
-            if (!sharedTerminus && signKind !== "alighting" && signKind !== "alighting-route" && list.length > capacity) {
+            if (big && list.length !== 1) {
+                status.textContent = "大數字款只顯示一個路線號；請只輸入一條路線。";
+            } else if (!sharedTerminus && signKind !== "alighting" && signKind !== "alighting-route" && list.length > capacity) {
                 status.textContent = "警告：" + (splitMode ? "本張" : "") +
                     "橫" + cols + "×直" + rows + " 只可顯示 " +
                     capacity + " 條路線，現有 " + list.length +
@@ -793,8 +801,8 @@
             }
         }
         var gx = cx - 77 * MM, gw = 154 * MM;
-        var gy = cy - 52 * MM, gh = 96 * MM;
-        var titleH = 9 * MM;
+        var gy = cy - (big ? 50 : 52) * MM, gh = (big ? 84 : 96) * MM;
+        var titleH = big ? 0 : 9 * MM;
         setGroup("路線格");
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(gx, gy, gw, gh);
@@ -809,6 +817,7 @@
         var singleCell = signKind === "alighting-route" ||
             (terminus && (list.length <= 1 || sharedTerminus));
         var singleTitle = (terminus || signKind === "alighting-route") && list.length <= 1;
+        if (!big) {
         ctx.font = "400 " + 7 * MM + "px 'Liberation Sans',Arial,sans-serif";
         try { ctx.letterSpacing = (1.2 * MM) + "px"; } catch (e) {}
         ctx.textAlign = "left";
@@ -819,6 +828,7 @@
         ctx.font = "400 " + 7.5 * MM + "px 'I.Ming','Noto Serif TC',serif";
         ctx.textAlign = "right";
         ctx.fillText("路 線 號", gx + gw - 12 * MM, gy + titleH / 2 + 1);
+        }
         var cellW = gw / cols, cellH = (gh - titleH) / rows;
         var fillRatio = cols <= 2 ? 0.82 : cols === 3 ? 0.90 : 0.96;
         var hRatio = rows === 1 ? 0.95 : rows === 2 ? 0.95 :
@@ -843,7 +853,34 @@
             }
         })();
         setGroup("路線號");
-        if (signKind === "alighting") {
+        if (big) {
+            /* 大數字款（Lo 2026-12-31 參考相 N241）：紅橢圓牌，
+               中央白格只有一個大路線號，下方 BUS STOP，
+               再下站名鐵牌；不畫 ROUTE NO. 標題行及格線。 */
+            if (list.length) {
+                var bigRoute = list[0];
+                var bigSize = 72 * MM;
+                var bigFam = "'Oswald','Archivo Narrow','Arial Narrow',sans-serif";
+                function bigWidth(size) {
+                    var m = /^([A-Z]*)(\d+)([A-Z]*)$/.exec(bigRoute);
+                    ctx.font = "500 " + size + "px " + bigFam;
+                    var w = ctx.measureText(m ? m[1] + m[2] : bigRoute).width;
+                    if (m && m[3]) {
+                        ctx.font = "500 " + Math.round(size * 0.6) + "px " + bigFam;
+                        w += ctx.measureText(m[3]).width;
+                    }
+                    return w;
+                }
+                while (bigSize > 12 && bigWidth(bigSize) > gw * 0.92) bigSize -= 2;
+                ctx.textBaseline = "alphabetic";
+                ctx.font = "500 " + bigSize + "px " + bigFam;
+                var bigAsc = ctx.measureText("B8").actualBoundingBoxAscent;
+                if (!(bigAsc >= bigSize * 0.55 && bigAsc <= bigSize * 0.90))
+                    bigAsc = bigSize * 0.72;
+                drawRoute(bigRoute, cx, gy + gh / 2 + bigAsc / 2,
+                    gw, bigSize, "#111111", 0.96, bigSize);
+            }
+        } else if (signKind === "alighting") {
             ctx.fillStyle = "#111111"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
             /* 落客中英字體跟大隊統一（Lo 2026-12-30）：中文 TW-Kai
                同往總站／站名鐵牌，英文 Liberation Sans 同 TO 目的地；
@@ -1128,7 +1165,7 @@
             });
         }
         setGroup("路線格");
-        for (var i = 0; (signKind !== "alighting" && !singleCell) && i < cols * rows; i++) {
+        for (var i = 0; (!big && signKind !== "alighting" && !singleCell) && i < cols * rows; i++) {
             var x = gx + (i % cols) * cellW, y = gy + titleH + Math.floor(i / cols) * cellH;
             var route = list[i];
             setGroup("路線格");
@@ -1154,8 +1191,10 @@
         }
         setGroup("格線");
         ctx.strokeRect(gx, gy, gw, gh);
-        ctx.beginPath(); ctx.moveTo(gx, gy + titleH);
-        ctx.lineTo(gx + gw, gy + titleH); ctx.stroke();
+        if (!big) {
+            ctx.beginPath(); ctx.moveTo(gx, gy + titleH);
+            ctx.lineTo(gx + gw, gy + titleH); ctx.stroke();
+        }
         /* 兩側直寫，超貼白格與圓邊 */
         /* 兩側直寫（Lo 2026-12-29 藍線）：13.5mm，士中心對正格區中線，
            巴頂站底掂藍線；總站「總」糸部作「小」用一點明體加描邊加粗。 */
@@ -1181,7 +1220,7 @@
         var foot = terminus ? "TERMINUS" : "BUS STOP";
         var footSize = fitFont(foot, 128 * MM, 24 * MM, "700", "'Liberation Sans',Arial,sans-serif");
         ctx.font = "700 " + footSize + "px 'Liberation Sans',Arial,sans-serif";
-        ctx.fillText(foot, cx, gy + gh + 17 * MM);
+        ctx.fillText(foot, cx, gy + gh + (big ? 21 : 17) * MM);
         setGroup("站名鐵牌");
         /* 站名牌：上白下紅，右上角站柱編號 */
         var px = cx - 78 * MM, pw = 156 * MM, py = cy + R + 8 * MM, ph = 48 * MM;
@@ -1315,7 +1354,7 @@
         var uniq = [];
         routes().forEach(function (r) { if (uniq.indexOf(r) < 0) uniq.push(r); });
         var label = document.getElementById("signRouteColorsLabel");
-        if (kind === "alighting" || !uniq.length) {
+        if (kind === "alighting" || kind === "big" || !uniq.length) {
             box.hidden = true;
             box.textContent = "";
             if (label) label.hidden = true;
@@ -1416,6 +1455,9 @@
             !val("signPole").trim() && !n) {
             return "未有內容：搜尋站柱或手動填入後才可下載。";
         }
+        if (kind === "big" && n !== 1) {
+            return "大數字款只顯示一個路線號，請只輸入一條路線，才可下載。";
+        }
         if ((kind === "terminus" || kind === "alighting-route") && !n) {
             return "請先輸入路線號，才可下載。";
         }
@@ -1457,8 +1499,9 @@
             var checked = signs.filter(function (s) { return s.checked; });
             allBlock = !checked.length ? "未有剔選站牌，全部下載不可用。"
                 : checked.some(function (s) {
-                    return (s.kind === "terminus" ||
-                            s.kind === "alighting-route") && !s.routes.length;
+                    return ((s.kind === "terminus" ||
+                            s.kind === "alighting-route") && !s.routes.length) ||
+                        (s.kind === "big" && s.routes.length !== 1);
                 }) ? "有剔選站牌未輸入路線號，全部下載不可用。"
                 : checked.some(function (s) {
                     return s.kind === "stop" && !s.split && s.routes.length > 30;
@@ -1702,21 +1745,23 @@
         var routesField = document.getElementById("signRoutesField");
         if (routesField) routesField.hidden = kind === "alighting";
         var sortRow = document.getElementById("signSortRow");
-        if (sortRow) sortRow.hidden = kind === "alighting-route" || kind === "alighting";
+        if (sortRow) sortRow.hidden = kind === "alighting-route" || kind === "alighting" || kind === "big";
         var gridField = document.getElementById("signGridField");
         if (gridField) gridField.hidden = kind === "alighting-route" ||
-            kind === "alighting" || isSharedTerminus();
+            kind === "alighting" || kind === "big" || isSharedTerminus();
         var label = document.getElementById("signRoutesLabel");
         if (label) label.textContent = kind === "alighting-route" && routes().length > 3
             ? "路線號（每行一條，上格自動格仔顯示）"
             : kind === "alighting-route"
             ? "路線號（與其他路線分享可用逗號分隔，例如 3D, N3D）"
+            : kind === "big"
+            ? "路線號（大數字款只輸入一條路線）"
             : kind === "terminus"
             ? "路線號（同一行逗號分隔即共享一張總站牌，例如 3D, N3D；每行一條則多格）"
             : "路線號（每行一條；格底色自動判定，可逐條更改）";
         var routesEl = document.getElementById("signRoutes");
         if (routesEl) routesEl.rows =
-            kind === "alighting-route" && routes().length <= 3 ? 2 : 6;
+            (kind === "alighting-route" && routes().length <= 3) || kind === "big" ? 2 : 6;
         var count = document.getElementById("signRouteCount");
         if (count) {
             var n = routes().length;
@@ -1989,6 +2034,15 @@
                     else this.lineTo(px, py);
                 }
             },
+            ellipse: function (x, y, rx, ry, rot, a0, a1) {
+                var steps = 64;
+                for (var i = 0; i <= steps; i++) {
+                    var a = a0 + (a1 - a0) * i / steps;
+                    var px = x + rx * Math.cos(a), py = y + ry * Math.sin(a);
+                    if (i === 0 && !this._path.length) this.moveTo(px, py);
+                    else this.lineTo(px, py);
+                }
+            },
             closePath: function () { this._path.push("Z"); },
             clip: function () {
                 clipSeq++;
@@ -2090,6 +2144,7 @@
     function unitFileName(unit, ext) {
         var s = signs[unit.sign];
         var tag = s.kind === "terminus" ? "terminus-" + s.routes.join("-")
+            : s.kind === "big" ? "big-" + (s.routes[0] || "")
             : s.kind === "stop" ? "bus-stop"
             : "alighting" + (s.routes.length === 1 ? "-" + s.routes[0] : "");
         return signFileBase() + "-" + String(unit.sign + 1).padStart(2, "0") +
