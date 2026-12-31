@@ -213,6 +213,15 @@ window.addEventListener("DOMContentLoaded", async () => {
     loadPresetLogo();
     generatePreview();
     renderDatabaseList();
+    const query = new URLSearchParams(location.search);
+    const queryCompany = query.get("company");
+    const queryRoute = (query.get("route") || "").trim().toUpperCase();
+    if (queryRoute && SUPPORTED_COMPANIES.includes(queryCompany) &&
+        !location.hash.includes("#p=")) {
+        $("companySelect").value = queryCompany;
+        $("routeInput").value = queryRoute;
+        searchRoute(query.get("special") || "");
+    }
 });
 
 /* 預覽顯示方式：符合高度（全圖入框）／符合寬度
@@ -2616,7 +2625,7 @@ function variantLabel(v, company) {
     return `${v.orig_tc} → ${v.dest_tc}${special}${region}`;
 }
 
-async function searchRoute() {
+async function searchRoute(preferredSpecialId) {
     const routeNo = $("routeInput").value.trim().toUpperCase();
     if (!routeNo) {
         updateStatus("請輸入路線號碼。", "error");
@@ -2667,6 +2676,17 @@ async function searchRoute() {
                 label: variantLabel(v, company) }))
                 .concat([{ value: -1, label: "不使用（單向）" }]));
         $("outboundSelect").value = outbound.length ? "0" : "-1";
+        if (preferredSpecialId) {
+            const archivedOut = outbound.findIndex(v => v.archivedSpecial &&
+                String(v.service_type).startsWith(preferredSpecialId + "-"));
+            const archivedIn = inbound.findIndex(v => v.archivedSpecial &&
+                String(v.service_type).startsWith(preferredSpecialId + "-"));
+            if (archivedOut >= 0) $("outboundSelect").value = String(archivedOut);
+            else if (archivedIn >= 0) {
+                $("outboundSelect").value = "-1";
+                $("returnSelect").value = String(archivedIn);
+            }
+        }
 
         const annSnap = annSnapshot(APP.project, routeNo, company);
         /* 搜尋新路線保留已選路線圖款式：用家揀了夜水晶再搜尋
@@ -2695,7 +2715,9 @@ async function searchRoute() {
         try {
             await loadOutbound(loadGen);
             if (stale()) return;
-            if (APP.project.layout === "dual") await loadInbound(loadGen);
+            if (APP.project.layout === "dual" ||
+                Number($("outboundSelect").value) < 0)
+                await loadInbound(loadGen);
             if (stale()) return;
         } finally {
             if (!stale()) APP.loading = false;
@@ -2733,12 +2755,14 @@ async function searchRoute() {
 function syncInboundSelection() {
     const outbound = APP.variants.filter(v => v.bound === "O");
     const inbound = APP.variants.filter(v => v.bound === "I");
-    const out = outbound[Number($("outboundSelect").value)] || outbound[0];
+    const outIndex = Number($("outboundSelect").value);
+    const out = outIndex >= 0 ? outbound[outIndex] : null;
     if (!out) {
         /* 只有回程站序（城巴 15B 等）：單向處理，夜水晶
            方向固定回程，不可保持 dual 令去程切換誤導。 */
         if (inbound.length) {
-            $("returnSelect").value = "0";
+            if (Number($("returnSelect").value) < 0)
+                $("returnSelect").value = "0";
             APP.project.layout = "single";
             $("layoutMode").value = "single";
             if (APP.project.nightCrystal)
@@ -2895,6 +2919,10 @@ async function loadInbound(generation) {
     if (generation != null && generation !== APP.loadGeneration) return;
     APP.project.variantDescriptionInbound = variant.description_tc || "";
     APP.project.inbound = stops.map(stopToEntry);
+    if (Number($("outboundSelect").value) < 0) {
+        APP.project.terminusTop = { tc: variant.orig_tc, en: variant.orig_en || "" };
+        APP.project.terminusBottom = { tc: variant.dest_tc, en: variant.dest_en || "" };
+    }
     if (!APP.project.directionTermini) APP.project.directionTermini = {};
     APP.project.directionTermini.inbound = {
         origin: { tc: variant.orig_tc, en: variant.orig_en || "" },
