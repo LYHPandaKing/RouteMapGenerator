@@ -65,7 +65,8 @@
        站名鐵牌共用。合併一張保留作選項。 */
     var setMode = false, signs = [], activeSign = 0, poleRecords = [];
     var KIND_NAMES = { stop: "巴士站", terminus: "總站",
-        alighting: "落客站", "alighting-route": "落客站", big: "大數字" };
+        alighting: "落客站", "alighting-route": "落客站", big: "大數字",
+        crystal: "水晶站柱" };
     function makeSign(kind, routeList, destTc, destEn, note) {
         return { kind: kind, routes: routeList.slice(),
             destTc: destTc || "", destEn: destEn || "", note: note || "",
@@ -588,19 +589,22 @@
        數字大小只按前置字母＋數字本身決定，不因尾字母縮細：
        如 101R 的 101 與 101 同大，整體左移留位給細 R。
        連同尾字母超出格仔實闊時只橫向壓窄入格，數字高度不變。 */
-    function drawRoute(route, cx, bottom, cellW, maxH, color, fillRatio, uniformSize) {
+    function drawRoute(route, cx, bottom, cellW, maxH, color, fillRatio, uniformSize, opts) {
+        opts = opts || {};
         var m = /^([A-Z]*)(\d+)([A-Z]*)$/.exec(route);
-        var fam = "'Oswald','Archivo Narrow','Arial Narrow',sans-serif";
+        var fam = opts.family || "'Oswald','Archivo Narrow','Arial Narrow',sans-serif";
+        var weight = opts.weight || "500";
+        var suffix = m && m[3] ? (opts.lowerSuffix ? m[3].toLowerCase() : m[3]) : "";
         var size = maxH;
         var maxW = cellW * fillRatio;
         function mainWidth(s) {
-            ctx.font = "500 " + s + "px " + fam;
+            ctx.font = weight + " " + s + "px " + fam;
             return ctx.measureText(m ? m[1] + m[2] : route).width;
         }
         function suffixWidth(s) {
             if (!m || !m[3]) return 0;
-            ctx.font = "500 " + Math.round(s * 0.6) + "px " + fam;
-            return ctx.measureText(m[3]).width;
+            ctx.font = weight + " " + Math.round(s * 0.6) + "px " + fam;
+            return ctx.measureText(suffix).width;
         }
         if (uniformSize) size = uniformSize;
         else while (size > 12 && mainWidth(size) > maxW) size -= 2;
@@ -608,7 +612,7 @@
         ctx.fillStyle = color;
         ctx.textBaseline = "alphabetic";
         if (!m) {
-            ctx.font = "500 " + size + "px " + fam;
+            ctx.font = weight + " " + size + "px " + fam;
             ctx.textAlign = "center";
             ctx.fillText(route, cx, bottom);
             return;
@@ -624,10 +628,10 @@
         ctx.translate(x, bottom);
         ctx.scale(scaleX, 1);
         ctx.textAlign = "left";
-        ctx.font = "500 " + size + "px " + fam;
+        ctx.font = weight + " " + size + "px " + fam;
         ctx.fillText(m[1] + m[2], 0, 0);
-        ctx.font = "500 " + Math.round(size * 0.6) + "px " + fam;
-        ctx.fillText(m[3], mainW, 0);
+        ctx.font = weight + " " + Math.round(size * 0.6) + "px " + fam;
+        ctx.fillText(suffix, mainW, 0);
         ctx.restore();
     }
     /* 路線格底色判定（Lo 2026-12-29，龍運色 2026-12-30）：
@@ -702,6 +706,240 @@
                 draw();
             });
     }
+
+    function crystalGrid(count) {
+        if (count <= 1) return [1, 1];
+        if (count === 2) return [2, 1];
+        if (count === 4) return [2, 2];
+        if (count <= 9) return [3, 3];
+        return [3, 4];
+    }
+    function drawCrystal(list) {
+        /* 水晶站柱（Lo 2026-12-31 批准預想 v3）：同一長方形架構，
+           上方透明牌紅圓九宮格、中間白色幼條右方站柱編號、
+           下方銀色站名條英左中右成組置中。紙上立體感以漸變、
+           斜反光、厚度邊、投影及四角螺絲模擬，只作列印效果。 */
+        var fx = 10 * MM, fy = 20 * MM, fw = 190 * MM;
+        var topH = 190 * MM, stripH = 8 * MM, nameH = 22 * MM;
+        var totalH = topH + stripH + nameH;
+        var gridInfo = crystalGrid(list.length);
+        var cols = gridInfo[0], rows = gridInfo[1];
+        var gridAutoText = document.getElementById("signGridAutoText");
+        if (gridAutoText) gridAutoText.textContent =
+            "水晶站柱自動格數：橫" + cols + "×直" + rows +
+            "（" + list.length + " 條路線，空格保留）。";
+        var status = document.getElementById("signGridStatus");
+        if (status) status.textContent = list.length > 12
+            ? "警告：水晶站柱九宮格最多顯示 12 條路線，現有 " +
+              list.length + " 條，未顯示 " + (list.length - 12) +
+              " 條。請分多張製作，或改用巴士站款分拆，避免截斷。"
+            : (!list.length ? "水晶站柱請先輸入路線號。" :
+               (!routeColorsReady ? "隧道底色資料載入中或載入失敗；未載入前經隧道路線暫以純白格顯示。" : ""));
+        setGroup("水晶站柱陰影");
+        ctx.fillStyle = "rgba(0,0,0,0.16)";
+        ctx.fillRect(fx + 3 * MM, fy + 4 * MM, fw, totalH);
+        ctx.fillStyle = "rgba(0,0,0,0.10)";
+        ctx.fillRect(fx + 6 * MM, fy + 7 * MM, fw, totalH);
+        /* 右／下厚度邊 */
+        setGroup("水晶站柱厚度");
+        ctx.fillStyle = "#8fa3ad";
+        ctx.beginPath();
+        ctx.moveTo(fx + fw, fy); ctx.lineTo(fx + fw + 2.2 * MM, fy + 2.2 * MM);
+        ctx.lineTo(fx + fw + 2.2 * MM, fy + totalH + 2.2 * MM);
+        ctx.lineTo(fx + fw, fy + totalH); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#71858f";
+        ctx.beginPath();
+        ctx.moveTo(fx, fy + totalH); ctx.lineTo(fx + fw, fy + totalH);
+        ctx.lineTo(fx + fw + 2.2 * MM, fy + totalH + 2.2 * MM);
+        ctx.lineTo(fx + 2.2 * MM, fy + totalH + 2.2 * MM);
+        ctx.closePath(); ctx.fill();
+        /* 透明牌漸變 */
+        setGroup("水晶透明牌");
+        var grad = ctx.createLinearGradient(fx, fy, fx + fw, fy + topH);
+        grad.addColorStop(0, "#eef6f8");
+        grad.addColorStop(0.45, "#d7e5ea");
+        grad.addColorStop(1, "#b9cbd3");
+        ctx.fillStyle = grad;
+        ctx.fillRect(fx, fy, fw, topH);
+        /* 紅圓輕陰影及圓身 */
+        var cx = fx + fw / 2, cy = fy + topH / 2, R = 86 * MM;
+        ctx.fillStyle = "rgba(0,0,0,0.18)";
+        ctx.beginPath(); ctx.arc(cx + 1.6 * MM, cy + 2 * MM, R, 0, Math.PI * 2); ctx.fill();
+        setGroup("水晶紅圓");
+        ctx.fillStyle = val("signCircleColor");
+        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+        /* 斜反光（裁入透明牌） */
+        setGroup("水晶反光");
+        ctx.save();
+        ctx.beginPath(); ctx.rect(fx, fy, fw, topH); ctx.clip();
+        ctx.fillStyle = "rgba(255,255,255,0.20)";
+        ctx.beginPath();
+        ctx.moveTo(fx + 18 * MM, fy + topH);
+        ctx.lineTo(fx + 82 * MM, fy);
+        ctx.lineTo(fx + 118 * MM, fy);
+        ctx.lineTo(fx + 54 * MM, fy + topH);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.12)";
+        ctx.beginPath();
+        ctx.moveTo(fx + 126 * MM, fy + topH);
+        ctx.lineTo(fx + 174 * MM, fy);
+        ctx.lineTo(fx + 190 * MM, fy);
+        ctx.lineTo(fx + 142 * MM, fy + topH);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+        /* 標誌只取上半主標誌，不連口號 */
+        setGroup("標誌");
+        if (logo) {
+            var lw = 58 * MM, lh = lw * 49 / 177;
+            ctx.drawImage(logo, 0, 0, 177, 49,
+                cx - lw / 2, fy + 17 * MM, lw, lh);
+        }
+        /* 路線格卡 */
+        var gw = 138 * MM, gx = cx - gw / 2;
+        var gy = list.length <= 2 ? fy + 58 * MM :
+            rows === 4 ? fy + 50 * MM : fy + 54 * MM;
+        var gh = list.length <= 2 ? 76 * MM :
+            rows === 4 ? 112 * MM : 96 * MM;
+        setGroup("水晶路線格陰影");
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        ctx.fillRect(gx + 1.5 * MM, gy + 2 * MM, gw, gh);
+        var cellW = gw / cols, cellH = gh / rows;
+        var routeFam = "'Liberation Sans',Arial,sans-serif";
+        var uniformSize = cellH * (list.length <= 2 ? 0.42 : 0.72);
+        (function () {
+            function widest(size) {
+                ctx.font = "700 " + size + "px " + routeFam;
+                var w = 0;
+                list.slice(0, 12).forEach(function (route) {
+                    var m = /^([A-Z]*)(\d+)([A-Z]*)$/.exec(route);
+                    var main = m ? m[1] + m[2] : route;
+                    var ww = ctx.measureText(main).width;
+                    if (m && m[3]) {
+                        ctx.font = "700 " + Math.round(size * 0.6) + "px " + routeFam;
+                        ww += ctx.measureText(m[3].toLowerCase()).width;
+                        ctx.font = "700 " + size + "px " + routeFam;
+                    }
+                    w = Math.max(w, ww);
+                });
+                return w;
+            }
+            while (uniformSize > 12 && widest(uniformSize) > cellW * 0.92) {
+                uniformSize -= 2;
+            }
+        })();
+        for (var i = 0; i < cols * rows; i++) {
+            var x = gx + (i % cols) * cellW;
+            var y = gy + Math.floor(i / cols) * cellH;
+            var route = list[i];
+            setGroup("水晶路線格");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(x, y, cellW, cellH);
+            if (route) {
+                var st = cellStyle(route);
+                if (list.length <= 2) {
+                    /* 1／2 條大格：色帶置中、上下留白（104／117 圖） */
+                    var bandH = cellH * 0.44;
+                    ctx.fillStyle = st.bg;
+                    ctx.fillRect(x, y + (cellH - bandH) / 2, cellW, bandH);
+                } else if (st.bg !== "#ffffff") {
+                    /* 九宮格底色滿版填到格線，不留白邊 */
+                    ctx.fillStyle = st.bg;
+                    ctx.fillRect(x, y, cellW, cellH);
+                }
+                setGroup("路線號");
+                ctx.textBaseline = "alphabetic";
+                ctx.font = "700 " + uniformSize + "px " + routeFam;
+                var asc = ctx.measureText("B8").actualBoundingBoxAscent;
+                if (!(asc >= uniformSize * 0.55 && asc <= uniformSize * 0.90)) {
+                    asc = uniformSize * 0.72;
+                }
+                drawRoute(route, x + cellW / 2, y + cellH / 2 + asc / 2,
+                    cellW, uniformSize, st.fg, 0.96, uniformSize,
+                    { family: routeFam, weight: "700", lowerSuffix: true });
+            }
+            setGroup("水晶格線");
+            ctx.strokeStyle = "#333333"; ctx.lineWidth = 2;
+            ctx.strokeRect(x, y, cellW, cellH);
+        }
+        /* 四角螺絲 */
+        setGroup("水晶螺絲");
+        [[fx + 7 * MM, fy + 7 * MM], [fx + fw - 7 * MM, fy + 7 * MM],
+         [fx + 7 * MM, fy + topH - 7 * MM],
+         [fx + fw - 7 * MM, fy + topH - 7 * MM]].forEach(function (p) {
+            ctx.fillStyle = "#9fb2ba";
+            ctx.beginPath(); ctx.arc(p[0], p[1], 1.7 * MM, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = "#5f747e"; ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.arc(p[0], p[1], 1.7 * MM, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(p[0] - 1.1 * MM, p[1] + 0.7 * MM);
+            ctx.lineTo(p[0] + 1.1 * MM, p[1] - 0.7 * MM);
+            ctx.stroke();
+        });
+        /* 中間白色幼條：同框同闊，右方站柱編號 */
+        setGroup("水晶白色幼條");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(fx, fy + topH, fw, stripH);
+        ctx.fillStyle = "#333333";
+        ctx.font = "500 " + 4.6 * MM + "px 'Oswald',sans-serif";
+        ctx.textAlign = "right"; ctx.textBaseline = "middle";
+        ctx.fillText(val("signPole").trim(), fx + fw - 4 * MM,
+            fy + topH + stripH / 2);
+        /* 下方銀色站名條：英左中右，成組整體置中 */
+        setGroup("水晶銀色站名條");
+        var silver = ctx.createLinearGradient(fx, fy + topH + stripH,
+            fx, fy + totalH);
+        silver.addColorStop(0, "#f4f6f7");
+        silver.addColorStop(0.5, "#cfd8dc");
+        silver.addColorStop(1, "#aebbc1");
+        ctx.fillStyle = silver;
+        ctx.fillRect(fx, fy + topH + stripH, fw, nameH);
+        var enRaw = val("signEn").trim();
+        var en = enRaw === enRaw.toUpperCase()
+            ? enRaw.toLowerCase().replace(/\b[a-z]/g, function (c) {
+                return c.toUpperCase();
+            }) : enRaw;
+        var tc = val("signTc").trim();
+        var enFam = "'Liberation Sans',Arial,sans-serif";
+        var tcFam = "'Noto Sans TC',sans-serif";
+        var enSize = 9 * MM, tcSize = 10.5 * MM, gap = en && tc ? 7 * MM : 0;
+        function nameWidth() {
+            var w = gap;
+            if (en) {
+                ctx.font = "700 " + enSize + "px " + enFam;
+                w += ctx.measureText(en).width;
+            }
+            if (tc) {
+                ctx.font = "700 " + tcSize + "px " + tcFam;
+                w += ctx.measureText(tc).width;
+            }
+            return w;
+        }
+        while ((enSize > 10 || tcSize > 10) && nameWidth() > fw - 14 * MM) {
+            enSize -= 1; tcSize -= 1;
+        }
+        var startX = cx - nameWidth() / 2;
+        var nameY = fy + topH + stripH + nameH / 2;
+        ctx.fillStyle = "#111111";
+        ctx.textAlign = "left"; ctx.textBaseline = "middle";
+        if (en) {
+            ctx.font = "700 " + enSize + "px " + enFam;
+            ctx.fillText(en, startX, nameY);
+            startX += ctx.measureText(en).width + gap;
+        }
+        if (tc) {
+            ctx.font = "700 " + tcSize + "px " + tcFam;
+            ctx.fillText(tc, startX, nameY);
+        }
+        /* 整框邊線 */
+        setGroup("水晶外框");
+        ctx.strokeStyle = "#7d939e"; ctx.lineWidth = 2;
+        ctx.strokeRect(fx, fy, fw, totalH);
+        ctx.beginPath();
+        ctx.moveTo(fx, fy + topH); ctx.lineTo(fx + fw, fy + topH);
+        ctx.moveTo(fx, fy + topH + stripH);
+        ctx.lineTo(fx + fw, fy + topH + stripH);
+        ctx.stroke();
+    }
     function draw(sheet) {
         setGroup("背景");
         var list = sheetRoutes(sheet);
@@ -719,6 +957,7 @@
             ctx.moveTo(p[0], p[1] - 18); ctx.lineTo(p[0], p[1] + 18);
             ctx.stroke();
         });
+        if (signKind === "crystal") { drawCrystal(list); return; }
         setGroup("圓牌");
         var cx = W / 2, cy = 108 * MM, R = 100 * MM;
         ctx.fillStyle = val("signCircleColor");
@@ -1458,6 +1697,13 @@
         if (kind === "big" && n !== 1) {
             return "大數字款只顯示一個路線號，請只輸入一條路線，才可下載。";
         }
+        if (kind === "crystal" && !n) {
+            return "水晶站柱請先輸入路線號，才可下載。";
+        }
+        if (kind === "crystal" && n > 12) {
+            return "水晶站柱九宮格最多 12 條，現有 " + n +
+                " 條；請分多張製作或改用巴士站款分拆，才可下載，避免截斷。";
+        }
         if ((kind === "terminus" || kind === "alighting-route") && !n) {
             return "請先輸入路線號，才可下載。";
         }
@@ -1501,7 +1747,9 @@
                 : checked.some(function (s) {
                     return ((s.kind === "terminus" ||
                             s.kind === "alighting-route") && !s.routes.length) ||
-                        (s.kind === "big" && s.routes.length !== 1);
+                        (s.kind === "big" && s.routes.length !== 1) ||
+                            (s.kind === "crystal" &&
+                             (!s.routes.length || s.routes.length > 12));
                 }) ? "有剔選站牌未輸入路線號，全部下載不可用。"
                 : checked.some(function (s) {
                     return s.kind === "stop" && !s.split && s.routes.length > 30;
@@ -1748,7 +1996,8 @@
         if (sortRow) sortRow.hidden = kind === "alighting-route" || kind === "alighting" || kind === "big";
         var gridField = document.getElementById("signGridField");
         if (gridField) gridField.hidden = kind === "alighting-route" ||
-            kind === "alighting" || kind === "big" || isSharedTerminus();
+            kind === "alighting" || kind === "big" || kind === "crystal" ||
+            isSharedTerminus();
         var label = document.getElementById("signRoutesLabel");
         if (label) label.textContent = kind === "alighting-route" && routes().length > 3
             ? "路線號（每行一條，上格自動格仔顯示）"
@@ -1756,6 +2005,8 @@
             ? "路線號（與其他路線分享可用逗號分隔，例如 3D, N3D）"
             : kind === "big"
             ? "路線號（大數字款只輸入一條路線）"
+            : kind === "crystal"
+            ? "路線號（水晶站柱九宮格，最多 12 條；格底色自動判定，可逐條更改）"
             : kind === "terminus"
             ? "路線號（同一行逗號分隔即共享一張總站牌，例如 3D, N3D；每行一條則多格）"
             : "路線號（每行一條；格底色自動判定，可逐條更改）";
@@ -1951,6 +2202,10 @@
             }
             return imgCache[key];
         }
+        var gradSeq = 0;
+        function paint(v) {
+            return v && v.__svgGradient ? "url(#" + v.__svgGradient + ")" : esc(v);
+        }
         var rec = {
             fillStyle: "#000", strokeStyle: "#000", lineWidth: 1,
             font: "10px sans-serif", textAlign: "left",
@@ -2004,6 +2259,21 @@
                 var m = this._m;
                 this._m = [m[0] * x, m[1] * x, m[2] * y, m[3] * y, m[4], m[5]];
             },
+            createLinearGradient: function (x0, y0, x1, y1) {
+                gradSeq++;
+                var id = "grad" + gradSeq, stops = [];
+                var g = { __svgGradient: id,
+                    addColorStop: function (o, c) { stops.push([o, c]); } };
+                /* 延遲寫入 defs，等 stop 加齊；用 getter 物件保存參照 */
+                defs.push({ gradient: g, id: id, x0: x0, y0: y0,
+                    x1: x1, y1: y1, stops: stops });
+                return g;
+            },
+            rect: function (x, y, w, h) {
+                this.moveTo(x, y); this.lineTo(x + w, y);
+                this.lineTo(x + w, y + h); this.lineTo(x, y + h);
+                this.closePath();
+            },
             measureText: function (t) {
                 measureCtx.font = this.font;
                 return measureCtx.measureText(t);
@@ -2052,25 +2322,25 @@
             },
             fill: function () {
                 if (this._path.length) this._add('<path d="' +
-                    this._path.join(" ") + '" fill="' + esc(this.fillStyle) + '"/>');
+                    this._path.join(" ") + '" fill="' + paint(this.fillStyle) + '"/>');
             },
             stroke: function () {
                 if (this._path.length) this._add('<path d="' +
                     this._path.join(" ") + '" fill="none" stroke="' +
-                    esc(this.strokeStyle) + '" stroke-width="' + this.lineWidth + '"/>');
+                    paint(this.strokeStyle) + '" stroke-width="' + this.lineWidth + '"/>');
             },
             fillRect: function (x, y, w, h) {
                 var p = this._pt(x, y);
                 this._add('<rect x="' + p[0].toFixed(1) + '" y="' + p[1].toFixed(1) +
                     '" width="' + (w * this._m[0]).toFixed(1) + '" height="' +
-                    (h * this._m[3]).toFixed(1) + '" fill="' + esc(this.fillStyle) + '"/>');
+                    (h * this._m[3]).toFixed(1) + '" fill="' + paint(this.fillStyle) + '"/>');
             },
             strokeRect: function (x, y, w, h) {
                 var p = this._pt(x, y);
                 this._add('<rect x="' + p[0].toFixed(1) + '" y="' + p[1].toFixed(1) +
                     '" width="' + (w * this._m[0]).toFixed(1) + '" height="' +
                     (h * this._m[3]).toFixed(1) + '" fill="none" stroke="' +
-                    esc(this.strokeStyle) + '" stroke-width="' + this.lineWidth + '"/>');
+                    paint(this.strokeStyle) + '" stroke-width="' + this.lineWidth + '"/>');
             },
             _text: function (text, x, y, stroke) {
                 if (!String(text).trim()) return;
@@ -2090,7 +2360,7 @@
                 this._add('<text x="' + p[0].toFixed(1) + '" y="' + p[1].toFixed(1) +
                     '" font-family="' + esc(family) + '" font-size="' + size +
                     '" font-weight="' + weight + '" fill="' +
-                    (stroke ? "none" : esc(this.fillStyle)) + '"' +
+                    (stroke ? "none" : paint(this.fillStyle)) + '"' +
                     (stroke ? ' stroke="' + esc(this.strokeStyle) +
                         '" stroke-width="' + this.lineWidth + '"' : "") +
                     ' text-anchor="' + anchor + '"' + baseline +
@@ -2100,7 +2370,27 @@
             },
             fillText: function (t, x, y) { this._text(t, x, y, false); },
             strokeText: function (t, x, y) { this._text(t, x, y, true); },
-            drawImage: function (img, x, y, w, h) {
+            drawImage: function (img, x, y, w, h, dx, dy, dw, dh) {
+                if (arguments.length >= 9) {
+                    clipSeq++;
+                    var cid = "clip" + clipSeq;
+                    var dp = this._pt(dx, dy);
+                    defs.push('<clipPath id="' + cid + '"><rect x="' +
+                        dp[0].toFixed(1) + '" y="' + dp[1].toFixed(1) +
+                        '" width="' + (dw * this._m[0]).toFixed(1) +
+                        '" height="' + (dh * this._m[3]).toFixed(1) +
+                        '"/></clipPath>');
+                    var iw = img.naturalWidth || img.width;
+                    var ih = img.naturalHeight || img.height;
+                    var sx = dw / w, sy = dh / h;
+                    this._add('<image x="' + (dp[0] - x * sx * this._m[0]).toFixed(1) +
+                        '" y="' + (dp[1] - y * sy * this._m[3]).toFixed(1) +
+                        '" width="' + (iw * sx * this._m[0]).toFixed(1) +
+                        '" height="' + (ih * sy * this._m[3]).toFixed(1) +
+                        '" href="' + imageHref(img) +
+                        '" clip-path="url(#' + cid + ')"/>');
+                    return;
+                }
                 var p = this._pt(x, y);
                 this._add('<image x="' + p[0].toFixed(1) + '" y="' + p[1].toFixed(1) +
                     '" width="' + (w * this._m[0]).toFixed(1) + '" height="' +
@@ -2115,7 +2405,17 @@
         return '<?xml version="1.0" encoding="UTF-8"?>\n' +
             '<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" ' +
             'viewBox="0 0 ' + W + " " + H + '">\n' +
-            (defs.length ? "<defs>\n" + defs.join("\n") + "\n</defs>\n" : "") +
+            (defs.length ? "<defs>\n" + defs.map(function (d) {
+                if (typeof d === "string") return d;
+                return '<linearGradient id="' + d.id +
+                    '" gradientUnits="userSpaceOnUse" x1="' + d.x0.toFixed(1) +
+                    '" y1="' + d.y0.toFixed(1) + '" x2="' + d.x1.toFixed(1) +
+                    '" y2="' + d.y1.toFixed(1) + '">' +
+                    d.stops.map(function (st) {
+                        return '<stop offset="' + st[0] +
+                            '" stop-color="' + esc(st[1]) + '"/>';
+                    }).join("") + "</linearGradient>";
+            }).join("\n") + "\n</defs>\n" : "") +
             body + "\n</svg>";
     }
     function downloadSvg(sheet) {
@@ -2145,6 +2445,7 @@
         var s = signs[unit.sign];
         var tag = s.kind === "terminus" ? "terminus-" + s.routes.join("-")
             : s.kind === "big" ? "big-" + (s.routes[0] || "")
+            : s.kind === "crystal" ? "crystal"
             : s.kind === "stop" ? "bus-stop"
             : "alighting" + (s.routes.length === 1 ? "-" + s.routes[0] : "");
         return signFileBase() + "-" + String(unit.sign + 1).padStart(2, "0") +
