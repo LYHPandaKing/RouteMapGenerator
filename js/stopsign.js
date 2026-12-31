@@ -845,9 +845,13 @@
             ctx.drawImage(logo, 0, 0, 177, 49,
                 cx - lw / 2, fy + 16 * MM, lw, lh);
         }
-        /* 中間白色內容格：固定位置大小，內容按類型仿經典款 */
-        var gw = 146 * MM, gx = cx - gw / 2;
-        var gy = fy + 50 * MM, gh = 108 * MM;
+        /* 中間白色內容格：固定位置大小，內容按類型仿經典款。
+           白格四角必須留喺紅圓內（Lo 2026-12-31）：圓心
+           (cx, fy+95mm)、半徑 86mm；白格 128×96mm、上邊
+           fy+48mm，四角距圓心約 79–81mm，連右下投影
+           （+1.5/+2mm）約 83mm，仍在圓內，四邊留紅邊。 */
+        var gw = 128 * MM, gx = cx - gw / 2;
+        var gy = fy + 48 * MM, gh = 96 * MM;
         setGroup("水晶路線格陰影");
         ctx.fillStyle = "rgba(0,0,0,0.22)";
         ctx.fillRect(gx + 1.5 * MM, gy + 2 * MM, gw, gh);
