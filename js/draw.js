@@ -1997,7 +1997,8 @@ function ncQrMatrix(text) {
             });
             poly = next;
         }
-        return poly;
+        /* 上面逐項乘出係升冪次序；餘式除法要降冪（首項係數 1）。 */
+        return poly.reverse();
     };
     const rsRemainder = (msg, divisor) => {
         const result = new Array(divisor.length - 1).fill(0);
@@ -2043,7 +2044,9 @@ function ncQrMatrix(text) {
             for (let dy = -1; dy <= 7; dy++) for (let dx = -1; dx <= 7; dx++) {
                 const xx = x + dx, yy = y + dy;
                 if (xx < 0 || xx >= size || yy < 0 || yy >= size) continue;
-                const ring = dx === 0 || dx === 6 || dy === 0 || dy === 6;
+                const inside = dx >= 0 && dx <= 6 && dy >= 0 && dy <= 6;
+                const ring = inside &&
+                    (dx === 0 || dx === 6 || dy === 0 || dy === 6);
                 const core = dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4;
                 set(xx, yy, ring || core ? 1 : 0);
             }
@@ -2112,11 +2115,11 @@ function ncQrMatrix(text) {
             fmtRem = (fmtRem << 1) ^ ((fmtRem >> 9) * 0x537);
         const fmt = ((fmtData << 10) | fmtRem) ^ 0x5412;
         const fmtBit = i => (fmt >> i) & 1;
-        for (let i = 0; i <= 5; i++) mod[8][i] = fmtBit(i);
-        mod[8][7] = fmtBit(6);
+        for (let i = 0; i <= 5; i++) mod[i][8] = fmtBit(i);
+        mod[7][8] = fmtBit(6);
         mod[8][8] = fmtBit(7);
-        mod[7][8] = fmtBit(8);
-        for (let i = 9; i < 15; i++) mod[14 - i][8] = fmtBit(i);
+        mod[8][7] = fmtBit(8);
+        for (let i = 9; i < 15; i++) mod[8][14 - i] = fmtBit(i);
         for (let i = 0; i < 8; i++) mod[8][size - 1 - i] = fmtBit(i);
         for (let i = 8; i < 15; i++) mod[size - 15 + i][8] = fmtBit(i);
         mod[size - 8][8] = 1;
@@ -2183,12 +2186,15 @@ function ncDrawQr(ctx, x, y, s, url) {
         ctx.fillText(url ? "連結太長" : "未設定", x + s / 2, y + s / 2 + 12);
         return false;
     }
-    const n = matrix.length, quiet = 2;
+    const n = matrix.length, quiet = 4;
     const cell = s / (n + quiet * 2);
     ctx.fillStyle = "#000";
     matrix.forEach((row, ry) => row.forEach((v, rx) => {
-        if (v) ctx.fillRect(x + (rx + quiet) * cell,
-            y + (ry + quiet) * cell, Math.ceil(cell), Math.ceil(cell));
+        if (!v) return;
+        /* 用準確分數邊界，唔好向上取整重疊；高解像重繪／SVG
+           放大時模組比例先至維持正確。 */
+        ctx.fillRect(x + (rx + quiet) * cell,
+            y + (ry + quiet) * cell, cell, cell);
     }));
     return true;
 }
@@ -2997,7 +3003,7 @@ function drawNightCrystalRouteMap(ctx, project) {
     /* 車費欄右邊內縮露底色；QR 右邊同車費欄右邊拍齊。 */
     const fareInset = 24, fareW = 116;
     const fareRight = W - M - fareInset;
-    const qrSize = 82, qrX = fareRight - qrSize;
+    const qrSize = 90, qrX = fareRight - qrSize;
     const settings = ncSettings(project);
     const warnings = [];
     const data = ncRows(project, warnings);
@@ -3181,7 +3187,7 @@ function drawNightCrystalRouteMap(ctx, project) {
           encodeURIComponent(String(project.routeNo).trim()) + "&lang=zh-hk"
         : "";
     const effectiveQrUrl = settings.qrUrl || autoQrUrl;
-    const qrOk = ncDrawQr(ctx, qrX, titleY + 9, qrSize, effectiveQrUrl);
+    const qrOk = ncDrawQr(ctx, qrX, titleY + 5, qrSize, effectiveQrUrl);
     if (effectiveQrUrl && !qrOk)
         warnings.push("夜水晶 QR 連結太長，未能製成可掃 QR；請改用較短連結。");
 
