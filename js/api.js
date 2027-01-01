@@ -222,23 +222,82 @@ const BusApi = (() => {
         if (!r.ok) throw new Error(`API 回應錯誤 (${r.status})`);
         return r.json();
     }
-    async function ctbRoutes() {
+    /* 每日快照優先（GitHub Action，tools/fetch_company_snapshots.py）：
+       快照有路線就唔再向公司 API 查詢；快照缺失／損壞／冇呢條線
+       （可能係當日新線）先退回即時 API。實時到站不受影響。 */
+    const snapshotPromises = {};
+    function loadSnapshot(key, file, validate) {
+        if (!snapshotPromises[key]) {
+            snapshotPromises[key] = fetchWithTimeout(file, 20000,
+                { cache: "no-cache" })
+                .then(r => { if (!r.ok) throw new Error(file + " " + r.status); return r.json(); })
+                .then(d => (d && validate(d)) ? d : null)
+                .catch(() => null);
+        }
+        return snapshotPromises[key];
+    }
+    const ctbSnapshot = () => loadSnapshot("ctb", "assets/ctb-data.json",
+        d => Array.isArray(d.routes) && d.routeStops && d.stops);
+    const nlbSnapshot = () => loadSnapshot("nlb", "assets/nlb-data.json",
+        d => Array.isArray(d.routes) && d.routeStops);
+    const gmbSnapshot = region => loadSnapshot(
+        "gmb" + region, `assets/gmb-${region.toLowerCase()}-data.json`,
+        d => Array.isArray(d.directions) && d.routeStops && d.stopCoords);
+    async function ctbRoutesLive() {
         if (!caches.ctb) {
             caches.ctb = (await fetchRaw(
                 "https://rt.data.gov.hk/v2/transport/citybus/route/CTB")).data;
         }
         return caches.ctb;
     }
-    async function nlbRoutes() {
+    async function ctbRoutes() {
+        const snap = await ctbSnapshot();
+        return snap ? snap.routes : ctbRoutesLive();
+    }
+    async function nlbRoutesLive() {
         if (!caches.nlb) {
             caches.nlb = (await fetchRaw(
                 "https://rt.data.gov.hk/v2/transport/nlb/route.php?action=list")).routes;
         }
         return caches.nlb;
     }
+    async function nlbRoutes() {
+        const snap = await nlbSnapshot();
+        return snap ? snap.routes : nlbRoutesLive();
+    }
     const GMB_REGIONS = { HKI: "港島", KLN: "九龍", NT: "新界" };
     let lastPartialError = null;
+    function gmbVariantFromSnapshot(region, d) {
+        return {
+            bound: d.route_seq === 2 ? "I" : "O",
+            service_type: `${d.route_id}-${d.route_seq}`,
+            pairId: String(d.route_id),
+            orig_tc: d.orig_tc, orig_en: d.orig_en,
+            dest_tc: d.dest_tc, dest_en: d.dest_en,
+            description_tc: String(d.description_tc || "").trim(),
+            circular: /循環/.test(d.description_tc || "") ||
+                /循環線/.test(d.dest_tc || ""),
+            regionLabel: GMB_REGIONS[region] +
+                (String(d.description_tc || "").trim() &&
+                 String(d.description_tc || "").trim() !== "正常班次"
+                    ? `・${String(d.description_tc).trim()}` : "")
+        };
+    }
     async function gmbVariants(routeNo) {
+        const snaps = await Promise.all(
+            Object.keys(GMB_REGIONS).map(gmbSnapshot));
+        if (snaps.every(Boolean)) {
+            const found = snaps.flatMap((snap, i) => snap.directions
+                .filter(d => String(d.route).toUpperCase() === routeNo)
+                .map(d => gmbVariantFromSnapshot(
+                    Object.keys(GMB_REGIONS)[i], d)));
+            if (found.length) {
+                return found.sort((a, b) =>
+                    ((a.description_tc && a.description_tc !== "正常班次") ? 1 : 0) -
+                    ((b.description_tc && b.description_tc !== "正常班次") ? 1 : 0));
+            }
+            /* 快照冇呢條線：可能係當日新線，落去即時查詢確認 */
+        }
         const regionErrors = [];
         const results = await Promise.all(Object.keys(GMB_REGIONS).map(async region => {
             try {
@@ -317,17 +376,11 @@ const BusApi = (() => {
                     return obj;
                 });
             };
-            const loadCsv = async name => {
-                try { /* 先試官方直連（新路線即時） */
-                    const r = await fetchWithTimeout(
-                        `https://opendata.mtr.com.hk/data/${name}`,
-                        8000, { cache: "no-store" });
-                    if (r.ok) return await r.text();
-                    throw new Error(r.status);
-                } catch (e) { /* 跨網站限制：用附帶快照 */
-                    return fetch(`assets/${name}`).then(r => r.text());
-                }
-            };
+            /* 每日快照：GitHub Action 向官方 CSV 抓取後提交，
+               用家瀏覽器唔再直連官方（亦無 CORS 問題）。 */
+            const loadCsv = name => fetchWithTimeout(
+                `assets/${name}`, 15000, { cache: "no-cache" })
+                .then(r => { if (!r.ok) throw new Error(name + " " + r.status); return r.text(); });
             const [routes, stops] = await Promise.all([
                 loadCsv("mtr-bus-routes.csv"),
                 loadCsv("mtr-bus-stops.csv")
@@ -374,9 +427,16 @@ const BusApi = (() => {
     /* 城巴 route-stop 快取：核實方向存在與載入站序共用，
        避免同一方向重複請求 */
     const ctbRouteStopCache = new Map();
-    async function ctbRouteStops(routeNo, bound) {
+    async function ctbRouteStops(routeNo, bound, forceLive) {
         const dir = bound === "O" ? "outbound" : "inbound";
         const cacheKey = `${routeNo}|${dir}`;
+        if (!forceLive) {
+            const snap = await ctbSnapshot();
+            const ids = snap && snap.routeStops[`${routeNo}|${bound}`];
+            /* 空陣列＝快照已確認冇呢個方向，唔使即時再查 */
+            if (Array.isArray(ids))
+                return ids.map((stop, i) => ({ stop, seq: i + 1 }));
+        }
         if (ctbRouteStopCache.has(cacheKey))
             return ctbRouteStopCache.get(cacheKey);
         let data;
@@ -528,20 +588,34 @@ const BusApi = (() => {
         if (company === "MTR") return mtrVariants(routeNo);
         if (company === "GMB") return gmbVariants(routeNo);
         if (company === "CTB") {
-            const list = await ctbRoutes();
+            const snap = await ctbSnapshot();
+            let list = snap ? snap.routes : await ctbRoutesLive();
             let matches = list.filter(
                 r => String(r.route).toUpperCase() === routeNo);
+            let forceLive = !snap;
+            if (snap && !matches.length &&
+                !(snap.circular && snap.circular[routeNo])) {
+                /* 快照冇呢條線：可能係當日新線，即時確認一次 */
+                list = await ctbRoutesLive();
+                matches = list.filter(
+                    r => String(r.route).toUpperCase() === routeNo);
+                forceLive = matches.length > 0;
+            }
             /* 循環線判定以運輸署 GTFS 標示為準（52 條），
                4X 運輸署文字漏標，人手白名單補一條。
                變體配對：按起訖名同城巴起訖比對揀循環變體
                （720 永和街、85 寶馬山等），循環點用該變體
                目的地。運輸署查詢失敗唔阻擋搜尋，退回雙向。 */
             let circVariants = [];
-            try {
-                if (typeof GovData !== "undefined" &&
-                    GovData.circularInfo)
-                    circVariants = await GovData.circularInfo(routeNo);
-            } catch (e) { circVariants = []; }
+            if (snap && snap.circular)
+                circVariants = snap.circular[routeNo] || [];
+            else {
+                try {
+                    if (typeof GovData !== "undefined" &&
+                        GovData.circularInfo)
+                        circVariants = await GovData.circularInfo(routeNo);
+                } catch (e) { circVariants = []; }
+            }
             const norm = s => String(s || "").toUpperCase()
                 .replace(/[\s（）()・·\-－—／/]/g, "");
             const tokenScore = (tdName, ctbName) => {
@@ -579,7 +653,7 @@ const BusApi = (() => {
                 const isCircular = !!circ ||
                     /循環/.test(r.dest_tc || "") ||
                     (r.orig_tc && r.orig_tc === r.dest_tc);
-                const outboundStops = await ctbRouteStops(routeNo, "O");
+                const outboundStops = await ctbRouteStops(routeNo, "O", forceLive);
                 if (outboundStops.length) {
                     variants.push({
                         bound: "O", service_type: "1", pairId: "CTB",
@@ -592,7 +666,7 @@ const BusApi = (() => {
                     });
                 }
                 if (!isCircular) {
-                    const inboundStops = await ctbRouteStops(routeNo, "I");
+                    const inboundStops = await ctbRouteStops(routeNo, "I", forceLive);
                     if (inboundStops.length) {
                         variants.push({
                             bound: "I", service_type: "1", pairId: "CTB",
@@ -605,9 +679,15 @@ const BusApi = (() => {
             return variants;
         }
         if (company === "NLB") {
-            const list = await nlbRoutes();
-            const matches = list.filter(
+            const snap = await nlbSnapshot();
+            let list = snap ? snap.routes : await nlbRoutesLive();
+            let matches = list.filter(
                 r => String(r.routeNo).toUpperCase() === routeNo);
+            if (snap && !matches.length) {
+                list = await nlbRoutesLive();
+                matches = list.filter(
+                    r => String(r.routeNo).toUpperCase() === routeNo);
+            }
             /* 常規班次排先：嶼巴 API 次序可能將特別開出
                （大澳（沙咀開））排喺常規之前，用家一搜尋
                就揀錯特別班次。 */
@@ -629,6 +709,17 @@ const BusApi = (() => {
                 .filter(n => n.startsWith(routeNo)))].slice(0, 8);
         }
         if (company === "GMB") {
+            const snaps = await Promise.all(
+                Object.keys(GMB_REGIONS).map(gmbSnapshot));
+            if (snaps.every(Boolean)) {
+                const seen = new Set(), out = [];
+                snaps.flatMap(x => x.routeNos || []).forEach(no => {
+                    if (no.startsWith(routeNo) && !seen.has(no)) {
+                        seen.add(no); out.push(no);
+                    }
+                });
+                return out.slice(0, 8);
+            }
             try {
                 const all = (await fetchRaw("https://data.etagmb.gov.hk/route")).data.routes;
                 const seen = new Set(), out = [];
@@ -666,6 +757,20 @@ const BusApi = (() => {
     async function ctbStop(id) {
         if (ctbStopCache.has(id)) return ctbStopCache.get(id);
         const override = CTB_STOP_OVERRIDES[id];
+        const snap = await ctbSnapshot();
+        const saved = snap && snap.stops[id];
+        if (saved) {
+            const coord = normalizeStopCoord(saved[2], saved[3]);
+            const stop = { id,
+                tc: saved[0] || (override && override.tc) || "站名未提供",
+                en: saved[1] || (override && override.en) || "",
+                lat: coord.lat != null ? coord.lat :
+                    (override ? override.lat : null),
+                long: coord.long != null ? coord.long :
+                    (override ? override.long : null) };
+            ctbStopCache.set(id, stop);
+            return stop;
+        }
         try {
             const d = (await fetchRaw(
                 `https://rt.data.gov.hk/v2/transport/citybus/stop/${id}`)).data;
@@ -719,6 +824,19 @@ const BusApi = (() => {
                 });
         }
         if (company === "GMB") {
+            const snaps = await Promise.all(
+                Object.keys(GMB_REGIONS).map(gmbSnapshot));
+            for (const snap of snaps) {
+                const rows = snap && snap.routeStops[String(serviceType)];
+                if (Array.isArray(rows) && rows.length) {
+                    return rows.map(row => {
+                        const saved = snap.stopCoords[row[0]] || [];
+                        const coord = normalizeStopCoord(saved[0], saved[1]);
+                        return { id: String(row[0]), tc: row[1],
+                            en: row[2], lat: coord.lat, long: coord.long };
+                    });
+                }
+            }
             const [routeId, seq] = String(serviceType).split("-");
             const data = (await fetchRaw(
                 `https://data.etagmb.gov.hk/route-stop/${routeId}/${seq}`)).data;
@@ -757,6 +875,15 @@ const BusApi = (() => {
             return Promise.all(sorted.map(item => ctbStop(item.stop)));
         }
         if (company === "NLB") {
+            const snap = await nlbSnapshot();
+            const rows = snap && snap.routeStops[String(serviceType)];
+            if (Array.isArray(rows) && rows.length) {
+                return rows.map(row => {
+                    const coord = normalizeStopCoord(row[3], row[4]);
+                    return { id: String(row[0]), tc: row[1], en: row[2],
+                        lat: coord.lat, long: coord.long };
+                });
+            }
             const data = await fetchRaw(
                 `https://rt.data.gov.hk/v2/transport/nlb/stop.php?action=list&routeId=${encodeURIComponent(serviceType)}`);
             return (data.stops || []).map(s => {
@@ -777,13 +904,20 @@ const BusApi = (() => {
         ctbRouteStopCache.clear();
         gmbStopCache.clear();
         specialPromise = null;
-        /* 即時重新攞各公司路線表驗證更新 */
+        Object.keys(snapshotPromises).forEach(k => delete snapshotPromises[k]);
+        /* 重新讀取每日快照驗證更新（唔再逐間即時抓路線表） */
         const counts = {};
         const jobs = [
             ["九巴／龍運", () => KmbApi.routeCount()],
             ["城巴", () => ctbRoutes()],
             ["嶼巴", () => nlbRoutes()],
-            ["港鐵巴士", () => mtrData()]
+            ["港鐵巴士", () => mtrData()],
+            ["專線小巴", async () => {
+                const snaps = await Promise.all(
+                    Object.keys(GMB_REGIONS).map(gmbSnapshot));
+                if (!snaps.every(Boolean)) throw new Error("snapshot");
+                return snaps.reduce((n, x) => n + x.directions.length, 0);
+            }]
         ];
         for (const [name, job] of jobs) {
             try {

@@ -7,10 +7,10 @@
 <meta name="application-name" content="Waypost">
 <meta name="apple-mobile-web-app-title" content="Waypost">
 <meta property="og:site_name" content="Waypost">
-<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=513">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=513">
-<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=513">
-<link rel="stylesheet" href="style.css?v=513">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=514">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=514">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=514">
+<link rel="stylesheet" href="style.css?v=514">
 <script>
 (function(){var s=null;try{s=localStorage.getItem("rmg-theme")}catch(e){}
 var d=s?s==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -65,6 +65,11 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 <li>九巴路線及站點快照：<span id="kmbUpdatedAt">讀取中…</span></li>
 <li>站柱／月台編號：<span id="polesUpdatedAt">讀取中…</span></li>
 <li>八達通轉乘及雙向分段收費：<span id="faresUpdatedAt">讀取中…</span></li>
+<li>嶼巴路線及站點快照：<span id="nlbUpdatedAt">讀取中…</span></li>
+<li>港鐵巴士路線及站點快照：<span id="mtrUpdatedAt">讀取中…</span></li>
+<li>城巴路線及站點快照：<span id="ctbUpdatedAt">讀取中…</span></li>
+<li>運輸署班次及車費快照：<span id="gtfsUpdatedAt">讀取中…</span></li>
+<li>專線小巴路線及站點快照：<span id="gmbUpdatedAt">讀取中…</span></li>
 <li>特別日子自動整理狀態：<span id="specialUpdatedAt">讀取中…</span></li>
 </ul>
 </section>
@@ -82,8 +87,9 @@ load("kmbUpdatedAt","assets/kmb-data.json","generatedAt");
 load("polesUpdatedAt","assets/stop-poles.json","retrievedAt");
 load("faresUpdatedAt","assets/fares/index.json","retrievedAt");
 load("specialUpdatedAt","assets/auto-publish-status.json","generatedAt");
+fetch("assets/snapshot-manifest.json",{cache:"no-cache"}).then(function(r){return r.ok?r.json():null;}).then(function(m){var parts=(m&&m.parts)||{};function show(id,key){var e=parts[key];set(id,e&&e.generatedAt?fmt(e.generatedAt):"未能讀取");}show("nlbUpdatedAt","nlb");show("mtrUpdatedAt","mtr");show("ctbUpdatedAt","ctb");show("gtfsUpdatedAt","gtfs");var g=["gmb-hki","gmb-kln","gmb-nt"].map(function(k){return parts[k]&&parts[k].generatedAt;}).filter(Boolean).sort();set("gmbUpdatedAt",g.length?fmt(g[0]):"未能讀取");}).catch(function(){["nlbUpdatedAt","mtrUpdatedAt","ctbUpdatedAt","gtfsUpdatedAt","gmbUpdatedAt"].forEach(function(id){set(id,"未能讀取");});});
 })();
 </script>
-<script src="js/theme.js?v=513"></script>
+<script src="js/theme.js?v=514"></script>
 </body>
 </html>

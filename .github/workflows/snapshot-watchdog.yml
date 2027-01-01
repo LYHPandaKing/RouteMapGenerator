@@ -33,6 +33,20 @@ jobs:
               print(path, raw, f"{age:.1f}h old")
               if age > 30:
                   stale.append(f"{path} ({age:.1f}h)")
+          try:
+              parts = json.load(open("assets/snapshot-manifest.json"))["parts"]
+          except Exception as e:
+              parts, stale = {}, stale + [f"snapshot-manifest ({e})"]
+          for part in ["nlb", "mtr", "ctb", "gtfs",
+                       "gmb-hki", "gmb-kln", "gmb-nt"]:
+              try:
+                  raw = parts[part]["checkedAt"].replace("Z", "+00:00")
+                  age = (now - datetime.fromisoformat(raw)).total_seconds() / 3600
+              except Exception as e:
+                  age, raw = 999, str(e)
+              print(part, raw, f"{age:.1f}h old")
+              if age > 30:
+                  stale.append(f"{part} ({age:.1f}h)")
           if not stale:
               print("all snapshots fresh"); raise SystemExit
           subprocess.run(["gh", "workflow", "run", "daily-snapshot.yml"], check=True)

@@ -16,7 +16,7 @@ jobs:
           fetch-depth: 0
       - name: Fetch KMB fares (throttled, 429 stops, stale kept)
         env:
-          FARES_OPERATORS: kmb
+          FARES_OPERATORS: kmb,ctb
         run: python3 tools/fetch_fares.py
       - name: Commit snapshot if changed (diagnostics + rebase on collision)
         run: bash tools/commit_snapshot.sh "Update interchange and section fare snapshot" assets/fares

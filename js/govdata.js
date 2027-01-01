@@ -89,6 +89,22 @@ const GovData = (() => {
     }
 
     /* 一個 service 可以覆蓋多個日別組（例如小巴全星期同一班次） */
+    /* 每日 GTFS 快照：Action 將五個大檔拆成逐路線細檔
+       （assets/gtfs/<路線>.json），用家唔再下載 27MB 車費檔。
+       快照缺失／冇呢條線先退回即時 GTFS。 */
+    const gtfsSnapshotPromises = {};
+    function loadGtfsSnapshot(routeNo) {
+        const key = String(routeNo || "").toUpperCase();
+        if (!gtfsSnapshotPromises[key]) {
+            const safe = key.replace(/[^A-Za-z0-9_-]/g, "_");
+            gtfsSnapshotPromises[key] = fetchWithTimeout(
+                `assets/gtfs/${safe}.json`, 20000, { cache: "no-cache" })
+                .then(r => { if (!r.ok) throw new Error("gtfs snapshot " + r.status); return r.json(); })
+                .then(d => (d && Array.isArray(d.routes)) ? d : null)
+                .catch(() => null);
+        }
+        return gtfsSnapshotPromises[key];
+    }
     function classifyService(cal) {
         if (!cal) return [];
         const groups = [];
@@ -201,6 +217,15 @@ const GovData = (() => {
        純 KMB 同號路線唔可以套用到城巴。回傳變體清單，
        供搜尋端按起訖名配對邊個變體係循環線。 */
     async function circularInfo(routeNo) {
+        try {
+            const r = await fetchWithTimeout("assets/ctb-data.json",
+                20000, { cache: "no-cache" });
+            if (r.ok) {
+                const snap = await r.json();
+                if (snap && snap.circular)
+                    return snap.circular[String(routeNo || "").toUpperCase()] || [];
+            }
+        } catch (e) { /* 落去即時 GTFS */ }
         const routes = parseCsv(await fetchText(GTFS + "routes.txt"));
         const agencies = ["CTB", "KMB+CTB", "LWB+CTB"];
         return routes.filter(r =>
@@ -233,8 +258,10 @@ const GovData = (() => {
        改為逐方向評分、每方向只選一條：起訖兩端、括號地名、
        經／不經備註對站序、特別班次標示對 service_type；
        同分多條出警告，唔靜默合併。 */
-    async function findRoutes(routeNo, project) {
-        const routes = parseCsv(await fetchText(GTFS + "routes.txt"));
+    async function findRoutes(routeNo, project, snapshot) {
+        const routes = snapshot && Array.isArray(snapshot.routes)
+            ? snapshot.routes
+            : parseCsv(await fetchText(GTFS + "routes.txt"));
         let candidates = routes.filter(r =>
             r.route_short_name.toUpperCase() === routeNo &&
             agencyIdsFor(project).includes(r.agency_id));
@@ -402,12 +429,40 @@ const GovData = (() => {
             (b.s1 + b.s2) - (a.s1 + a.s2));
         const bestS1 = Math.max(...scored.map(x => x.s1), -Infinity);
         const bestS2 = Math.max(...scored.map(x => x.s2), -Infinity);
-        const singleRoute = dualLayout && byRoute.length &&
-            byRoute[0].s1 >= 6 && byRoute[0].s2 >= 6 &&
-            byRoute[0].s1 >= bestS1 && byRoute[0].s2 >= bestS2
-            ? byRoute[0] : null;
+        /* P1 修正：反方向特別變體（long name 起訖互換）單方向
+           分數可以高過常規變體，舊寫法逐方向選會將特別班次
+           拼入回程、污染時間表／車費。用家揀常規班次時，
+           一條同時覆蓋兩方向而分數接近最佳嘅 route 優先，
+           唔畀反方向特別變體搶走單一方向。 */
+        const normalChoice = !String(project && project.variantDescription || "").trim() &&
+            !String(project && project.variantDescriptionInbound || "").trim();
+        /* 一條 GTFS route 嘅 seg1／seg2 本身已覆蓋兩方向：
+           s1 高代表 seg1=去程，s2 高代表 long name 反方向、
+           seg1=回程。常規選擇下，最佳常規 route 單獨使用；
+           反方向特別／經備註變體唔可以只搶走其中一方向。
+           城巴去回程分開 route_id 時兩條都係常規，照舊合併。 */
+        const orientation = scored.slice().sort((a, b) =>
+            Math.max(b.s1, b.s2) - Math.max(a.s1, a.s2));
+        const isSpecialRoute = x =>
+            /特別|繁忙|早上|傍晚|深夜|經|不經/.test(
+                x.route.route_long_name || "");
+        const top = orientation[0];
+        const second = orientation[1];
+        const topSegs = snapshot && snapshot.segs
+            ? snapshot.segs[top && top.route.route_id] : null;
+        const balanced = top && Math.max(top.s1, top.s2) >= 6 &&
+            ((topSegs && topSegs.includes(1) && topSegs.includes(2)) ||
+             (normalChoice && !isSpecialRoute(top) &&
+              (!second || isSpecialRoute(second) ||
+               Math.max(top.s1, top.s2) >=
+                   Math.max(second.s1, second.s2) + 8)) ||
+             (top.s1 >= 6 && top.s2 >= 6 &&
+              top.s1 >= bestS1 && top.s2 >= bestS2))
+            ? top : null;
+        const singleRoute = dualLayout && balanced ? balanced : null;
         if (singleRoute) {
-            chosen.push({ ...singleRoute, dir: 1, score: singleRoute.s1 });
+            chosen.push({ ...singleRoute, dir: singleRoute.dir,
+                score: Math.max(singleRoute.s1, singleRoute.s2) });
         } else {
             [1, 2].forEach(dir => {
                 const pool = scored.filter(x => x.dir === dir)
@@ -486,16 +541,24 @@ const GovData = (() => {
     }
 
     /* 回傳 { timetableText } */
-    async function loadTimetable(routeDirs, layout, mode) {
-        const [tripsText, freqText, calText] = await Promise.all([
-            fetchText(GTFS + "trips.txt"),
-            fetchText(GTFS + "frequencies.txt"),
-            fetchText(GTFS + "calendar.txt")
-        ]);
-        const calendar = {};
-        parseCsv(calText).forEach(c => { calendar[c.service_id] = c; });
-        const freq = {};
-        parseCsv(freqText).forEach(f => { freq[f.trip_id] = f; });
+    async function loadTimetable(routeDirs, layout, mode, snapshot) {
+        let calendar, freq, tripRows;
+        if (snapshot) {
+            calendar = snapshot.calendar || {};
+            freq = snapshot.frequencies || {};
+            tripRows = snapshot.trips || [];
+        } else {
+            const [tripsText, freqText, calText] = await Promise.all([
+                fetchText(GTFS + "trips.txt"),
+                fetchText(GTFS + "frequencies.txt"),
+                fetchText(GTFS + "calendar.txt")
+            ]);
+            calendar = {};
+            parseCsv(calText).forEach(c => { calendar[c.service_id] = c; });
+            freq = {};
+            parseCsv(freqText).forEach(f => { freq[f.trip_id] = f; });
+            tripRows = parseCsv(tripsText);
+        }
 
         /* bands[group][direction] */
         const bands = { weekday: { 1: [], 2: [] }, saturday: { 1: [], 2: [] }, sunday: { 1: [], 2: [] } };
@@ -507,7 +570,7 @@ const GovData = (() => {
             (dirByRoute[x.route.route_id] =
                 dirByRoute[x.route.route_id] || []).push(x);
         });
-        parseCsv(tripsText)
+        tripRows
             .filter(t => t.route_id in dirByRoute)
             .forEach(t => {
               dirByRoute[t.route_id].forEach(entry => {
@@ -515,6 +578,10 @@ const GovData = (() => {
                 if (!groups.length) return;
                 const seg = t.trip_id.split("-")[1] === "2" ? 2 : 1;
                 if (entry.onlySeg && seg !== entry.onlySeg) return;
+                /* 雙 entry 時每條只取 seg1，同車費一致；展開 seg2
+                   會將另一變體班次併入兩方向。 */
+                if (!entry.onlySeg && routeDirs.length > 1 && seg !== 1)
+                    return;
                 const base = entry.dir;
                 const direction = base ? (seg === 1 ? base : 3 - base) : seg;
                 const f = freq[t.trip_id];
@@ -645,20 +712,16 @@ const GovData = (() => {
     }
 
     /* 回傳 { fareText, sectionSeqs }：由車費矩陣推導分段收費 */
-    async function loadFares(routeDirs, project) {
-        const text = await fetchText(GTFS + "fare_attributes.txt");
+    async function loadFares(routeDirs, project, snapshot) {
         const dirByRoute = {};
         routeDirs.forEach(x => {
             (dirByRoute[x.route.route_id] =
                 dirByRoute[x.route.route_id] || []).push(x);
         });
         const matrix = {};
-        text.split("\n").forEach(line => {
-            const parts = line.split(",");
-            const id = parts[0].split("-");
-            if (!(id[0] in dirByRoute)) return;
-            const seg = Number(id[1]);
-            dirByRoute[id[0]].forEach(entry => {
+        const addFare = (routeId, seg, fromSeq, toSeq, price) => {
+            if (!(routeId in dirByRoute)) return;
+            dirByRoute[routeId].forEach(entry => {
                 if (entry.onlySeg && seg !== entry.onlySeg) return;
                 /* 雙 entry 入選（去／回各一條變體）時每條只取
                    seg1 服務其意圖方向；展開對面 seg 會同另一條
@@ -668,10 +731,23 @@ const GovData = (() => {
                 const base = entry.dir;
                 const direction = base
                     ? (seg === 1 ? base : 3 - base) : seg;
-                matrix[`${direction}-${id[2]}-${id[3]}`] =
-                    parseFloat(parts[1]);
+                matrix[`${direction}-${fromSeq}-${toSeq}`] = price;
             });
-        });
+        };
+        if (snapshot && snapshot.fares) {
+            Object.entries(snapshot.fares).forEach(([routeId, rows]) =>
+                (rows || []).forEach(row =>
+                    addFare(routeId, row[0], row[1], row[2], row[3])));
+        } else {
+            const text = await fetchText(GTFS + "fare_attributes.txt");
+            text.split("\n").forEach(line => {
+                const parts = line.split(",");
+                const id = parts[0].split("-");
+                if (id.length !== 4) return;
+                addFare(id[0], Number(id[1]), id[2], id[3],
+                    parseFloat(parts[1]));
+            });
+        }
         if (!Object.keys(matrix).length) return null;
 
         const stopEntries = dir => (project[dir] || [])
@@ -853,7 +929,9 @@ const GovData = (() => {
         };
     }
 
-    async function loadEffectiveDate() {
+    async function loadEffectiveDate(snapshot) {
+        if (snapshot && snapshot.effectiveDate)
+            return snapshot.effectiveDate;
         try {
             const text = await fetchText(
                 "https://static.data.gov.hk/td/routes-fares-geojson/DATA_LAST_UPDATED_DATE.csv");
@@ -868,8 +946,14 @@ const GovData = (() => {
     async function loadRouteData(project, onStatus, part) {
         const wantTt = part !== "fare";
         const wantFare = part !== "timetable";
-        onStatus("向運輸署開放數據查詢路線中…");
-        const routeDirs = await findRoutes(project.routeNo, project);
+        onStatus("讀取運輸署每日快照中…");
+        let snapshot = await loadGtfsSnapshot(project.routeNo);
+        let routeDirs = await findRoutes(project.routeNo, project, snapshot);
+        if (snapshot && !routeDirs.length) {
+            /* 快照冇呢間公司呢條線：可能係新線，即時 GTFS 確認 */
+            snapshot = null;
+            routeDirs = await findRoutes(project.routeNo, project, null);
+        }
         if (!routeDirs.length) {
             /* 賽馬日等特別路線運輸署 GTFS 並無收錄（872 實測），
                但收費仍然存在：改由香港巴士大典現行收費章節載入，
@@ -882,17 +966,21 @@ const GovData = (() => {
                     fixedOnly: false, fares, effectiveDate: "",
                     warnings: [`運輸署數據無路線 ${project.routeNo}（賽馬日等特別路線並無收錄）；收費已改由香港巴士大典載入，請核對。`] };
             }
-            throw new Error(wantTt && !wantFare
+            const knownAbsent = ["X47", "NB2"].includes(
+                String(project.routeNo || "").toUpperCase());
+            throw new Error(knownAbsent
+                ? `運輸署 GTFS 未有收錄路線 ${project.routeNo}，時間表／車費未能自動載入，請按官方通告手動填寫。`
+                : wantTt && !wantFare
                 ? `運輸署數據無路線 ${project.routeNo}（賽馬日等特別路線並無收錄），未能載入時間表。`
                 : `運輸署數據找不到路線 ${project.routeNo}。`);
         }
         const warnings = [...(routeDirs.warnings || [])];
         let tt = { text: "", fixedOnly: false };
         if (wantTt) {
-            onStatus("下載班次數據（GTFS）中…");
+            onStatus(snapshot ? "讀取班次快照中…" : "下載班次數據（GTFS）中…");
             try {
                 tt = await loadTimetable(
-                    routeDirs, project.layout, project.timetableMode);
+                    routeDirs, project.layout, project.timetableMode, snapshot);
             } catch (err) {
                 warnings.push(`時間表載入失敗：${err.message}`);
             }
@@ -900,9 +988,9 @@ const GovData = (() => {
         const timetableText = tt.text;
         let fares = null;
         if (wantFare) {
-            onStatus("下載車費數據中（首次約 27MB，之後有快取）…");
+            onStatus(snapshot ? "讀取車費快照中…" : "下載車費數據中（首次約 27MB，之後有快取）…");
             try {
-                fares = await loadFares(routeDirs, project);
+                fares = await loadFares(routeDirs, project, snapshot);
                 if (fares && fares.warnings)
                     warnings.push(...fares.warnings);
             } catch (err) {
@@ -916,7 +1004,7 @@ const GovData = (() => {
         if (warnings.length && typeof console !== "undefined" && console.warn)
             console.warn("[運輸署數據] " + warnings.join("；"));
         const route = routeDirs[0].route;
-        const effectiveDate = wantFare ? await loadEffectiveDate() : "";
+        const effectiveDate = wantFare ? await loadEffectiveDate(snapshot) : "";
         return {
             route, timetableText, fixedOnly: tt.fixedOnly,
             fares, effectiveDate, warnings
@@ -924,6 +1012,8 @@ const GovData = (() => {
     }
 
     async function clearCache() {
+        Object.keys(gtfsSnapshotPromises).forEach(
+            k => delete gtfsSnapshotPromises[k]);
         try { await caches.delete(CACHE_NAME); } catch (e) { /* 忽略 */ }
     }
     return { loadRouteData, circularInfo, mergeBands, classifyService, parseCsv, clearCache };

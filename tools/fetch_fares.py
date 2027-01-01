@@ -169,6 +169,7 @@ def kmb_section_notices(routes):
 
 def citybus(routes):
     inter, section = {}, {}
+    bbi_failed, fare_failed = set(), set()
     for route in routes:
         if STOP["flag"]:
             break
@@ -192,6 +193,7 @@ def citybus(routes):
                     })
         except Exception as e:
             print("ctb bbi fail", route, e, file=sys.stderr)
+            bbi_failed.add(route)
         time.sleep(0.8)
         if STOP["flag"]:
             break
@@ -204,8 +206,9 @@ def citybus(routes):
                         "operator": "ctb", "kind": "twoWaySectionFare", "fareText": "$" + str(r.get("fare", "")), "desc": r.get("route_desc_zh", ""), "from": None, "to": None})
         except Exception as e:
             print("ctb fare fail", route, e, file=sys.stderr)
+            fare_failed.add(route)
         time.sleep(0.8)
-    return inter, section
+    return inter, section, bbi_failed, fare_failed
 
 def main():
     only = os.environ.get("FARES_ONLY", "")  # comma list for testing, e.g. kmb:58X,ctb:1
@@ -264,14 +267,27 @@ def main():
         write_json(os.path.join(OUT, "kmb", safe(route) + ".json"), obj)
         written["kmb"] += 1
 
-    ctb_inter, ctb_section = citybus(ctb_routes) if ctb_routes else ({}, {})
+    if ctb_routes:
+        ctb_inter, ctb_section, ctb_bbi_failed, ctb_fare_failed = citybus(ctb_routes)
+    else:
+        ctb_inter, ctb_section, ctb_bbi_failed, ctb_fare_failed = {}, {}, set(), set()
     for route in ctb_routes:
+        prev = old_file("ctb", route)
+        interchanges = ctb_inter.get(route, [])
+        section_fares = ctb_section.get(route, [])
+        # A failed source must not erase the previous component.
+        if prev and route in ctb_bbi_failed:
+            interchanges = prev.get("interchanges", [])
+        if prev and route in ctb_fare_failed:
+            section_fares = prev.get("sectionFares", [])
         obj = {"route": route, "operator": "ctb", "retrievedAt": NOW,
-               "interchanges": ctb_inter.get(route, []),
-               "sectionFares": ctb_section.get(route, []),
+               "interchanges": interchanges,
+               "sectionFares": section_fares,
                "source": "城巴官網轉乘及車費資料（本網站每日整理）"}
+        if route in ctb_bbi_failed or route in ctb_fare_failed:
+            obj["stale"] = {"attemptedAt": NOW}
+            stale.append("ctb/" + route)
         if not obj["interchanges"] and not obj["sectionFares"]:
-            prev = old_file("ctb", route)
             if prev and (prev.get("interchanges") or prev.get("sectionFares")):
                 prev["stale"] = {"attemptedAt": NOW}
                 write_json(os.path.join(OUT, "ctb", safe(route) + ".json"), prev)
@@ -283,8 +299,8 @@ def main():
                      "reports": [
                          {"operator": "kmb", "interchanges": kmb_inter.get(route, []),
                           "sectionFares": kmb_section.get(route, [])},
-                         {"operator": "ctb", "interchanges": ctb_inter.get(route, []),
-                          "sectionFares": ctb_section.get(route, [])}],
+                         {"operator": "ctb", "interchanges": interchanges,
+                          "sectionFares": section_fares}],
                      "source": "九巴及城巴各自公布（本網站每日整理，資格以各公司報告為準）"}
             write_json(os.path.join(OUT, "joint", safe(route) + ".json"), joint)
             written["joint"] += 1
@@ -300,9 +316,25 @@ def main():
     index["kmbSectionFailedRoutes"] = sorted(kmb_section_failed)
     index["written"] = written
     index["stale"] = stale
+    index["ctbBbiFailedRoutes"] = sorted(ctb_bbi_failed)
+    index["ctbFareFailedRoutes"] = sorted(ctb_fare_failed)
     index["stoppedAfter429"] = STOP["flag"]
     write_json(os.path.join(OUT, "index.json"), index)
     print(json.dumps(index, ensure_ascii=False))
+    # Visible failure (old components kept above): route list missing,
+    # 429, or a large share of Citybus routes failed either source.
+    failures = []
+    if "kmb" in operators and not only and len(kmb_routes) < 500:
+        failures.append("kmb route list")
+    if "ctb" in operators and not only and len(ctb_routes) < 300:
+        failures.append("ctb route list")
+    if STOP["flag"]:
+        failures.append("429")
+    if ctb_routes and len(ctb_bbi_failed | ctb_fare_failed) > len(ctb_routes) // 10:
+        failures.append("ctb failures >10%")
+    if failures:
+        print("fares snapshot incomplete: " + ", ".join(failures), file=sys.stderr)
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()

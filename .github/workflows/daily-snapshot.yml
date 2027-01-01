@@ -3,6 +3,12 @@ on:
   schedule:
     - cron: "23 19 * * *" # 03:23 HKT daily (odd minute, off peak)
   workflow_dispatch:
+    inputs:
+      part:
+        description: Snapshot part to run (all = full daily run)
+        type: choice
+        default: all
+        options: [all, kmb, poles, nlb-mtr, ctb, gtfs, gmb, fares]
 permissions:
   contents: write
 concurrency:
@@ -11,7 +17,7 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v5
         with:
@@ -19,22 +25,46 @@ jobs:
       # Sequential in one job: one commit, one push, no inter-workflow
       # collision. A failed part keeps its old snapshot (stale) while
       # the other parts still commit; the job fails at the end so the
-      # failure stays visible.
+      # failure stays visible. Order follows the approved rollout:
+      # NLB+MTR, Citybus, GTFS, GMB, Citybus interchange.
       - name: Fetch KMB company data snapshot
         id: kmb
+        if: github.event_name == 'schedule' || inputs.part == 'all' || inputs.part == 'kmb'
         continue-on-error: true
         run: |
           python3 tools/fetch_kmb_data.py
           python3 tools/build_dest_corridors.py
       - name: Fetch KMB stop poles
         id: poles
+        if: github.event_name == 'schedule' || inputs.part == 'all' || inputs.part == 'poles'
         continue-on-error: true
         run: python3 tools/fetch_stop_poles.py
-      - name: Fetch KMB interchange and section fares
+      - name: Fetch NLB and MTR Bus snapshots
+        id: nlbmtr
+        if: github.event_name == 'schedule' || inputs.part == 'all' || inputs.part == 'nlb-mtr'
+        continue-on-error: true
+        run: python3 tools/fetch_company_snapshots.py nlb mtr
+      - name: Fetch Citybus snapshot
+        id: ctb
+        if: github.event_name == 'schedule' || inputs.part == 'all' || inputs.part == 'ctb'
+        continue-on-error: true
+        run: python3 tools/fetch_company_snapshots.py ctb
+      - name: Fetch TD GTFS split snapshot
+        id: gtfs
+        if: github.event_name == 'schedule' || inputs.part == 'all' || inputs.part == 'gtfs'
+        continue-on-error: true
+        run: python3 tools/fetch_company_snapshots.py gtfs
+      - name: Fetch GMB snapshots (three regions)
+        id: gmb
+        if: github.event_name == 'schedule' || inputs.part == 'all' || inputs.part == 'gmb'
+        continue-on-error: true
+        run: python3 tools/fetch_company_snapshots.py gmb-hki gmb-kln gmb-nt
+      - name: Fetch interchange and section fares (KMB + Citybus)
         id: fares
+        if: github.event_name == 'schedule' || inputs.part == 'all' || inputs.part == 'fares'
         continue-on-error: true
         env:
-          FARES_OPERATORS: kmb
+          FARES_OPERATORS: kmb,ctb
         run: python3 tools/fetch_fares.py
       - name: Upload fetched snapshots as artifact (pre-commit backup)
         if: always()
@@ -46,14 +76,23 @@ jobs:
             assets/dest-corridors.json
             assets/stop-poles.json
             assets/route-sign-colors.json
+            assets/nlb-data.json
+            assets/ctb-data.json
+            assets/gmb-hki-data.json
+            assets/gmb-kln-data.json
+            assets/gmb-nt-data.json
+            assets/mtr-bus-routes.csv
+            assets/mtr-bus-stops.csv
+            assets/snapshot-manifest.json
+            assets/gtfs
             assets/fares
           retention-days: 14
           if-no-files-found: ignore
       - name: Commit snapshots once (diagnostics + rebase on collision)
         if: always()
-        run: bash tools/commit_snapshot.sh "Update daily data snapshots" assets/kmb-data.json assets/dest-corridors.json assets/stop-poles.json assets/route-sign-colors.json assets/fares
+        run: bash tools/commit_snapshot.sh "Update daily data snapshots" assets/kmb-data.json assets/dest-corridors.json assets/stop-poles.json assets/route-sign-colors.json assets/nlb-data.json assets/ctb-data.json assets/gmb-hki-data.json assets/gmb-kln-data.json assets/gmb-nt-data.json assets/mtr-bus-routes.csv assets/mtr-bus-stops.csv assets/snapshot-manifest.json assets/gtfs assets/fares
       - name: Fail job if any part failed (stale part kept old data)
-        if: steps.kmb.outcome == 'failure' || steps.poles.outcome == 'failure' || steps.fares.outcome == 'failure'
+        if: steps.kmb.outcome == 'failure' || steps.poles.outcome == 'failure' || steps.nlbmtr.outcome == 'failure' || steps.ctb.outcome == 'failure' || steps.gtfs.outcome == 'failure' || steps.gmb.outcome == 'failure' || steps.fares.outcome == 'failure'
         run: |
-          echo "::error::snapshot part failed: kmb=${{ steps.kmb.outcome }} poles=${{ steps.poles.outcome }} fares=${{ steps.fares.outcome }} (successful parts committed, failed part kept previous snapshot)"
+          echo "::error::snapshot part failed: kmb=${{ steps.kmb.outcome }} poles=${{ steps.poles.outcome }} nlbmtr=${{ steps.nlbmtr.outcome }} ctb=${{ steps.ctb.outcome }} gtfs=${{ steps.gtfs.outcome }} gmb=${{ steps.gmb.outcome }} fares=${{ steps.fares.outcome }} (successful parts committed, failed part kept previous snapshot)"
           exit 1

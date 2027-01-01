@@ -1,4 +1,4 @@
-﻿ROUTE_ID,ROUTE_NAME_CHI,ROUTE_NAME_ENG,IS_CIRCULAR,LINE_UP,LINE_DOWN,REFERENCE_ID
+ROUTE_ID,ROUTE_NAME_CHI,ROUTE_NAME_ENG,IS_CIRCULAR,LINE_UP,LINE_DOWN,REFERENCE_ID
 506,屯門碼頭至兆麟,Tuen Mun Ferry Pier to Siu Lun,0,506_SL,506_TMFP,506
 506,富健花園至屯門站,Glorious Garden to Tuen Mun Station,0,506_GG_TMS,,506-1
 K12,大埔墟站至八號花園,Tai Po Market Station to Eightland Garden,0,K12_EG,K12_TPMS,K12
@@ -23,6 +23,7 @@ K66,朗屏至大棠黃泥墩村,Long Ping to Tai Tong Wong Nai Tun Tsuen,0,K66_T
 K66,大棠黃泥墩村至朗屏邨悅屏樓 ,"Tai Tong Wong Nai Tun Tsuen to Yuet Ping House, Long Ping Estate ",0,K66_TT_YPH,,K66-1
 K66,大棠黃泥墩村至安康路,Tai Tong Wong Nai Tun Tsuen to On Hong Road,0,K66_TT_OHR,,K66-2
 K66,南坑排至朗屏,Nam Hang Pai to Long Ping,0,K66_NHP_LP,,K66-3
+K66A,朗屏至大棠山道,Long Ping to Tai Tong Shan Road,0,K66A_LP_TT,K66A_TT_LP,K66A
 K68,元朗工業邨至元朗公園 (循環線),Yuen Long Industrial Estate to Yuen Long Park (Circular),1,K68_CIR,,K68
 K68,銀田花園至元朗工業邨,Silver Field Garden to Yuen Long Industrial Estate,0,K68_SFG_YLIE,,K68-1
 K68,元朗廣場至元朗工業邨,Yuen Long Plaza to Yuen Long Industrial Estate,0,K68_YLP_YLIE,,K68-2
