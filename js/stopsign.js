@@ -805,9 +805,9 @@
         var gridAutoText = document.getElementById("signGridAutoText");
         if (gridAutoText) gridAutoText.textContent =
             kind === "terminus" && shared
-                ? "共享總站：一大格同行顯示，不顯示往／TO。"
+                ? "共享總站：一大格同行顯示，下格目的地中英。"
                 : kind === "terminus" && oneByOne
-                ? "總站：1×1・只顯示一個大路線號，不顯示往／TO。"
+                ? "總站：1×1・上格大路線號，下格目的地中英。"
                 : oneByOne ? "1×1・白色內容格只顯示一個大路線號。" :
             kind === "alighting" ? "一大格固定（落客站多路線）。" :
             kind === "alighting-route" && aGrid
@@ -1112,6 +1112,27 @@
                 y += enSize * 1.08;
             });
         }
+        /* 水晶總站目的地中英（Lo 2027-01-01）：上格路線、
+           下格「往XX／TO XX」，字體跟水晶站名（Noto Sans TC
+           Medium／Liberation Sans Bold）；目的地空白就路線
+           成格置中（舊做法）。 */
+        var destTcLines = [], destEnLines = [];
+        if (kind === "terminus") {
+            destTcLines = ((document.getElementById("signDestTc") || {}).value || "")
+                .split(/\n+/).map(function (l) { return l.replace(/\s+/g, "").trim(); }).filter(Boolean);
+            if (destTcLines.length && destTcLines[0].indexOf("往") !== 0)
+                destTcLines[0] = "往" + destTcLines[0];
+            destEnLines = ((document.getElementById("signDestEn") || {}).value || "")
+                .split(/\n+/).map(function (l) { return l.replace(/\s+/g, " ").trim().toUpperCase(); }).filter(Boolean);
+            if (destEnLines.length && !/^TO\s/.test(destEnLines[0]))
+                destEnLines[0] = "TO " + destEnLines[0];
+        }
+        var hasDest = destTcLines.length || destEnLines.length;
+        function drawDestLower() {
+            drawLower(destTcLines, destEnLines, gy + gh / 2, gh / 2,
+                20 * MM, 12 * MM, "'Noto Sans TC',sans-serif", "500",
+                DEST_EN_FAM, "700");
+        }
         if (kind === "alighting") {
             /* 落客站（多路線）：一大格落客字，不顯示路線號；
                水晶款字體跟水晶站名（Noto Sans TC Medium／
@@ -1133,7 +1154,8 @@
                 DEST_EN_FAM, "700");
         } else if (oneByOne) {
             if (list.length) {
-                var bigSize = 58 * MM;
+                var areaH = hasDest ? gh / 2 : gh;
+                var bigSize = hasDest ? 40 * MM : 58 * MM;
                 while (bigSize > 12 &&
                        routeWidth(list[0], bigSize) > gw * 0.82) bigSize -= 2;
                 /* 1×1 底色同樣按格仔比例定高、置中上下
@@ -1141,30 +1163,32 @@
                 if (cellStyle(list[0]).bg !== "#ffffff") {
                     var bigInset = Math.min(1.4 * MM, gw * 0.045, gh * 0.045);
                     var bigCap = capOf(bigSize);
-                    var bigBandH = Math.min(gh - bigInset * 2, Math.max(
+                    var bigBandH = Math.min(areaH - bigInset * 2, Math.max(
                         (gw - bigInset * 2) / 1.55,
                         bigCap + Math.max(5 * MM, bigCap * 0.45)));
                     setGroup("水晶路線格");
                     ctx.fillStyle = cellStyle(list[0]).bg;
-                    ctx.fillRect(gx + bigInset, gy + (gh - bigBandH) / 2,
+                    ctx.fillRect(gx + bigInset, gy + (areaH - bigBandH) / 2,
                         gw - bigInset * 2, bigBandH);
                 }
                 setGroup("路線號");
-                drawRoute(list[0], cx, gy + gh / 2 + capOf(bigSize) / 2,
+                drawRoute(list[0], cx, gy + areaH / 2 + capOf(bigSize) / 2,
                     gw, bigSize, cellStyle(list[0]).fg, 0.82, bigSize,
                     Object.assign({}, crystalRouteOpts, { padRatio: 0.09 }));
             }
+            if (hasDest) drawDestLower();
         } else if (single) {
-            /* 共享總站：同行路線成格置中，不加往／TO 目的地
-               （Lo 2027-01-01）；右方附加字（如特別班次）保留。 */
-            drawShared(gy, gh);
+            /* 共享總站：同行路線置中；有目的地就上格路線、
+               下格往／TO（Lo 2027-01-01）；右方附加字保留。 */
+            drawShared(gy, hasDest ? gh / 2 : gh);
+            if (hasDest) drawDestLower();
         } else {
             drawCells(list, gx, gy, gw, gh, cols, rows);
         }
         setGroup("水晶格線");
         ctx.strokeStyle = "#333333"; ctx.lineWidth = 2;
         ctx.strokeRect(gx, gy, gw, gh);
-        if (kind === "alighting-route") {
+        if (kind === "alighting-route" || (kind === "terminus" && hasDest)) {
             ctx.beginPath();
             ctx.moveTo(gx, gy + gh / 2); ctx.lineTo(gx + gw, gy + gh / 2);
             ctx.stroke();
@@ -2375,7 +2399,7 @@
            同一行逗號共享總站經典款照繪往／TO，欄位顯示
            （2026-12-30）。水晶款總站直接 1×1、不加往／TO，
            目的地欄位收起（Lo 2027-01-01），資料保留切回經典款照用。 */
-        if (dest) dest.hidden = isCrystal() || !(kind === "terminus" &&
+        if (dest) dest.hidden = !(kind === "terminus" &&
             (routes().length <= 1 || isSharedTerminus()));
         renderOriginChoice();
         var noteField = document.getElementById("signRouteNoteField");
