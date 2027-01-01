@@ -878,10 +878,10 @@
            （+1.5/+2mm）約 83mm，仍在圓內，四邊留紅邊。 */
         var gw = 128 * MM, gx = cx - gw / 2;
         var gy = fy + 48 * MM, gh = 96 * MM;
-        /* 標誌按 Lo 2026-12-31 指示由 88mm 縮細 10% 至
-           79.2mm，並維持原來中間點：原中心位於白格上邊
-           以上 2mm 加原高度一半。與白格一樣以右下投影
-           營造浮空感。 */
+        /* 標誌按 Lo 指示由 88mm 縮細 10% 至 79.2mm，
+           2027-01-01 再縮細 5% 至 75.24mm，維持原來
+           中間點：原中心位於白格上邊以上 2mm 加原高度
+           一半。與白格一樣以右下投影營造浮空感。 */
         setGroup("水晶路線格陰影");
         ctx.fillStyle = "rgba(0,0,0,0.22)";
         ctx.fillRect(gx + 1.5 * MM, gy + 2 * MM, gw, gh);
@@ -922,10 +922,11 @@
         /* 路線格仔：底色不貼格線、四邊露白（Lo 2026-12-31
            澄清「唔要貼格線，要露白底」）。色格橫向內縮與
            經典款一致：min(1.4mm, 格闊 4.5%, 格高 4.5%)；
-           縱向只包住路線號嘅中間橫帶、上下露白，跟原版
-           104／117 兩大格（Lo 2027-01-01 比對更正）——
-           格愈高白位愈多，密集格橫帶自然接近滿格。
-           普通白底路線不畫色格。 */
+           色格高度按格仔比例定，唔係跟路線號字高
+           （Lo 2027-01-01 更正）：色格闊高比約 1.55:1，
+           置中上下露白。咁 104／117 大格係中間橫帶，
+           4×4 密集格就近滿格只留幼白邊，兩張原版相
+           同一條規則。普通白底路線不畫色格。 */
         function drawCells(cellList, x0, y0, w0, h0, c, r) {
             var cellW = w0 / c, cellH = h0 / r;
             var size = Math.min(cellH * 0.88, 38 * MM);
@@ -943,8 +944,9 @@
                 ctx.fillRect(x, y, cellW, cellH);
                 if (route && cellStyle(route).bg !== "#ffffff") {
                     var cap = capOf(size);
-                    var bandH = Math.min(cellH - inset * 2,
-                        cap + Math.max(5 * MM, cap * 0.45));
+                    var bandH = Math.min(cellH - inset * 2, Math.max(
+                        (cellW - inset * 2) / 1.55,
+                        cap + Math.max(5 * MM, cap * 0.45)));
                     ctx.fillStyle = cellStyle(route).bg;
                     ctx.fillRect(x + inset, y + (cellH - bandH) / 2,
                         cellW - inset * 2, bandH);
@@ -1098,13 +1100,14 @@
                 var bigSize = 72 * MM;
                 while (bigSize > 12 &&
                        routeWidth(list[0], bigSize) > gw * 0.96) bigSize -= 2;
-                /* 1×1 底色同樣只包中間橫帶、上下露白，
-                   不貼格線（跟一般格仔同一規則） */
+                /* 1×1 底色同樣按格仔比例定高、置中上下
+                   露白，不貼格線（跟一般格仔同一規則） */
                 if (cellStyle(list[0]).bg !== "#ffffff") {
                     var bigInset = Math.min(1.4 * MM, gw * 0.045, gh * 0.045);
                     var bigCap = capOf(bigSize);
-                    var bigBandH = Math.min(gh - bigInset * 2,
-                        bigCap + Math.max(5 * MM, bigCap * 0.45));
+                    var bigBandH = Math.min(gh - bigInset * 2, Math.max(
+                        (gw - bigInset * 2) / 1.55,
+                        bigCap + Math.max(5 * MM, bigCap * 0.45)));
                     setGroup("水晶路線格");
                     ctx.fillStyle = cellStyle(list[0]).bg;
                     ctx.fillRect(gx + bigInset, gy + (gh - bigBandH) / 2,
@@ -1148,7 +1151,7 @@
            用預裁加透明邊版本，陰影四邊自然淡出。 */
         setGroup("標誌");
         if (logoMain || logo) {
-            var lw = 79.2 * MM, lh = lw * 49 / 177;
+            var lw = 75.24 * MM, lh = lw * 49 / 177;
             var logoCy = gy - 2 * MM - (88 * MM * 49 / 177) / 2;
             ctx.save();
             ctx.shadowColor = "rgba(0,0,0,0.28)";
