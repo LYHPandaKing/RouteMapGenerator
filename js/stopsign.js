@@ -916,9 +916,12 @@
                 ? asc : size * 0.72;
         }
         /* 路線格仔：底色不貼格線、四邊露白（Lo 2026-12-31
-           澄清「唔要貼格線，要露白底」）。色格內縮與經典款
-           一致：min(1.4mm, 格闊 4.5%, 格高 4.5%)，白邊在
-           格線內側清楚可見；普通白底路線不畫色格。 */
+           澄清「唔要貼格線，要露白底」）。色格橫向內縮與
+           經典款一致：min(1.4mm, 格闊 4.5%, 格高 4.5%)；
+           縱向只包住路線號嘅中間橫帶、上下露白，跟原版
+           104／117 兩大格（Lo 2027-01-01 比對更正）——
+           格愈高白位愈多，密集格橫帶自然接近滿格。
+           普通白底路線不畫色格。 */
         function drawCells(cellList, x0, y0, w0, h0, c, r) {
             var cellW = w0 / c, cellH = h0 / r;
             var size = Math.min(cellH * 0.88, 38 * MM);
@@ -935,9 +938,12 @@
                 ctx.fillStyle = "#ffffff";
                 ctx.fillRect(x, y, cellW, cellH);
                 if (route && cellStyle(route).bg !== "#ffffff") {
+                    var cap = capOf(size);
+                    var bandH = Math.min(cellH - inset * 2,
+                        cap + Math.max(5 * MM, cap * 0.45));
                     ctx.fillStyle = cellStyle(route).bg;
-                    ctx.fillRect(x + inset, y + inset,
-                        cellW - inset * 2, cellH - inset * 2);
+                    ctx.fillRect(x + inset, y + (cellH - bandH) / 2,
+                        cellW - inset * 2, bandH);
                 }
             }
             for (i = 0; i < c * r; i++) {
@@ -1088,13 +1094,17 @@
                 var bigSize = 72 * MM;
                 while (bigSize > 12 &&
                        routeWidth(list[0], bigSize) > gw * 0.96) bigSize -= 2;
-                /* 1×1 底色同樣不貼格線、四邊露白 */
+                /* 1×1 底色同樣只包中間橫帶、上下露白，
+                   不貼格線（跟一般格仔同一規則） */
                 if (cellStyle(list[0]).bg !== "#ffffff") {
                     var bigInset = Math.min(1.4 * MM, gw * 0.045, gh * 0.045);
+                    var bigCap = capOf(bigSize);
+                    var bigBandH = Math.min(gh - bigInset * 2,
+                        bigCap + Math.max(5 * MM, bigCap * 0.45));
                     setGroup("水晶路線格");
                     ctx.fillStyle = cellStyle(list[0]).bg;
-                    ctx.fillRect(gx + bigInset, gy + bigInset,
-                        gw - bigInset * 2, gh - bigInset * 2);
+                    ctx.fillRect(gx + bigInset, gy + (gh - bigBandH) / 2,
+                        gw - bigInset * 2, bigBandH);
                 }
                 setGroup("路線號");
                 drawRoute(list[0], cx, gy + gh / 2 + capOf(bigSize) / 2,
@@ -1191,12 +1201,14 @@
         var tc = val("signTc").trim();
         var enFam = "'Liberation Sans',Arial,sans-serif";
         var tcFam = "'Noto Sans TC',sans-serif";
-        /* 站名加大，中英以實際字形高度一致（Lo 2026-12-31）：
-           英文大寫字高與中文整字高同為 9.2mm，不再用英文
-           9mm／中文 10.5mm 字級令英文明顯矮一截。長站名先
-           橫向壓窄保留高度，壓至 72% 仍放不下才同步縮細，
-           中英高度始終一致。 */
-        var targetGlyphH = 9.2 * MM, gap = en && tc ? 7 * MM : 0;
+        /* 站名中英以實際字形高度一致（Lo 2026-12-31）：
+           英文大寫字高與中文整字高相同，不再用英文 9mm／
+           中文 10.5mm 字級令英文明顯矮一截。字高原為
+           9.2mm，Lo 2027-01-01 比對原版指太大了，縮至
+           7mm；成組整體置中不變，站柱編號白條不變。
+           長站名先橫向壓窄保留高度，壓至 72% 仍放不下
+           才同步縮細，中英高度始終一致。 */
+        var targetGlyphH = 7 * MM, gap = en && tc ? 5 * MM : 0;
         function glyphBox(sample, size, weight, fam, fallbackAsc, fallbackDesc) {
             var prev = ctx.textBaseline;
             ctx.textBaseline = "alphabetic";
