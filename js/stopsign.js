@@ -2155,7 +2155,7 @@
             var trunc = en.length >= 50 && en.indexOf("(") >= 0 &&
                 en.lastIndexOf("(") > en.lastIndexOf(")");
             dlHint.textContent = block ||
-                (trunc ? "英文站名可能被資料來源截斷，請核對並手動補全後才列印。" : "");
+                (trunc ? "英文站名可能被資料來源截斷，請核對並手動補全後才下載。" : "");
         }
     }
     /* 分拆介面同步：提示／面板 chips／預覽分頁／下載六掣 */

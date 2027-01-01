@@ -398,7 +398,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); backdrop-filter: blur(6px); -web
     .rs-cmyk-label { font-size:12px; color:var(--label); }
 }
 
-/* 12. 列印站牌（原型） */
+/* 12. 站牌生成 */
 .pole-search-row { display:flex; gap:8px; }
 .pole-search-row input { flex:1; min-width:0; }
 .pole-list { display:flex; flex-direction:column; gap:6px; margin:8px 0; max-height:300px; overflow-y:auto; overflow-x:hidden; min-width:0; }
