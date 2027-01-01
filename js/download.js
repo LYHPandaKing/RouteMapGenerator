@@ -165,7 +165,7 @@ function downloadPDF(sourceCanvas, routeNo) {
     object(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] ` +
         `/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
     object(4, () => {
-        push(`<< /Type /XObject /Subtype /Image /Width ${PAGE.width} /Height ${PAGE.height} ` +
+        push(`<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} ` +
             `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode ` +
             `/Length ${jpegBytes.length} >>\nstream\n`);
         push(jpegBytes);
