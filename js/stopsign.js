@@ -913,9 +913,10 @@
         /* B 字體組合（Lo 2026-12-31 批准，2027-01-01 路線號改
            Figtree Bold）：橫壓 83%，尾字母放大、P／B／C
            等大寫、x 小寫（x 最高點約到 8 字上圓圓心）。
-           字級按橫壓後實際佔位決定；四位路線如 234x 兩邊各留
-           格闊約 5% 空白，不貼格線（Lo 2027-01-01 更正，
-           取代先前貼近格線做法）。routeWidth 即實際佔位闊度。 */
+           字級按橫壓後實際佔位決定；路線號整體向內縮細
+           （Lo 2027-01-01 對比文化中心原版：3×3 數字高約佔
+           格高一半，唔係貼滿格仔），四位路線兩邊各留格闊
+           約 9% 空白。routeWidth 即實際佔位闊度。 */
         var crystalRouteOpts = { family: routeFam, weight: "700",
             condense: 0.83, crystalSuffix: true };
         function routeRawWidth(route, size) {
@@ -952,9 +953,9 @@
            同一條規則。普通白底路線不畫色格。 */
         function drawCells(cellList, x0, y0, w0, h0, c, r) {
             var cellW = w0 / c, cellH = h0 / r;
-            var size = Math.min(cellH * 0.88, 38 * MM);
+            var size = Math.min(cellH * 0.68, 32 * MM);
             while (size > 12 && cellList.slice(0, c * r).some(function (route) {
-                return routeWidth(route, size) > cellW * 0.90;
+                return routeWidth(route, size) > cellW * 0.82;
             })) size -= 2;
             var i, x, y, route, st;
             var inset = Math.min(1.4 * MM, cellW * 0.045, cellH * 0.045);
@@ -984,8 +985,8 @@
                 setGroup("路線號");
                 drawRoute(route, x + cellW / 2,
                     y + cellH / 2 + capOf(size) / 2,
-                    cellW, size, st.fg, 0.90, size,
-                    Object.assign({}, crystalRouteOpts, { padRatio: 0.05 }));
+                    cellW, size, st.fg, 0.82, size,
+                    Object.assign({}, crystalRouteOpts, { padRatio: 0.09 }));
             }
             setGroup("水晶格線");
             ctx.strokeStyle = "#333333"; ctx.lineWidth = 2;
@@ -1002,7 +1003,7 @@
         function drawShared(areaTop, areaH) {
             if (!list.length) return;
             var note = ((document.getElementById("signRouteNote") || {}).value || "").trim();
-            var targetCap = Math.min(31.6 * MM, areaH * 31.6 / 43.5);
+            var targetCap = Math.min(25.5 * MM, areaH * 25.5 / 43.5);
             var size = targetCap / 0.72;
             var nWrap = note ? wrapFit(note, 34 * MM, 11 * MM, "700",
                 "'Noto Sans TC',sans-serif") : null;
@@ -1121,9 +1122,9 @@
                 gy + gh / 2, gh / 2, 20 * MM, 12 * MM);
         } else if (oneByOne) {
             if (list.length) {
-                var bigSize = 72 * MM;
+                var bigSize = 58 * MM;
                 while (bigSize > 12 &&
-                       routeWidth(list[0], bigSize) > gw * 0.90) bigSize -= 2;
+                       routeWidth(list[0], bigSize) > gw * 0.82) bigSize -= 2;
                 /* 1×1 底色同樣按格仔比例定高、置中上下
                    露白，不貼格線（跟一般格仔同一規則） */
                 if (cellStyle(list[0]).bg !== "#ffffff") {
@@ -1139,8 +1140,8 @@
                 }
                 setGroup("路線號");
                 drawRoute(list[0], cx, gy + gh / 2 + capOf(bigSize) / 2,
-                    gw, bigSize, cellStyle(list[0]).fg, 0.90, bigSize,
-                    Object.assign({}, crystalRouteOpts, { padRatio: 0.05 }));
+                    gw, bigSize, cellStyle(list[0]).fg, 0.82, bigSize,
+                    Object.assign({}, crystalRouteOpts, { padRatio: 0.09 }));
             }
         } else if (single) {
             /* 共享總站：同行路線成格置中，不加往／TO 目的地
