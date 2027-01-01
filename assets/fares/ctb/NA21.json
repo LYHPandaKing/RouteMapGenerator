@@ -1,1 +1,1 @@
-{"route":"NA21","operator":"ctb","retrievedAt":"2027-01-01T14:11:04+00:00","interchanges":[],"sectionFares":[],"source":"城巴官網轉乘及車費資料（本網站每日整理）","stale":{"attemptedAt":"2027-01-01T14:11:04+00:00"}}
+{"route":"NA21","operator":"ctb","retrievedAt":"2027-01-01T16:07:07+00:00","interchanges":[{"operator":"ctb","firstDest":"海麗邨","secondRoute":"B5","secondDest":"大橋香港口岸","interchangeStop":"港珠澳大橋香港口岸","timeLimitMinutes":1440,"discountText":"減 $1.0","remarks":[]}],"sectionFares":[],"source":"城巴官網轉乘及車費資料（本網站每日整理）"}

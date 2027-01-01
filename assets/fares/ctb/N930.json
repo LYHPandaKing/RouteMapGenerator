@@ -1,1 +1,1 @@
-{"route":"N930","operator":"ctb","retrievedAt":"2027-01-01T14:11:04+00:00","interchanges":[],"sectionFares":[],"source":"城巴官網轉乘及車費資料（本網站每日整理）","stale":{"attemptedAt":"2027-01-01T14:11:04+00:00"}}
+{"route":"N930","operator":"ctb","retrievedAt":"2027-01-01T16:07:07+00:00","interchanges":[],"sectionFares":[{"operator":"ctb","kind":"twoWaySectionFare","fareText":"$10.9","desc":" 荃灣 (愉景新城) > 新都會廣場, 興芳路 #","from":null,"to":null}],"source":"城巴官網轉乘及車費資料（本網站每日整理）"}
