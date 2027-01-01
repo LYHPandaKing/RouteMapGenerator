@@ -1182,14 +1182,15 @@
             ctx.lineTo(p[0] + 1.1 * MM, p[1] - 0.7 * MM);
             ctx.stroke();
         });
-        /* 中間白色幼條：同框同闊，右方站柱編號 */
+        /* 中間白色幼條：同框同闊；站柱編號右端對齊
+           紅圓右邊（cx+R），唔貼框邊（Lo 2027-01-01） */
         setGroup("水晶白色幼條");
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(fx, fy + topH, fw, stripH);
         ctx.fillStyle = "#333333";
         ctx.font = "400 " + 4.6 * MM + "px 'Liberation Sans',Arial,sans-serif";
         ctx.textAlign = "right"; ctx.textBaseline = "middle";
-        ctx.fillText(val("signPole").trim(), fx + fw - 4 * MM,
+        ctx.fillText(val("signPole").trim(), cx + R,
             fy + topH + stripH / 2);
         /* 下方銀色站名條：英左中右，成組整體置中 */
         setGroup("水晶銀色站名條");
