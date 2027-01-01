@@ -1,3 +1,36 @@
 {
- "items": []
+ "items": [
+  {
+   "id": "4d0c8794617c",
+   "company": "KMB",
+   "route": "290E",
+   "bound": "O",
+   "orig_tc": "寶盈花園",
+   "dest_tc": "荃灣西站",
+   "source_ref": "",
+   "source_url": "",
+   "file": "assets/special-archive/pending/8141295407fc.json",
+   "score": 45,
+   "tier": "low",
+   "publish": false,
+   "vetoes": [
+    "no archived source",
+    "effective date/time unclear"
+   ],
+   "gaps": [
+    "原文／來源",
+    "生效時段",
+    "服務時間",
+    "車費"
+   ],
+   "parts": {
+    "source": 0,
+    "effective": 0,
+    "route_direction": 20,
+    "stops": 25,
+    "time_fare": 0,
+    "corroboration": 0
+   }
+  }
+ ]
 }
