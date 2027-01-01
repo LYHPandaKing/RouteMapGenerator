@@ -2886,10 +2886,10 @@ function ncInterchangeModel(project) {
     });
     return { rows, terms, height: height + 12 };
 }
-/* 夜水晶固定高度 2640（按 Lo 指示取消動態高度、直接用上限
-   試效果）：站點在全高垂直均分；左欄時間表以下有空間就
-   保留空白，不拉長時間表去填滿。 */
-const NC_H = 2640;
+/* 夜水晶固定尺寸 954×2726（按 Lo 指示，由 954×2640 調整
+   至乳豬紙比例）：站點在全高垂直均分；左欄時間表以下有
+   空間就保留空白，不拉長時間表去填滿。 */
+const NC_H = 2726;
 function ncTimetableHeight(groups, ttRowH) {
     if (!groups.length) return 58 + 44;
     return 58 + groups.reduce((n, s) =>
