@@ -615,10 +615,10 @@
        數字大小只按前置字母＋數字本身決定，不因尾字母縮細：
        如 101R 的 101 與 101 同大，整體左移留位給細 R。
        連同尾字母超出格仔實闊時只橫向壓窄入格，數字高度不變。
-       水晶款可另指定字體組合：路線號 Roboto Bold 橫壓 83%
-       （Lo 2027-01-01 更正：原版數字 1 無底橫線，Liberation／
-       Arial 系 1 有底橫，不合用；Roboto 1 無底橫，0／4／7
-       及整體闊度最接近原版）、尾字母 75% 高，P／B／C 等
+       水晶款可另指定字體組合：路線號 Public Sans Bold 橫壓 83%
+       （Lo 2027-01-01 更正：原版數字 1 無底橫線、斜旗帶弧度，
+       Liberation／Arial 系 1 有底橫、Roboto 斜旗直線，均不合用；
+       Public Sans 1 無底橫且斜旗有弧度，最接近原版）、尾字母 75% 高，P／B／C 等
        大寫、x 小寫。 */
     function drawRoute(route, cx, bottom, cellW, maxH, color, fillRatio, uniformSize, opts) {
         opts = opts || {};
@@ -888,9 +888,10 @@
         setGroup("水晶白色內容格");
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(gx, gy, gw, gh);
-        var routeFam = "'Roboto','Liberation Sans',Arial,sans-serif";
-        /* B 字體組合（Lo 2026-12-31 批准）：路線號 Liberation Sans
-           Bold 橫壓 83%，尾字母 75% 高、P／B／C 等大寫、x 小寫。
+        var routeFam = "'Public Sans','Liberation Sans',Arial,sans-serif";
+        /* B 字體組合（Lo 2026-12-31 批准，2027-01-01 路線號改
+           Public Sans Bold）：橫壓 83%，尾字母 75% 高、P／B／C
+           等大寫、x 小寫。
            字級按橫壓後實際佔位決定（Lo 2026-12-31 更正）：四位
            路線如 N122 應貼近格線，不可先按未壓縮闊度縮細再壓，
            否則格內留下一大段空白。routeWidth 即實際佔位闊度。 */
@@ -3044,7 +3045,7 @@
         Promise.all([
             document.fonts.load("400 40px 'TW-Kai'"), document.fonts.load("400 40px 'I.Ming'"),
             document.fonts.load("700 40px 'Liberation Sans'"), document.fonts.load("400 40px 'Liberation Sans'"),
-            document.fonts.load("500 40px 'Oswald'"), document.fonts.load("700 40px 'Roboto'"),
+            document.fonts.load("500 40px 'Oswald'"), document.fonts.load("700 40px 'Public Sans'"),
             document.fonts.load("500 40px 'Noto Sans TC'")
         ]).then(function () { loadLogo().then(draw); }).catch(function () { loadLogo().then(draw); });
     } else {
