@@ -1113,45 +1113,41 @@
             });
         }
         /* 水晶總站目的地中英（Lo 2027-01-01）：上格路線、
-           下格「往XX／TO XX」，字體跟水晶站名（Noto Sans TC
-           Medium／Liberation Sans Bold）；目的地空白就路線
+           下格直接目的地中英（不加往／TO），字體跟水晶站名
+           （Noto Sans TC Medium／Liberation Sans Regular）；目的地空白就路線
            成格置中（舊做法）。 */
         var destTcLines = [], destEnLines = [];
         if (kind === "terminus") {
             destTcLines = ((document.getElementById("signDestTc") || {}).value || "")
                 .split(/\n+/).map(function (l) { return l.replace(/\s+/g, "").trim(); }).filter(Boolean);
-            if (destTcLines.length && destTcLines[0].indexOf("往") !== 0)
-                destTcLines[0] = "往" + destTcLines[0];
             destEnLines = ((document.getElementById("signDestEn") || {}).value || "")
-                .split(/\n+/).map(function (l) { return l.replace(/\s+/g, " ").trim().toUpperCase(); }).filter(Boolean);
-            if (destEnLines.length && !/^TO\s/.test(destEnLines[0]))
-                destEnLines[0] = "TO " + destEnLines[0];
+                .split(/\n+/).map(function (l) { return l.replace(/\s+/g, " ").trim(); }).filter(Boolean);
         }
         var hasDest = destTcLines.length || destEnLines.length;
         function drawDestLower() {
             drawLower(destTcLines, destEnLines, gy + gh / 2, gh / 2,
                 20 * MM, 12 * MM, "'Noto Sans TC',sans-serif", "500",
-                DEST_EN_FAM, "700");
+                DEST_EN_FAM, "400");
         }
         if (kind === "alighting") {
             /* 落客站（多路線）：一大格落客字，不顯示路線號；
-               水晶款字體跟水晶站名（Noto Sans TC Medium／
-               Liberation Sans Bold），不用經典款 TW-Kai */
+               水晶款字體按原版研究：中文中黑體不加字距，
+               英文 Alighting Only Regular，不用經典款 TW-Kai */
             setGroup("落客字");
             ctx.fillStyle = "#111111";
             ctx.textAlign = "center"; ctx.textBaseline = "middle";
             ctx.font = "500 " + 30 * MM + "px 'Noto Sans TC',sans-serif";
-            ctx.fillText("落 客 站", cx, gy + gh * 0.38);
-            ctx.font = "700 " + 13 * MM + "px " + DEST_EN_FAM;
-            ctx.fillText("ALIGHTING ONLY", cx, gy + gh * 0.72);
+            ctx.fillText("落客站", cx, gy + gh * 0.38);
+            ctx.font = "400 " + 13 * MM + "px " + DEST_EN_FAM;
+            ctx.fillText("Alighting Only", cx, gy + gh * 0.72);
         } else if (kind === "alighting-route") {
             /* 落客站（個別）：上格路線、下格落客字，大小行距仿經典 */
             if (aGrid) drawCells(list, gx, gy, gw, gh / 2, aGrid[0], aGrid[1]);
             else drawShared(gy, gh / 2);
-            drawLower(["落 客 站"], ["ALIGHTING ONLY"],
+            drawLower(["落客站"], ["Alighting Only"],
                 gy + gh / 2, gh / 2, 20 * MM, 12 * MM,
                 "'Noto Sans TC',sans-serif", "500",
-                DEST_EN_FAM, "700");
+                DEST_EN_FAM, "400");
         } else if (oneByOne) {
             if (list.length) {
                 var areaH = hasDest ? gh / 2 : gh;

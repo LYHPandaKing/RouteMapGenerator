@@ -7,10 +7,10 @@
 <meta name="application-name" content="Waypost">
 <meta name="apple-mobile-web-app-title" content="Waypost">
 <meta property="og:site_name" content="Waypost">
-<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=517">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=517">
-<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=517">
-<link rel="stylesheet" href="style.css?v=517">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=518">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=518">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=518">
+<link rel="stylesheet" href="style.css?v=518">
 <script>
 (function(){var s=null;try{s=localStorage.getItem("rmg-theme")}catch(e){}
 var d=s?s==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -51,6 +51,7 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 <ul class="credits-list">
 <li><a href="https://data.gov.tw" target="_blank" rel="noopener">全字庫</a>（中華民國數位發展部）：正楷體 TW-Kai（子集），站牌中文站名字體；政府資料開放授權條款 https://data.gov.tw/license 。</li>
 <li><a href="https://fonts.google.com" target="_blank" rel="noopener">Google Fonts</a>：Oswald、Figtree、Noto Sans TC、Noto Serif TC（SIL Open Font License）；一點明體 I.Ming（IPA 開放字型授權）；Liberation Sans（SIL Open Font License）。</li>
+<li><a href="https://github.com/jamsinclair/jSquash" target="_blank" rel="noopener">jSquash WebP</a>／libwebp（Apache License 2.0）：WhatsApp 貼圖 WebP 本機編碼，只在匯出時載入。</li>
 <li>網站用家提供的路線圖、站牌及報站機參考相片、公司標誌圖檔：版面復刻依據。</li>
 <li>各公司名稱、標誌及商標屬其擁有人所有；本網站未獲相關公司授權、認可或背書。</li>
 <li>生成內容只供參考及核對；敬請使用者自行確保使用方式合法。如需公開展示或張貼，請先取得相關機構授權，並對使用後果負責。</li>
@@ -90,6 +91,6 @@ load("specialUpdatedAt","assets/auto-publish-status.json","generatedAt");
 fetch("assets/snapshot-manifest.json",{cache:"no-cache"}).then(function(r){return r.ok?r.json():null;}).then(function(m){var parts=(m&&m.parts)||{};function show(id,key){var e=parts[key];set(id,e&&e.generatedAt?fmt(e.generatedAt):"未能讀取");}show("nlbUpdatedAt","nlb");show("mtrUpdatedAt","mtr");show("ctbUpdatedAt","ctb");show("gtfsUpdatedAt","gtfs");var g=["gmb-hki","gmb-kln","gmb-nt"].map(function(k){return parts[k]&&parts[k].generatedAt;}).filter(Boolean).sort();set("gmbUpdatedAt",g.length?fmt(g[0]):"未能讀取");}).catch(function(){["nlbUpdatedAt","mtrUpdatedAt","ctbUpdatedAt","gtfsUpdatedAt","gmbUpdatedAt"].forEach(function(id){set(id,"未能讀取");});});
 })();
 </script>
-<script src="js/theme.js?v=517"></script>
-</body>
+<script src="js/theme.js?v=518"></script>
+<script src="js/stickers.js?v=518"></script></body>
 </html>
