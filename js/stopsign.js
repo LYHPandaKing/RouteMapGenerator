@@ -762,8 +762,10 @@
            成組置中。款式與類型分開：中間白色內容格仿照經典紅鐵牌
            各類型重現——一般路線格、落客站（多路線）一大格落客字、
            落客站（個別）上格路線（1–3 條同行、4–18 條上格格仔）
-           下格落客字、總站上格路線下格往目的地；
-           巴士站揀 1×1 置中一個大路線號。
+           下格落客字；總站直接用 1×1 一個大路線號（共享總站
+           同行並列置中），不寫總站字眼、不加往／TO 目的地
+           （Lo 2027-01-01，301 海底隧道原版相）；
+           巴士站揀 1×1 同樣置中一個大路線號。
            格數組合與紅鐵牌一致：1–4 條 2×2、6 條 3×2、
            5、7–9 條 3×3、11 條 3×4、10、12、13 條 4×4、
            14–20 條4×5、24 條4×6、
@@ -774,7 +776,11 @@
         var topH = 190 * MM, stripH = 8 * MM, nameH = 22 * MM;
         var totalH = topH + stripH + nameH;
         var shared = kind === "terminus" && isSharedTerminus();
-        var oneByOne = kind === "stop" && val("signCols") === "1x1" && !splitMode;
+        /* 總站開出直接 1×1（Lo 2027-01-01）：單條總站唔使
+           揀格數，成格一個大路線號，無往／TO 下格。 */
+        var oneByOne = !splitMode &&
+            ((kind === "stop" && val("signCols") === "1x1") ||
+             (kind === "terminus" && list.length <= 1));
         var single = kind === "alighting" || kind === "alighting-route" ||
             oneByOne || (kind === "terminus" &&
             (list.length <= 1 || shared));
@@ -794,7 +800,11 @@
         }
         var gridAutoText = document.getElementById("signGridAutoText");
         if (gridAutoText) gridAutoText.textContent =
-            oneByOne ? "手動：1×1・白色內容格只顯示一個大路線號。" :
+            kind === "terminus" && shared
+                ? "共享總站：一大格同行顯示，不顯示往／TO。"
+                : kind === "terminus" && oneByOne
+                ? "總站：1×1・只顯示一個大路線號，不顯示往／TO。"
+                : oneByOne ? "手動：1×1・白色內容格只顯示一個大路線號。" :
             kind === "alighting" ? "一大格固定（落客站多路線）。" :
             kind === "alighting-route" && aGrid
                 ? "上格自動格仔（最多 6×3），下格落客字不退讓。" :
@@ -1133,29 +1143,16 @@
                     Object.assign({}, crystalRouteOpts, { padRatio: 0.05 }));
             }
         } else if (single) {
-            /* 總站一條／共享：上格路線、下格往目的地 */
-            var tcLines = ((document.getElementById("signDestTc") || {}).value || "")
-                .split(/\n+/).map(function (l) {
-                    return l.replace(/\s+/g, "").trim();
-                }).filter(Boolean);
-            if (tcLines.length && tcLines[0].indexOf("往") !== 0)
-                tcLines[0] = "往" + tcLines[0];
-            var enLines = ((document.getElementById("signDestEn") || {}).value || "")
-                .split(/\n+/).map(function (l) {
-                    return l.replace(/\s+/g, " ").trim().toUpperCase();
-                }).filter(Boolean);
-            if (enLines.length && !/^TO\s/.test(enLines[0]))
-                enLines[0] = "TO " + enLines[0];
-            drawShared(gy, gh / 2);
-            drawLower(tcLines, enLines, gy + gh / 2, gh / 2,
-                DEST_TC_BASE * MM, DEST_EN_BASE * MM);
+            /* 共享總站：同行路線成格置中，不加往／TO 目的地
+               （Lo 2027-01-01）；右方附加字（如特別班次）保留。 */
+            drawShared(gy, gh);
         } else {
             drawCells(list, gx, gy, gw, gh, cols, rows);
         }
         setGroup("水晶格線");
         ctx.strokeStyle = "#333333"; ctx.lineWidth = 2;
         ctx.strokeRect(gx, gy, gw, gh);
-        if (kind === "alighting-route" || (single && kind === "terminus")) {
+        if (kind === "alighting-route") {
             ctx.beginPath();
             ctx.moveTo(gx, gy + gh / 2); ctx.lineTo(gx + gw, gy + gh / 2);
             ctx.stroke();
@@ -2034,8 +2031,9 @@
        都保持目前款式（Lo 2026-12-31），不用手動轉回水晶。
        水晶現實無寫明巴士站／總站：水晶款收起「總站」，
        一般路線格掣改稱「路線格」（牌面不寫巴士站），落客多／個別
-       保留並以水晶款式顯示。套裝內的總站牌在水晶款照以白色內容格
-       顯示路線及往目的地，不寫總站字眼。 */
+       保留並以水晶款式顯示。套裝內的總站牌在水晶款直接用
+       1×1 大路線號（共享同行置中），不寫總站字眼、不加往／TO
+       目的地（Lo 2027-01-01）。 */
     function setSignKind(kind) {
         var sel = document.getElementById("signType");
         sel.value = kind;
@@ -2362,8 +2360,10 @@
         syncTypeSegmented();
         var dest = document.getElementById("signDestFields");
         /* 總站每行一條多路線圓牌變多格、不繪目的地，欄位收起；
-           同一行逗號共享總站照繪往／TO，欄位顯示（2026-12-30）。 */
-        if (dest) dest.hidden = !(kind === "terminus" &&
+           同一行逗號共享總站經典款照繪往／TO，欄位顯示
+           （2026-12-30）。水晶款總站直接 1×1、不加往／TO，
+           目的地欄位收起（Lo 2027-01-01），資料保留切回經典款照用。 */
+        if (dest) dest.hidden = isCrystal() || !(kind === "terminus" &&
             (routes().length <= 1 || isSharedTerminus()));
         renderOriginChoice();
         var noteField = document.getElementById("signRouteNoteField");
@@ -2375,7 +2375,8 @@
         if (sortRow) sortRow.hidden = kind === "alighting-route" || kind === "alighting" || isOneByOne();
         var gridField = document.getElementById("signGridField");
         if (gridField) gridField.hidden = kind === "alighting-route" ||
-            kind === "alighting" || isSharedTerminus();
+            kind === "alighting" || isSharedTerminus() ||
+            (isCrystal() && kind === "terminus" && routes().length <= 1);
         var label = document.getElementById("signRoutesLabel");
         if (label) label.textContent = kind === "alighting-route" && routes().length > 3
             ? "路線號（每行一條，上格自動格仔顯示）"
