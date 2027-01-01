@@ -58,8 +58,7 @@
       fetch("assets/fares/" + ops[i] + "/" + encodeURIComponent(route) + ".json")
         .then(function (r) { if (!r.ok) throw 0; return r.json(); })
         .then(function (d) {
-          var h = "<p>路線 " + esc(d.route) + "；資料更新：" +
-            esc((d.retrievedAt || "").replace("T", " ").slice(0, 16)) + " UTC" +
+          var h = "<p>路線 " + esc(d.route) +
             (d.stale ? "（上次更新失敗，顯示舊資料）" : "") +
             "<br>" + esc(d.source || "") + "，以官方公布為準。</p>";
           if (d.reports) {

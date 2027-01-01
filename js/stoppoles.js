@@ -230,9 +230,7 @@
                     "港島段部分站柱官方未有月台編號，可改用站名搜尋。";
                 return;
             }
-            var when = data.retrievedAt ? data.retrievedAt.slice(0, 10) : "";
-            var html = '<p class="hint">資料更新日期 ' + esc(when) +
-                "，共 " + Object.keys(data.poles).length + " 支站柱；找到 " +
+            var html = '<p class="hint">共 ' + Object.keys(data.poles).length + " 支站柱；找到 " +
                 hits.length + " 支（最多顯示 30 支）。</p>";
             if (hits.length > 1) {
                 html += '<div class="pole-list">';

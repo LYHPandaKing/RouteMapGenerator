@@ -7,10 +7,10 @@
 <meta name="application-name" content="Waypost">
 <meta name="apple-mobile-web-app-title" content="Waypost">
 <meta property="og:site_name" content="Waypost">
-<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=512">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=512">
-<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=512">
-<link rel="stylesheet" href="style.css?v=512">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=513">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=513">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=513">
+<link rel="stylesheet" href="style.css?v=513">
 <script>
 (function(){var s=null;try{s=localStorage.getItem("rmg-theme")}catch(e){}
 var d=s?s==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -57,8 +57,33 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 <li><a href="https://pages.github.com" target="_blank" rel="noopener">GitHub Pages</a>：網站寄存及每日資料整理排程。</li>
 </ul>
 </section>
+<section class="card">
+<h2>資料更新時間</h2>
+<p class="hint">以下時間為香港時間，只在本頁列出。</p>
+<ul class="credits-list">
+<li>網站更新時間：<span id="siteUpdatedAt">讀取中…</span></li>
+<li>九巴路線及站點快照：<span id="kmbUpdatedAt">讀取中…</span></li>
+<li>站柱／月台編號：<span id="polesUpdatedAt">讀取中…</span></li>
+<li>八達通轉乘及雙向分段收費：<span id="faresUpdatedAt">讀取中…</span></li>
+<li>特別日子自動整理狀態：<span id="specialUpdatedAt">讀取中…</span></li>
+</ul>
+</section>
 <footer><p>非官方工具，與各巴士公司無關。資料只供參考，以官方公布為準。</p></footer>
 </div>
-<script src="js/theme.js?v=426"></script>
+<script>
+(function(){
+"use strict";
+function fmt(v){var d=new Date(v);if(isNaN(d))return "未能讀取";var p={};new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Hong_Kong",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(d).forEach(function(x){p[x.type]=x.value;});return p.year+"-"+p.month+"-"+p.day+" "+p.hour+":"+p.minute;}
+function set(id,v){var e=document.getElementById(id);if(e)e.textContent=v;}
+set("siteUpdatedAt",fmt(document.lastModified));
+function prefix(url){return fetch(url,{cache:"no-cache"}).then(function(r){if(!r.ok)throw 0;if(!r.body||!r.body.getReader)return r.text().then(function(t){return t.slice(0,2048);});var reader=r.body.getReader(),dec=new TextDecoder(),out="";function step(){return reader.read().then(function(x){if(x.done)return out;out+=dec.decode(x.value,{stream:true});if(out.length>=2048){reader.cancel();return out;}return step();});}return step();});}
+function load(id,url,field){prefix(url).then(function(t){var m=t.match(new RegExp('\"'+field+'\"\\s*:\\s*\"([^\"]+)\"'));set(id,m?fmt(m[1]):"未能讀取");}).catch(function(){set(id,"未能讀取");});}
+load("kmbUpdatedAt","assets/kmb-data.json","generatedAt");
+load("polesUpdatedAt","assets/stop-poles.json","retrievedAt");
+load("faresUpdatedAt","assets/fares/index.json","retrievedAt");
+load("specialUpdatedAt","assets/auto-publish-status.json","generatedAt");
+})();
+</script>
+<script src="js/theme.js?v=513"></script>
 </body>
 </html>
