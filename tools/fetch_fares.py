@@ -137,7 +137,13 @@ def kmb_section_notices(routes):
                 failed.add(route)
                 with lock:
                     stats["fail"] += 1
+                    # Circuit breaker: endpoint unreachable from the
+                    # runner must not burn hours; previous section
+                    # fares are preserved and the run fails visibly.
                     if stats["fail"] >= 60 and stats["ok"] == 0:
+                        stats["abort"] = True
+                    elif (stats["ok"] + stats["fail"] >= 200
+                          and stats["fail"] > (stats["ok"] + stats["fail"]) * 0.8):
                         stats["abort"] = True
                 continue
             try:
