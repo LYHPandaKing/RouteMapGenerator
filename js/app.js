@@ -2268,12 +2268,14 @@ function bindEvents() {
         generatePreview();
     };
     $("downloadSvgBtn").addEventListener("click", () => {
-        uiToProject();
-        setEtaOverlay(null);
-        downloadVectorSVG(APP.project, APP.project.routeNo);
-        if (APP.etaData && $("etaOverlayBtn").textContent.includes("關閉"))
-            updateEtaFocus();
-        generatePreview();
+        confirmWaypostDownload(() => {
+            uiToProject();
+            setEtaOverlay(null);
+            downloadVectorSVG(APP.project, APP.project.routeNo);
+            if (APP.etaData && $("etaOverlayBtn").textContent.includes("關閉"))
+                updateEtaFocus();
+            generatePreview();
+        });
     });
     $("shareLinkBtn").addEventListener("click", async () => {
         uiToProject();
@@ -2286,8 +2288,10 @@ function bindEvents() {
             $("shareStatus").textContent = url;
         }
     });
-    $("downloadPngBtn").addEventListener("click", () => downloadClean(() => downloadPNG(APP.project, APP.project.routeNo)));
-    $("downloadPdfBtn").addEventListener("click", () => downloadClean(() => downloadPDF1200(APP.project, APP.project.routeNo)));
+    $("downloadPngBtn").addEventListener("click", () =>
+        confirmWaypostDownload(() => downloadClean(() => downloadPNG(APP.project, APP.project.routeNo))));
+    $("downloadPdfBtn").addEventListener("click", () =>
+        confirmWaypostDownload(() => downloadClean(() => downloadPDF1200(APP.project, APP.project.routeNo))));
 
     $("dbAddBtn").addEventListener("click", () => {
         uiToProject();
@@ -2307,24 +2311,34 @@ function bindEvents() {
             ? `已加入路線 ${APP.project.routeNo} 到資料庫。`
             : `已更新資料庫內的路線 ${APP.project.routeNo}。`);
     });
-    $("dbBatchPngBtn").addEventListener("click", async () => {
+    $("dbBatchPngBtn").addEventListener("click", () => {
         const routes = RouteDatabase.list();
         if (!routes.length) { dbStatus("資料庫是空的。", "error"); return; }
-        dbStatus(`正在匯出 ${routes.length} 條路線…`);
-        await downloadBatchPNG(routes.map(r =>
-            sanitizeProjectData(r, { requireRouteNo: true })).filter(Boolean));
-        dbStatus(`已匯出 ${routes.length} 條路線 PNG。`, "success");
+        confirmWaypostDownload(async () => {
+            dbStatus(`正在匯出 ${routes.length} 條路線…`);
+            await downloadBatchPNG(routes.map(r =>
+                sanitizeProjectData(r, { requireRouteNo: true })).filter(Boolean));
+            dbStatus(`已匯出 ${routes.length} 條路線 PNG。`, "success");
+        });
     });
-    $("dbBatchPdfBtn").addEventListener("click", async () => {
+    $("dbBatchPdfBtn").addEventListener("click", () => {
         const routes = RouteDatabase.list();
         if (!routes.length) { dbStatus("資料庫是空的。", "error"); return; }
-        dbStatus(`正在匯出 ${routes.length} 條路線 PDF…`);
-        await downloadBatchPDF(routes.map(r =>
-            sanitizeProjectData(r, { requireRouteNo: true })).filter(Boolean));
-        dbStatus(`已匯出 ${routes.length} 條路線 PDF。`, "success");
+        confirmWaypostDownload(async () => {
+            dbStatus(`正在匯出 ${routes.length} 條路線 PDF…`);
+            await downloadBatchPDF(routes.map(r =>
+                sanitizeProjectData(r, { requireRouteNo: true })).filter(Boolean));
+            dbStatus(`已匯出 ${routes.length} 條路線 PDF。`, "success");
+        });
     });
     $("dbExportBtn").addEventListener("click", () => {
         uiToProject();
+        if (!RouteDatabase.list().length &&
+            !(APP.project.routeNo && APP.project.outbound.length)) {
+            dbStatus("資料庫是空的，請先加入至少一條路線。", "error");
+            return;
+        }
+        confirmWaypostDownload(() => {
         let saved = true;
         if (APP.project.routeNo && APP.project.outbound.length) {
             try {
@@ -2344,6 +2358,7 @@ function bindEvents() {
             `已匯出資料庫檔案：共 ${exported.routeCount} 條路線，匯出時間 ${exported.exportedAtLocal}。`,
             `資料庫檔案已匯出（共 ${exported.routeCount} 條路線），` +
             "但瀏覽器內的資料庫未能儲存，重新載入後可能回復舊版本；請保留剛匯出的檔案。");
+        });
     });
     $("dbImportBtn").addEventListener("click", () => $("dbImportFile").click());
     $("dbImportFile").addEventListener("change", async e => {

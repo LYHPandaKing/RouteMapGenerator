@@ -2639,10 +2639,14 @@
         }, "image/png");
     }
     document.getElementById("signDownload").addEventListener("click", function () {
-        downloadPng(splitMode ? 0 : null);
+        confirmWaypostDownload(function () { downloadPng(splitMode ? 0 : null); });
     });
     var dlPng2 = document.getElementById("signDownload2");
-    if (dlPng2) dlPng2.addEventListener("click", function () { if (splitMode) downloadPng(1); else downloadAllPdf(); });
+    if (dlPng2) dlPng2.addEventListener("click", function () {
+        confirmWaypostDownload(function () {
+            if (splitMode) downloadPng(1); else downloadAllPdf();
+        });
+    });
     /* 分圖層向量 SVG：錄製繪圖指令，按元素分類群組，文字可編輯 */
     function buildLayeredSVG(sheet) {
         var esc = function (t) {
@@ -2938,10 +2942,14 @@
             signFileBase() + sheetSuffix(sheet) + "-A4.svg");
     }
     document.getElementById("signDownloadSvg").addEventListener("click", function () {
-        downloadSvg(splitMode ? 0 : null);
+        confirmWaypostDownload(function () { downloadSvg(splitMode ? 0 : null); });
     });
     var dlSvg2 = document.getElementById("signDownloadSvg2");
-    if (dlSvg2) dlSvg2.addEventListener("click", function () { if (splitMode) downloadSvg(1); else downloadAllZip("svg"); });
+    if (dlSvg2) dlSvg2.addEventListener("click", function () {
+        confirmWaypostDownload(function () {
+            if (splitMode) downloadSvg(1); else downloadAllZip("svg");
+        });
+    });
     /* A4 PDF：滿版 210×297mm，600 dpi 分條嵌入（同路線圖做法） */
     /* 套裝全部下載：逐張載入繪製，分拆牌展開兩頁，完成還原目前一張 */
     function checkedUnits() {
@@ -3152,11 +3160,13 @@
         });
     }
     document.getElementById("signDownloadPdf").addEventListener("click", function () {
-        downloadPdf(splitMode ? 0 : null);
+        confirmWaypostDownload(function () { downloadPdf(splitMode ? 0 : null); });
     });
     var dlPdf2 = document.getElementById("signDownloadPdf2");
     if (dlPdf2) dlPdf2.addEventListener("click", function () {
-        if (splitMode) downloadPdf(1); else downloadAllZip("png");
+        confirmWaypostDownload(function () {
+            if (splitMode) downloadPdf(1); else downloadAllZip("png");
+        });
     });
     loadRouteColors();
     fetch("assets/dest-corridors.json", { cache: "no-cache" })

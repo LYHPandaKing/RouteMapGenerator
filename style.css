@@ -227,7 +227,7 @@ header { position: relative; }
 @media (max-width:480px) { #voicePlayers .voice-row { grid-template-columns:minmax(0,32%) repeat(3,minmax(0,1fr)); gap:6px; } }
 
 /* 報站同意提示：置中彈出，避免提示只出現在頁面下方 */
-.voice-consent-dialog {
+.voice-consent-dialog, .download-consent-dialog {
     width: min(420px, calc(100vw - 32px));
     max-width: calc(100vw - 32px);
     border: 1px solid var(--border);
@@ -238,10 +238,12 @@ header { position: relative; }
     box-shadow: 0 18px 48px rgba(0,0,0,.28);
 }
 dialog::backdrop { background: rgba(0,0,0,.45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-.voice-consent-dialog h3 { margin: 0 0 10px; font-size: 18px; }
-.voice-consent-dialog p { margin: 0 0 18px; line-height: 1.6; }
-.voice-consent-dialog .row { justify-content: flex-end; flex-wrap: wrap; }
-.voice-consent-dialog button { flex: 1 1 140px; }
+.voice-consent-dialog h3, .download-consent-dialog h3 { margin: 0 0 10px; font-size: 18px; }
+.voice-consent-dialog p, .download-consent-dialog p { margin: 0 0 12px; line-height: 1.6; }
+.voice-consent-dialog .row, .download-consent-dialog .row { justify-content: flex-end; flex-wrap: wrap; }
+.voice-consent-dialog button, .download-consent-dialog button { flex: 1 1 140px; }
+
+.download-consent-dialog .download-consent-once { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
 
 /* 模型下載進度固定高度，更新文字時畫面不跳動 */
 #cloneModels .clone-progress { display:block; width:100%; height:18px; margin:8px 0 4px; }
