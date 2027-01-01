@@ -12,7 +12,8 @@ Sources (public operator pages/APIs, fetched once daily, throttled):
 Output: assets/fares/{kmb,ctb,joint,nlb}/<route>.json + assets/fares/index.json
 Empty arrays mean "no record found in source", never "no concession".
 """
-import json, os, re, sys, time, urllib.request, urllib.error
+import json, os, re, sys, threading, time, urllib.request, urllib.error
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 
@@ -21,6 +22,18 @@ OUT = os.path.join(ROOT, "assets", "fares")
 UA = "RouteMapGenerator-Fares/1.0 (+https://lyhpandaking.github.io/RouteMapGenerator/)"
 NOW = datetime.now(timezone.utc).isoformat(timespec="seconds")
 STOP = {"flag": False}
+# Global request rate cap (2/s) with a few parallel workers: sequential
+# fetching of KMB notices + Citybus fares exceeded the 4h job timeout.
+_RATE_LOCK = threading.Lock()
+_RATE_NEXT = [0.0]
+def _rate_wait():
+    with _RATE_LOCK:
+        now = time.monotonic()
+        start = max(now, _RATE_NEXT[0])
+        _RATE_NEXT[0] = start + 0.5
+    delay = start - now
+    if delay > 0:
+        time.sleep(delay)
 
 def fetch(url, timeout=60, attempts=8):
     if STOP["flag"]:
@@ -30,6 +43,7 @@ def fetch(url, timeout=60, attempts=8):
     os.close(fd); os.unlink(path)
     try:
         for attempt in range(attempts):
+            _rate_wait()
             r = subprocess.run(["curl", "-sS", "-L", "-C", "-", "--max-time", str(timeout),
                                 "-A", UA, "-o", path, "-w", "%{http_code}", url],
                                capture_output=True)
@@ -104,110 +118,114 @@ class TextGrab(HTMLParser):
 
 def kmb_section_notices(routes):
     """Per route/bound announcement scan; returns {route: [notices]}."""
-    out, seen_docs, failed, consecutive_failures = {}, {}, set(), 0
-    for route in routes:
-        if consecutive_failures >= 10:
-            print("notice scan circuit breaker after 10 consecutive failures", file=sys.stderr)
-            failed.update(routes[routes.index(route):]); break
-        if STOP["flag"]:
-            break
-        for bound in (1, 2):
-            if STOP["flag"]:
-                break
-            url = ("https://search.kmb.hk/KMBWebSite/Function/FunctionRequest.ashx"
-                   f"?action=getAnnounce&route={route}&bound={bound}")
-            try:
-                raw = fetch(url, timeout=15, attempts=2).decode("utf-8", "replace")
-                consecutive_failures = 0
-            except Exception as e:
-                print("notice list fail", route, bound, e, file=sys.stderr)
-                failed.add(route); consecutive_failures += 1; continue
-            time.sleep(0.6)
-            try:
-                notices = json.loads(raw).get("data", [])
-            except Exception:
-                notices = []
-            for notice in notices:
-                title = " ".join(str(notice.get(k, "")) for k in
-                                 ("kpi_title_chi", "kpi_title", "kpi_referenceno"))
-                if not re.search(r"分段收費|section\s*fare|SECTIONFARE", title, re.I):
+    out, seen_docs, failed = {}, {}, set()
+    lock = threading.Lock()
+    stats = {"ok": 0, "fail": 0, "abort": False}
+    def scan(route):
+        if stats["abort"]:
+            failed.add(route); return
+            for bound in (1, 2):
+                if STOP["flag"]:
+                    break
+                url = ("https://search.kmb.hk/KMBWebSite/Function/FunctionRequest.ashx"
+                       f"?action=getAnnounce&route={route}&bound={bound}")
+                try:
+                    raw = fetch(url, timeout=10, attempts=1).decode("utf-8", "replace")
+                    with lock: stats["ok"] += 1
+                except Exception as e:
+                    print("notice list fail", route, bound, e, file=sys.stderr)
+                    failed.add(route)
+                    with lock:
+                        stats["fail"] += 1
+                        if stats["fail"] >= 60 and stats["ok"] == 0:
+                            stats["abort"] = True
                     continue
-                fname = str(notice.get("kpi_noticeimageurl", "")).strip()
-                if not re.fullmatch(r"[\w.\-]+", fname):
-                    continue
-                if fname not in seen_docs:
-                    doc_url = f"https://search.kmb.hk/kmbwebsite/AnnouncementPicture.ashx?url={fname}"
-                    try:
-                        body = fetch(doc_url, timeout=20, attempts=2)
-                    except Exception as e:
-                        print("notice doc fail", fname, e, file=sys.stderr); failed.add(route); continue
-                    time.sleep(0.6)
-                    if body[:4] == b"%PDF":
-                        seen_docs[fname] = ("", doc_url)
-                    else:
-                        g = TextGrab(); g.feed(body.decode("utf-8", "replace"))
-                        seen_docs[fname] = (" ".join(g.parts), doc_url)
-                text, doc_url = seen_docs[fname]
-                if text and not re.search(r"落車.{0,30}(重新確認|再次|再拍|確認)|re-?validate|tap again|confirm.*alight", text, re.I):
-                    continue
-                fares = sorted(set(re.findall(r"\$\s?(\d+\.\d)", text))) if text else []
-                readers = []
-                if text:
-                    mm = re.search(r"拍卡機位置\s*(.{0,1200}?)(?:\$\s?\d|乘客須|Passengers)", text, re.S)
-                    if mm:
-                        readers = [x.strip() for x in re.split(r"[\n、，,；;]", mm.group(1))
-                                   if 2 < len(x.strip()) < 60 and "分段收費" not in x][:20]
-                record = {
-                    "operator": "kmb", "bound": bound, "kind": "twoWaySectionFare",
-                    "fareText": ("$" + "/$".join(fares)) if fares else "",
-                    "from": None, "to": None,
-                    "readerLocations": readers, "sourceUrl": doc_url,
-                }
-                if record not in out.setdefault(route, []):
-                    out[route].append(record)
+                try:
+                    notices = json.loads(raw).get("data", [])
+                except Exception:
+                    notices = []
+                for notice in notices:
+                    title = " ".join(str(notice.get(k, "")) for k in
+                                     ("kpi_title_chi", "kpi_title", "kpi_referenceno"))
+                    if not re.search(r"分段收費|section\s*fare|SECTIONFARE", title, re.I):
+                        continue
+                    fname = str(notice.get("kpi_noticeimageurl", "")).strip()
+                    if not re.fullmatch(r"[\w.\-]+", fname):
+                        continue
+                    if fname not in seen_docs:
+                        doc_url = f"https://search.kmb.hk/kmbwebsite/AnnouncementPicture.ashx?url={fname}"
+                        try:
+                            body = fetch(doc_url, timeout=20, attempts=2)
+                        except Exception as e:
+                            print("notice doc fail", fname, e, file=sys.stderr); failed.add(route); continue
+                        if body[:4] == b"%PDF":
+                            seen_docs[fname] = ("", doc_url)
+                        else:
+                            g = TextGrab(); g.feed(body.decode("utf-8", "replace"))
+                            seen_docs[fname] = (" ".join(g.parts), doc_url)
+                    text, doc_url = seen_docs[fname]
+                    if text and not re.search(r"落車.{0,30}(重新確認|再次|再拍|確認)|re-?validate|tap again|confirm.*alight", text, re.I):
+                        continue
+                    fares = sorted(set(re.findall(r"\$\s?(\d+\.\d)", text))) if text else []
+                    readers = []
+                    if text:
+                        mm = re.search(r"拍卡機位置\s*(.{0,1200}?)(?:\$\s?\d|乘客須|Passengers)", text, re.S)
+                        if mm:
+                            readers = [x.strip() for x in re.split(r"[\n、，,；;]", mm.group(1))
+                                       if 2 < len(x.strip()) < 60 and "分段收費" not in x][:20]
+                    record = {
+                        "operator": "kmb", "bound": bound, "kind": "twoWaySectionFare",
+                        "fareText": ("$" + "/$".join(fares)) if fares else "",
+                        "from": None, "to": None,
+                        "readerLocations": readers, "sourceUrl": doc_url,
+                    }
+                    if record not in out.setdefault(route, []):
+                        out[route].append(record)
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        list(ex.map(scan, routes))
     return out, failed
 
 def citybus(routes):
     inter, section = {}, {}
     bbi_failed, fare_failed = set(), set()
-    for route in routes:
-        if STOP["flag"]:
-            break
-        try:
-            data = fetch_json(f"https://www.citybus.com.hk/concessionApi/public/bbi/api/v1/route/tc/{route}")
-            groups = data.values() if isinstance(data, dict) else data
-            for g in groups:
-                if not isinstance(g, dict):
-                    continue
-                for r in g.get("ir", []):
-                    inter.setdefault(route, []).append({
-                        "operator": "ctb",
-                        "firstDest": g.get("direction", ""),
-                        "secondRoute": (r.get("route") or "").strip(),
-                        "secondDest": r.get("direction", ""),
-                        "interchangeStop": r.get("stopName", ""),
-                        "timeLimitMinutes": int(r["timeLimit"]) if str(r.get("timeLimit", "")).isdigit() else None,
-                        "discountText": ("減 $" + str(r["discountAmount"]["adult"]))
-                            if (r.get("discountAmount") or {}).get("adult") else r.get("discount", ""),
-                        "remarks": [r["remark"]] if r.get("remark") else [],
-                    })
-        except Exception as e:
-            print("ctb bbi fail", route, e, file=sys.stderr)
-            bbi_failed.add(route)
-        time.sleep(0.8)
-        if STOP["flag"]:
-            break
-        try:
-            data = fetch_json(f"https://www.citybus.com.hk/app/newfare/data/{route}.json")
-            rows = data if isinstance(data, list) else data.get(route, data.get("data", []))
-            for r in rows if isinstance(rows, list) else []:
-                if str(r.get("two_way", "")).lower() == "true":
-                    section.setdefault(route, []).append({
-                        "operator": "ctb", "kind": "twoWaySectionFare", "fareText": "$" + str(r.get("fare", "")), "desc": r.get("route_desc_zh", ""), "from": None, "to": None})
-        except Exception as e:
-            print("ctb fare fail", route, e, file=sys.stderr)
-            fare_failed.add(route)
-        time.sleep(0.8)
+    def one(route):
+            if STOP["flag"]:
+                return
+            try:
+                data = fetch_json(f"https://www.citybus.com.hk/concessionApi/public/bbi/api/v1/route/tc/{route}")
+                groups = data.values() if isinstance(data, dict) else data
+                for g in groups:
+                    if not isinstance(g, dict):
+                        continue
+                    for r in g.get("ir", []):
+                        inter.setdefault(route, []).append({
+                            "operator": "ctb",
+                            "firstDest": g.get("direction", ""),
+                            "secondRoute": (r.get("route") or "").strip(),
+                            "secondDest": r.get("direction", ""),
+                            "interchangeStop": r.get("stopName", ""),
+                            "timeLimitMinutes": int(r["timeLimit"]) if str(r.get("timeLimit", "")).isdigit() else None,
+                            "discountText": ("減 $" + str(r["discountAmount"]["adult"]))
+                                if (r.get("discountAmount") or {}).get("adult") else r.get("discount", ""),
+                            "remarks": [r["remark"]] if r.get("remark") else [],
+                        })
+            except Exception as e:
+                print("ctb bbi fail", route, e, file=sys.stderr)
+                bbi_failed.add(route)
+            if STOP["flag"]:
+                return
+            try:
+                data = fetch_json(f"https://www.citybus.com.hk/app/newfare/data/{route}.json")
+                rows = data if isinstance(data, list) else data.get(route, data.get("data", []))
+                for r in rows if isinstance(rows, list) else []:
+                    if str(r.get("two_way", "")).lower() == "true":
+                        section.setdefault(route, []).append({
+                            "operator": "ctb", "kind": "twoWaySectionFare", "fareText": "$" + str(r.get("fare", "")), "desc": r.get("route_desc_zh", ""), "from": None, "to": None})
+            except Exception as e:
+                print("ctb fare fail", route, e, file=sys.stderr)
+                fare_failed.add(route)
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        list(ex.map(one, routes))
     return inter, section, bbi_failed, fare_failed
 
 def main():
