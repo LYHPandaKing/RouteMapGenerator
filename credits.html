@@ -7,10 +7,10 @@
 <meta name="application-name" content="Waypost">
 <meta name="apple-mobile-web-app-title" content="Waypost">
 <meta property="og:site_name" content="Waypost">
-<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=519">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=519">
-<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=519">
-<link rel="stylesheet" href="style.css?v=519">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=520">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=520">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=520">
+<link rel="stylesheet" href="style.css?v=520">
 <script>
 (function(){var s=null;try{s=localStorage.getItem("rmg-theme")}catch(e){}
 var d=s?s==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -91,6 +91,6 @@ load("specialUpdatedAt","assets/auto-publish-status.json","generatedAt");
 fetch("assets/snapshot-manifest.json",{cache:"no-cache"}).then(function(r){return r.ok?r.json():null;}).then(function(m){var parts=(m&&m.parts)||{};function show(id,key){var e=parts[key];set(id,e&&e.generatedAt?fmt(e.generatedAt):"未能讀取");}show("nlbUpdatedAt","nlb");show("mtrUpdatedAt","mtr");show("ctbUpdatedAt","ctb");show("gtfsUpdatedAt","gtfs");var g=["gmb-hki","gmb-kln","gmb-nt"].map(function(k){return parts[k]&&parts[k].generatedAt;}).filter(Boolean).sort();set("gmbUpdatedAt",g.length?fmt(g[0]):"未能讀取");}).catch(function(){["nlbUpdatedAt","mtrUpdatedAt","ctbUpdatedAt","gtfsUpdatedAt","gmbUpdatedAt"].forEach(function(id){set(id,"未能讀取");});});
 })();
 </script>
-<script src="js/theme.js?v=519"></script>
-<script src="js/led.js?v=519"></script><script src="js/stickers.js?v=519"></script></body>
+<script src="js/theme.js?v=520"></script>
+</body>
 </html>
