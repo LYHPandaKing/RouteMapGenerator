@@ -16,6 +16,70 @@ function downloadBlob(blob, filename) {
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
+/* 下載檔案來源標示：只加入檔名及 metadata，不改圖面。 */
+const WAYPOST_UNOFFICIAL_NOTICE =
+    "Waypost 非官方生成，與各巴士公司無關，未獲相關公司授權、認可或背書；資料只供參考，以官方公布為準。未經授權不要當作公司正式告示張貼。";
+const WAYPOST_README =
+    "Waypost 非官方生成\n\n" + WAYPOST_UNOFFICIAL_NOTICE + "\n";
+function waypostUnofficialFileName(name) {
+    return name.startsWith("waypost-unofficial-")
+        ? name : "waypost-unofficial-" + name;
+}
+async function addPngMetadata(blob, title) {
+    try {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+        if (bytes.length < 33 ||
+            signature.some((value, i) => bytes[i] !== value) ||
+            String.fromCharCode(...bytes.slice(12, 16)) !== "IHDR")
+            return blob;
+        const encoder = new TextEncoder();
+        const chunk = (keyword, text) => {
+            const data = [...encoder.encode(keyword), 0, 0, 0, 0, 0,
+                ...encoder.encode(text)];
+            const type = encoder.encode("iTXt");
+            const length = data.length;
+            const out = new Uint8Array(12 + length);
+            out.set([(length >>> 24) & 255, (length >>> 16) & 255,
+                (length >>> 8) & 255, length & 255], 0);
+            out.set(type, 4);
+            out.set(data, 8);
+            const crc = crc32(new Uint8Array([...type, ...data]));
+            out.set([(crc >>> 24) & 255, (crc >>> 16) & 255,
+                (crc >>> 8) & 255, crc & 255], 8 + length);
+            return out;
+        };
+        const metadata = [
+            chunk("Title", title),
+            chunk("Author", "Waypost"),
+            chunk("Description", WAYPOST_UNOFFICIAL_NOTICE)
+        ];
+        return new Blob([bytes.slice(0, 33), ...metadata, bytes.slice(33)],
+            { type: "image/png" });
+    } catch (err) {
+        return blob;
+    }
+}
+function pdfInfoObject(title) {
+    const hex = text => {
+        let out = "FEFF";
+        for (let i = 0; i < text.length; i++)
+            out += text.charCodeAt(i).toString(16).padStart(4, "0").toUpperCase();
+        return "<" + out + ">";
+    };
+    return "<< /Title " + hex(title) + " /Author " + hex("Waypost") +
+        " /Creator " + hex("Waypost") + " /Subject " +
+        hex(WAYPOST_UNOFFICIAL_NOTICE) + " /Keywords " +
+        hex("Waypost, unofficial, 非官方") + " >>";
+}
+function svgMetadata(title) {
+    const esc = text => String(text).replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return "<title>" + esc(title) + "</title>\n<desc>" +
+        esc(WAYPOST_UNOFFICIAL_NOTICE) + "</desc>\n<metadata>" +
+        esc(WAYPOST_UNOFFICIAL_NOTICE) + "</metadata>\n";
+}
+
 function downloadPNG(project, routeNo) {
     /* 尺寸維持 954×1320：4 倍超取樣重繪再高質縮小，
        文字同標誌邊緣最清晰 */
@@ -27,9 +91,11 @@ function downloadPNG(project, routeNo) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(big, 0, 0, page.width, page.height);
-    canvas.toBlob(blob => {
-        if (blob) downloadBlob(blob,
-            `kmb-${routeNo || "route"}-${page.width}x${page.height}.png`);
+    canvas.toBlob(async blob => {
+        if (blob) downloadBlob(await addPngMetadata(blob,
+            `Waypost 非官方路線圖 ${routeNo || ""}`.trim()),
+            waypostUnofficialFileName(
+                `route-${routeNo || "route"}-${page.width}x${page.height}.png`));
     }, "image/png");
 }
 
@@ -83,17 +149,18 @@ function downloadPDF(canvas, routeNo) {
         push("\nendstream");
     });
     object(5, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+    object(6, pdfInfoObject(`Waypost 非官方路線圖 ${routeNo || ""}`.trim()));
 
     const xrefPos = length;
-    let xref = "xref\n0 6\n0000000000 65535 f \n";
-    for (let i = 1; i <= 5; i++) {
+    let xref = "xref\n0 7\n0000000000 65535 f \n";
+    for (let i = 1; i <= 6; i++) {
         xref += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
     }
     push(xref);
-    push(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+    push(`trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
 
     const blob = new Blob(parts, { type: "application/pdf" });
-    downloadBlob(blob, `kmb-${routeNo || "route"}-A4.pdf`);
+    downloadBlob(blob, waypostUnofficialFileName(`route-${routeNo || "route"}-A4.pdf`));
 }
 
 /* 高解像：以倍率重繪後匯出 */
@@ -220,9 +287,9 @@ function downloadVectorSVG(project, routeNo) {
     drawRouteMap(ctx, project);
     const body = [...groups.entries()].map(([name, els]) =>
         `<g id="${esc(name)}">\n${els.join("\n")}\n</g>`).join("\n");
-    const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${routeMapPage(project).width}" height="${routeMapPage(project).height}" viewBox="0 0 ${routeMapPage(project).width} ${routeMapPage(project).height}">\n${body}\n</svg>`;
+    const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${routeMapPage(project).width}" height="${routeMapPage(project).height}" viewBox="0 0 ${routeMapPage(project).width} ${routeMapPage(project).height}">\n${svgMetadata(`Waypost 非官方路線圖 ${routeNo || ""}`.trim())}${body}\n</svg>`;
     downloadBlob(new Blob([svg], { type: "image/svg+xml" }),
-        `kmb-${routeNo || "route"}.svg`);
+        waypostUnofficialFileName(`route-${routeNo || "route"}.svg`));
 }
 
 /* 600 dpi A4 PDF：手機可解的最高實用解像，分條嵌入避免空白 */
@@ -279,18 +346,21 @@ function makePDFBlob(project) {
         push(tile.bytes); push("\nendstream");
     }));
     object(contentObj, `<< /Length ${content.length} >>\nstream\n${content}endstream`);
-    const total = contentObj + 1;
+    const infoObj = contentObj + 1;
+    object(infoObj, pdfInfoObject(
+        `Waypost 非官方路線圖 ${project.routeNo || ""}`.trim()));
+    const total = infoObj + 1;
     const xrefPos = length;
     let xref = `xref\n0 ${total}\n0000000000 65535 f \n`;
     for (let i = 1; i < total; i++)
         xref += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
     push(xref);
-    push(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+    push(`trailer\n<< /Size ${total} /Root 1 0 R /Info ${infoObj} 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
     return new Blob(parts, { type: "application/pdf" });
 }
 function downloadPDF1200(project, routeNo) {
     downloadBlob(makePDFBlob(project),
-        `kmb-${routeNo || "route"}-A4-600dpi.pdf`);
+        waypostUnofficialFileName(`route-${routeNo || "route"}-A4-600dpi.pdf`));
 }
 
 /* 批次匯出：資料庫全部路線 PNG 打包 ZIP（store 無壓縮） */
@@ -329,10 +399,10 @@ function batchFileName(project, index, suffix, used) {
                 project.nightCrystal.direction, "outbound").toLowerCase())
         : "";
     const seq = String(index + 1).padStart(3, "0");
-    let name = `${company}-${routeNo}-${layout}${ncDir}-${seq}${suffix}`;
+    let name = `waypost-unofficial-${company}-${routeNo}-${layout}${ncDir}-${seq}${suffix}`;
     let extra = 2;
     while (used.has(name.toLowerCase())) {
-        name = `${company}-${routeNo}-${layout}${ncDir}-${seq}-${extra}${suffix}`;
+        name = `waypost-unofficial-${company}-${routeNo}-${layout}${ncDir}-${seq}-${extra}${suffix}`;
         extra++;
     }
     used.add(name.toLowerCase());
@@ -413,11 +483,16 @@ async function downloadBatchPNG(projects) {
             ctx.drawImage(big, 0, 0, page.width, page.height);
             const blob = await new Promise(r =>
                 canvas.toBlob(r, "image/png"));
-            return new Uint8Array(await blob.arrayBuffer());
+            const marked = await addPngMetadata(blob,
+                `Waypost 非官方路線圖 ${project.routeNo || ""}`.trim());
+            return new Uint8Array(await marked.arrayBuffer());
         });
-    downloadBlob(makeZip(files), "route-maps-png.zip");
+    downloadBlob(makeZip(files), "waypost-unofficial-route-maps-png.zip");
 }
 function makeZip(files) {
+    if (!files.some(f => f.name === "README-waypost-unofficial.txt"))
+        files = [{ name: "README-waypost-unofficial.txt",
+            bytes: new TextEncoder().encode(WAYPOST_README) }, ...files];
     const enc = new TextEncoder();
     const parts = [], central = [];
     let offset = 0;
@@ -460,5 +535,5 @@ async function downloadBatchPDF(projects) {
     const files = await renderBatchFiles(projects, "-A4-600dpi.pdf",
         async project => new Uint8Array(
             await makePDFBlob(project).arrayBuffer()));
-    downloadBlob(makeZip(files), "route-maps-pdf.zip");
+    downloadBlob(makeZip(files), "waypost-unofficial-route-maps-pdf.zip");
 }

@@ -2522,10 +2522,66 @@
     });
     /* 下載：PNG（300 dpi）／分圖層 SVG／A4 PDF（600 dpi），
        檔名按站柱編號，其次中文站名，其次路線號。 */
+    /* 下載檔案來源標示：只加入檔名及 metadata，不改圖面。 */
+    var WAYPOST_UNOFFICIAL_NOTICE =
+        "Waypost 非官方生成，與各巴士公司無關，未獲相關公司授權、認可或背書；資料只供參考，以官方公布為準。未經授權不要當作公司正式告示張貼。";
+    function addPngMetadata(blob, title) {
+        return blob.arrayBuffer().then(function (buffer) {
+            var bytes = new Uint8Array(buffer);
+            var signature = [137, 80, 78, 71, 13, 10, 26, 10];
+            if (bytes.length < 33 || signature.some(function (value, i) {
+                return bytes[i] !== value;
+            }) || String.fromCharCode.apply(null, bytes.slice(12, 16)) !== "IHDR")
+                return blob;
+            var encoder = new TextEncoder();
+            function chunk(keyword, text) {
+                var data = Array.from(encoder.encode(keyword))
+                    .concat([0, 0, 0, 0, 0], Array.from(encoder.encode(text)));
+                var type = encoder.encode("iTXt");
+                var out = new Uint8Array(12 + data.length);
+                out.set([(data.length >>> 24) & 255,
+                    (data.length >>> 16) & 255, (data.length >>> 8) & 255,
+                    data.length & 255], 0);
+                out.set(type, 4);
+                out.set(data, 8);
+                var crc = crc32(new Uint8Array(
+                    Array.from(type).concat(data)));
+                out.set([(crc >>> 24) & 255, (crc >>> 16) & 255,
+                    (crc >>> 8) & 255, crc & 255], 8 + data.length);
+                return out;
+            }
+            return new Blob([bytes.slice(0, 33),
+                chunk("Title", title), chunk("Author", "Waypost"),
+                chunk("Description", WAYPOST_UNOFFICIAL_NOTICE),
+                bytes.slice(33)], { type: "image/png" });
+        }).catch(function () { return blob; });
+    }
+    function pdfInfoObject(title) {
+        function hex(text) {
+            var out = "FEFF";
+            for (var i = 0; i < text.length; i++)
+                out += text.charCodeAt(i).toString(16)
+                    .padStart(4, "0").toUpperCase();
+            return "<" + out + ">";
+        }
+        return "<< /Title " + hex(title) + " /Author " + hex("Waypost") +
+            " /Creator " + hex("Waypost") + " /Subject " +
+            hex(WAYPOST_UNOFFICIAL_NOTICE) + " /Keywords " +
+            hex("Waypost, unofficial, 非官方") + " >>";
+    }
+    function svgMetadata(title) {
+        function esc(text) {
+            return String(text).replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+        return "<title>" + esc(title) + "</title>\n<desc>" +
+            esc(WAYPOST_UNOFFICIAL_NOTICE) + "</desc>\n<metadata>" +
+            esc(WAYPOST_UNOFFICIAL_NOTICE) + "</metadata>\n";
+    }
     function signFileBase() {
         var raw = val("signPole").trim() || val("signTc").trim() ||
             routes().join("-") || "manual";
-        return "stop-sign-" + raw.replace(/[\\/:*?"<>|\s]+/g, "-") +
+        return "waypost-unofficial-stop-sign-" + raw.replace(/[\\/:*?"<>|\s]+/g, "-") +
             (isCrystal() ? "-crystal" : "");
     }
     function downloadBlob(blob, filename) {
@@ -2554,8 +2610,11 @@
     }
     function downloadPng(sheet) {
         renderScaled(2, sheet).toBlob(function (blob) {
-            if (blob) downloadBlob(blob,
-                signFileBase() + sheetSuffix(sheet) + "-A4-300dpi.png");
+            if (!blob) return;
+            addPngMetadata(blob, "Waypost 非官方站牌").then(function (marked) {
+                downloadBlob(marked,
+                    signFileBase() + sheetSuffix(sheet) + "-A4-300dpi.png");
+            });
         }, "image/png");
     }
     document.getElementById("signDownload").addEventListener("click", function () {
@@ -2829,6 +2888,7 @@
         return '<?xml version="1.0" encoding="UTF-8"?>\n' +
             '<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" ' +
             'viewBox="0 0 ' + W + " " + H + '">\n' +
+            svgMetadata("Waypost 非官方站牌") +
             (defs.length ? "<defs>\n" + defs.map(function (d) {
                 if (typeof d === "string") return d;
                 return '<linearGradient id="' + d.id +
@@ -2942,13 +3002,16 @@
             object(base + 1 + tiles, "<< /Length " + page.content.length +
                 " >>\nstream\n" + page.content + "endstream");
         });
-        var total = 3 + pages.length * per, xrefPos = length;
+        var infoObj = 3 + pages.length * per;
+        object(infoObj, pdfInfoObject("Waypost 非官方站牌"));
+        var total = infoObj + 1, xrefPos = length;
         var xref = "xref\n0 " + total + "\n0000000000 65535 f \n";
         for (var i = 1; i < total; i++) {
             xref += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
         }
         push(xref);
-        push("trailer\n<< /Size " + total + " /Root 1 0 R >>\nstartxref\n" +
+        push("trailer\n<< /Size " + total + " /Root 1 0 R /Info " + infoObj +
+            " 0 R >>\nstartxref\n" +
             xrefPos + "\n%%EOF");
         return new Blob(parts, { type: "application/pdf" });
     }
@@ -2985,6 +3048,12 @@
         return (crc ^ 0xFFFFFFFF) >>> 0;
     }
     function makeZipBlob(files) {
+        if (!files.some(function (f) {
+            return f.name === "README-waypost-unofficial.txt";
+        })) files = [{ name: "README-waypost-unofficial.txt",
+            bytes: new TextEncoder().encode(
+                "Waypost 非官方生成\n\n" + WAYPOST_UNOFFICIAL_NOTICE + "\n")
+        }].concat(files);
         var encoder = new TextEncoder(), parts = [], central = [], offset = 0;
         function u16(v) { return new Uint8Array([v & 255, (v >> 8) & 255]); }
         function u32(v) {
@@ -3029,7 +3098,10 @@
             });
             return new Promise(function (resolve) {
                 canvasEl.toBlob(function (blob) {
-                    blob.arrayBuffer().then(function (buf) {
+                    addPngMetadata(blob, "Waypost 非官方站牌")
+                        .then(function (marked) {
+                            return marked.arrayBuffer();
+                        }).then(function (buf) {
                         resolve({ name: unitFileName(u, "png"),
                             bytes: new Uint8Array(buf) });
                     });

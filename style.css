@@ -493,7 +493,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); backdrop-filter: blur(6px); -web
  .special-search-label input{padding:8px 10px;font-size:16px}
  .special-row-main{min-height:56px;padding:6px 9px;gap:9px}.special-row-left{flex-basis:82px}
  .special-route-no{font-size:19px}.special-route-name{font-size:14px}
- .special-header .subtitle{display:none}
+ .special-header .subtitle{display:block;font-size:12.5px;line-height:1.35;margin-top:2px}
 }
 
 

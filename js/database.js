@@ -509,6 +509,9 @@ const RouteDatabase = (() => {
         const payload = {
             format: FORMAT,
             version: VERSION,
+            source: "Waypost",
+            unofficial: true,
+            disclaimer: "Waypost 非官方生成，與各巴士公司無關，未獲相關公司授權、認可或背書；資料只供參考，以官方公布為準。未經授權不要當作公司正式告示張貼。",
             exportedAt,
             exportedAtLocal,
             routeCount: cleanRoutes.length,
@@ -518,7 +521,7 @@ const RouteDatabase = (() => {
             { type: "application/json" });
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
-        a.download = "kmb-route-maps.json";
+        a.download = "waypost-unofficial-route-maps.json";
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
         return { exportedAt, exportedAtLocal, routeCount: cleanRoutes.length };
