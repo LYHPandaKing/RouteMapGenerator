@@ -490,3 +490,5 @@ dialog::backdrop { background: rgba(0,0,0,.45); backdrop-filter: blur(6px); -web
  .special-header .subtitle{display:none}
 }
 
+
+.special-quarantine{flex:none;max-height:22dvh;overflow-y:auto;margin-top:10px;padding:10px 12px;border:1px dashed #b02a2a;border-radius:9px;color:var(--muted);font-size:13px;line-height:1.6}.special-quarantine strong{color:#b02a2a}.special-quarantine a{color:#b02a2a;font-weight:700}

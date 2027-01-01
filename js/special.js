@@ -63,23 +63,36 @@ function render(){
 }
 async function load(){
  try{
-  const index=await fetch("assets/special-days.json?v=487").then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
+  const index=await fetch("assets/special-days.json?v=489").then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
   events=index.events||[];if(!events.some(e=>e.id===eventId))eventId=events[0]?.id||"";
   items=[];
   for(const event of events)for(const c of event.collections){
-   const data=await fetch(c.file+"?v=487").then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
+   const data=await fetch(c.file+"?v=489").then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
    for(const route of data.routes||[]){
     const dirs=route.directions||[];
     const names=[...new Set(dirs.map(d=>`${d.orig_tc||""} → ${d.dest_tc||""}`))].join("；");
     const refs=[...new Set(dirs.map(d=>d.notice?.ref).filter(Boolean))];
-    const notice=[...new Set(dirs.map(d=>d.notice).filter(Boolean).map(n=>`${n.service}`+(n.fare!=null?`・全程 $${Number(n.fare).toFixed(1)}`:"")))].join("；");
+    const notice=[...new Set(dirs.map(d=>d.notice).filter(Boolean).map(n=>`${n.service}`+(n.fare!=null?`・全程 $${Number(n.fare).toFixed(1)}`:"")+(n.ref?`・來源 ${n.ref}`:"")))].join("；");
     const stops=dirs.flatMap(d=>(d.stops||[]).flatMap(s=>[s[1],s[2]])).join(" ");
     items.push({eventId:event.id,company:route.company,route:String(route.route),type:c.type,collectionId:c.id,names,notice,refs,
       search:`${route.route} ${COMPANY[route.company]||""} ${names} ${stops} ${refs.join(" ")}`.toUpperCase()});
    }
   }
-  render();if(matchMedia("(min-width:901px)").matches)search.focus();
+  render();loadQuarantine();if(matchMedia("(min-width:901px)").matches)search.focus();
  }catch(e){status.textContent="未能載入特別日子紀錄，請稍後重新整理。";status.classList.add("status-error")}
+}
+async function loadQuarantine(){
+ try{
+  const st=await fetch("assets/auto-publish-status.json?v=489").then(r=>r.ok?r.json():null);
+  const items=(st?.quarantine||[]).filter(x=>x.tier==="medium");
+  const box=$("specialQuarantine");if(!items.length){box.hidden=true;return}
+  box.hidden=false;box.replaceChildren(el("strong","","未核實（隔離，未入搜尋）"));
+  for(const x of items.slice(0,20)){
+   const row=el("div","special-quarantine-row",`${x.route||""} ${x.orig_tc||""} → ${x.dest_tc||""}・信心 ${x.score}・缺：${(x.gaps||[]).join("、")}`);
+   if(x.source_url){const a=el("a","","官方原文");a.href=x.source_url;a.target="_blank";a.rel="noopener";row.append(" ",a)}
+   box.append(row);
+  }
+ }catch(e){}
 }
 search.addEventListener("input",()=>{shownLimit=80;render()});
 const dlg=$("specialDocsDialog");

@@ -1,4 +1,4 @@
-name: Special route archive (observe-only)
+name: Special route archive (confidence-gated auto-publish)
 on:
   schedule:
     - cron: "23 */3 * * *" # every 3 hours at :23
@@ -21,8 +21,12 @@ jobs:
         env:
           SPECIAL_ARCHIVE_SUMMARY: ${{ runner.temp }}/special-archive-summary.json
         run: python3 tools/fetch_special_archive.py
+      - name: Golden regression + confidence gate (high auto-publish, rest quarantine)
+        run: |
+          python3 tools/test_auto_publish.py
+          python3 tools/auto_publish.py build
       - name: Commit archive state/candidates if changed
-        run: bash tools/commit_snapshot.sh "Archive special-route candidates (observe-only)" assets/special-archive
+        run: bash tools/commit_snapshot.sh "Archive special routes (confidence-gated)" assets/special-archive assets/auto-publish-status.json assets/events
       - name: Open issue for new candidates awaiting confirmation
         env:
           GH_TOKEN: ${{ github.token }}
@@ -33,13 +37,12 @@ jobs:
           s = json.load(open(os.environ["SPECIAL_ARCHIVE_SUMMARY"]))
           if not s["candidates"]:
               print("no new candidates"); raise SystemExit
-          body = ("Observe-only capture awaiting confirmation.\n\nCandidates:\n"
+          body = ("Confidence-gated capture: high-confidence records may auto-publish with source; medium/low below are quarantined and do not enter search.\n\nCandidates:\n"
                   + "\n".join(f"- {c}" for c in s["candidates"])
                   + "\n\nPress hits:\n"
                   + "\n".join(f"- {h['title']} {h['url']} routes={','.join(h['routes'])}" for h in s["pressHits"])
                   + "\n\nRaw captures are in assets/special-archive/pending/. "
-                    "Reply with event name/dates to confirm, or mark regular route. "
-                    "Nothing enters the site index automatically.")
+                    "Reply with event name/dates to confirm quarantined items, or mark regular route.")
           subprocess.run(["gh", "issue", "create", "--title",
                           f"Special-route candidates {s['at']}",
                           "--body", body], check=True)

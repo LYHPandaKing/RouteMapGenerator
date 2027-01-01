@@ -1,47 +1,52 @@
 {
-  "version": 1,
-  "events": [
+ "version": 1,
+ "events": [
+  {
+   "id": "2026-nye",
+   "title": "2026年除夕",
+   "date": "2026-12-31 至 2027-01-01",
+   "description": "封路改道、臨時總站、循環運作及元旦凌晨特別線。官方通告原文與可搜尋站序一併保存，過時效後仍可查閱。",
+   "archive": "assets/diversion-archive/2026-nye/README.md",
+   "collections": [
     {
-      "id": "2026-nye",
-      "title": "2026年除夕",
-      "date": "2026-12-31 至 2027-01-01",
-      "description": "封路改道、臨時總站、循環運作及元旦凌晨特別線。官方通告原文與可搜尋站序一併保存，過時效後仍可查閱。",
-      "archive": "assets/diversion-archive/2026-nye/README.md",
-      "collections": [
-        {
-          "id": "special-2026-nye",
-          "type": "特別線",
-          "file": "assets/special-routes.json"
-        },
-        {
-          "id": "diversion-2026-nye",
-          "type": "改道",
-          "file": "assets/diversion-routes.json"
-        }
-      ],
-      "summary": "15 條特別線・134 條改道路線",
-      "documents": [
-        {
-          "title": "運輸署特別交通通告（全表）",
-          "file": "assets/diversion-archive/2026-nye/td-nye-2026-chi.pdf"
-        },
-        {
-          "title": "九巴／龍運通告索引（43 張）",
-          "file": "assets/diversion-archive/2026-nye/kmb-notices-index.json"
-        },
-        {
-          "title": "城巴新聞稿",
-          "file": "assets/diversion-archive/2026-nye/citybus-nye-20261229.pdf"
-        },
-        {
-          "title": "港鐵新聞稿",
-          "file": "assets/diversion-archive/2026-nye/mtr-pr26-086-c.pdf"
-        },
-        {
-          "title": "通告原文存檔索引",
-          "file": "assets/diversion-archive/2026-nye/README.md"
-        }
-      ]
+     "id": "special-2026-nye",
+     "type": "特別線",
+     "file": "assets/special-routes.json"
+    },
+    {
+     "id": "diversion-2026-nye",
+     "type": "改道",
+     "file": "assets/diversion-routes.json"
     }
-  ]
+   ],
+   "summary": "15 條特別線・134 條改道路線",
+   "documents": [
+    {
+     "title": "運輸署特別交通通告（全表）",
+     "file": "assets/diversion-archive/2026-nye/td-nye-2026-chi.pdf"
+    },
+    {
+     "title": "九巴／龍運通告索引（43 張）",
+     "file": "assets/diversion-archive/2026-nye/kmb-notices-index.json"
+    },
+    {
+     "title": "城巴新聞稿",
+     "file": "assets/diversion-archive/2026-nye/citybus-nye-20261229.pdf"
+    },
+    {
+     "title": "港鐵新聞稿",
+     "file": "assets/diversion-archive/2026-nye/mtr-pr26-086-c.pdf"
+    },
+    {
+     "title": "通告原文存檔索引",
+     "file": "assets/diversion-archive/2026-nye/README.md"
+    }
+   ]
+  }
+ ],
+ "autoPublish": {
+  "policy": "high>=85 auto-publish with source; medium/low quarantined",
+  "statusFile": "assets/auto-publish-status.json",
+  "cloudflare": false
+ }
 }

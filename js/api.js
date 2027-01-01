@@ -162,8 +162,8 @@ const BusApi = (() => {
                 .then(d => (d && Array.isArray(d.routes)) ? d : null)
                 .catch(() => null);
             specialPromise = Promise.all([
-                load("assets/special-routes.json?v=485"),
-                load("assets/diversion-routes.json?v=485")
+                load("assets/special-routes.json?v=489"),
+                load("assets/diversion-routes.json?v=489")
             ]).then(files => {
                 const routes = [];
                 for (const d of files) {

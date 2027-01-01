@@ -1,0 +1,11 @@
+{
+ "id": "2026-nye",
+ "title": "2026年除夕",
+ "date": "2026-12-31 至 2027-01-01",
+ "status": "verified",
+ "rawArchive": "assets/diversion-archive/2026-nye/",
+ "collections": [
+  "assets/special-routes.json",
+  "assets/diversion-routes.json"
+ ]
+}

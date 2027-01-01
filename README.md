@@ -53,3 +53,9 @@
 夜水晶地區分段參考規劃署 2021 小規劃統計區（TPU）界線，經簡化及
 按路線圖用途對照到地方名稱（編輯對照，並非政府地方界線）；
 資料來源：規劃署、香港特別行政區政府及 DATA.GOV.HK。
+
+## 特別日子自動發布政策
+
+高信心（85 分或以上且無硬性否決）紀錄可自動發布入特別日子索引及路線圖搜尋，必須標示營辦商、通告編號／官方文件、生效時段及原文連結；中、低信心隔離於 pending／未核實區，不入搜尋、不呈現推測站序，並開 Issue 待人手確認。評分與黃金回歸由 `tools/auto_publish.py` 及 `tools/test_auto_publish.py` 執行，狀態見 `assets/auto-publish-status.json`，事件模型見 `assets/events/<event-id>/`。
+
+不使用 Cloudflare 或外部時鐘；接受 GitHub 排程延遲／公開 repo 60 日無活動停用排程風險，靠 watchdog 及人手 `workflow_dispatch` 補跑。網站不存放 GitHub token，自動流程只可改資料／索引，不可改程式碼；擷取失敗、429 或黃金回歸失敗時保留 last-good。

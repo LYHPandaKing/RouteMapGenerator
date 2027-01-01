@@ -1,0 +1,19 @@
+{
+ "golden": {
+  "ok": true,
+  "special": {
+   "routes": 15,
+   "directions": 17,
+   "stops": 358,
+   "notice_complete": 17
+  },
+  "diversion": {
+   "routes": 134,
+   "directions": 176,
+   "stops": 4191,
+   "notice_complete": 176
+  },
+  "notice_directions": 193
+ },
+ "policy": "high>=85 auto-publish with source; medium/low quarantined"
+}
