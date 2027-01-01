@@ -390,12 +390,9 @@ function syncNightCrystalUI() {
     });
     if (color && document.activeElement !== color)
         color.value = nc.mainColor || "";
-    const brand = bind("ncBrand", "change", e => {
-        curNc().brand = e.target.value;
-        generatePreview();
-    });
-    if (brand && document.activeElement !== brand)
-        brand.value = nc.brand || "auto";
+    /* 夜水晶一律標準款，不設款式子選單；舊草稿的
+       auto／express／overnight 亦不再生效。 */
+    nc.brand = "standard";
     const qr = bind("ncQrUrl", "input", e => {
         curNc().qrUrl = e.target.value.trim();
         schedulePreview();

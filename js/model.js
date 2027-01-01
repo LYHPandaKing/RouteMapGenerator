@@ -175,7 +175,7 @@ function defaultProject() {
             qrUrl: "",
             mainColor: "",         /* 空＝按目的地地區；否則 #rrggbb */
             noteText: "",
-            brand: "auto"          /* auto | standard | express | overnight */
+            brand: "standard"      /* 一律標準款；保留欄位兼容舊草稿 */
         }
     };
 }

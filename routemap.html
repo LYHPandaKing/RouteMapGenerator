@@ -9,13 +9,13 @@
 <meta name="application-name" content="Waypost">
 <meta name="apple-mobile-web-app-title" content="Waypost">
 <meta property="og:site_name" content="Waypost">
-<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=504">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=504">
-<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=504">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=505">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=505">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=505">
     <meta name="description" content="生成經典及夜水晶車廂路線圖（954×1320）：自動載入站點、編輯街道／分段／時間表／收費表，下載同尺寸 PNG 及 A4 PDF，支援多路線資料庫 export／import。非官方工具。">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22></text></svg>">
 
-    <link rel="stylesheet" href="style.css?v=504">
+    <link rel="stylesheet" href="style.css?v=505">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -413,20 +413,12 @@
                         <option value="#555555">灰</option>
                     </select>
                 </label>
-                <label>款式
-                    <select id="ncBrand" aria-label="夜水晶款式">
-                        <option value="auto">自動</option>
-                        <option value="standard">標準</option>
-                        <option value="express">特快深色</option>
-                        <option value="overnight">通宵黑底</option>
-                    </select>
-                </label>
                 <label class="nc-wide">QR 連結
                     <input id="ncQrUrl" type="url" placeholder="https://…（留空自動用官方路線頁，如適用）">
                 </label>
                 <button type="button" id="ncQrShareBtn">QR 用分享連結</button>
                 <label class="nc-wide">特別備註
-                    <input id="ncNoteText" type="text" placeholder="例如：不停屯門公路轉車站">
+                    <input id="ncNoteText" type="text" placeholder="例如：不停屯門公路轉車站|Not Observe Tuen Mun Rd. Interchange">
                 </label>
                 <label class="nc-wide">自訂地區標籤（每行：站序編號|地區|English|#顏色；編號為進入地區的首站，0 為起點）
                     <textarea id="ncDistrictLabels" rows="2" placeholder="例如：12|灣仔|Wan Chai|#e60012"></textarea>
@@ -449,21 +441,21 @@
 
 </div>
 
-<script src="js/api.js?v=504"></script>
-<script src="js/model.js?v=504"></script>
-<script src="js/draw.js?v=504"></script>
-<script src="js/osm.js?v=504"></script>
-<script src="js/govdata.js?v=504"></script>
-<script src="js/database.js?v=504"></script>
-<script src="js/download.js?v=504"></script>
-<script src="js/eta.js?v=504"></script>
-<script src="js/hkbus.js?v=504"></script>
-<script src="js/led.js?v=504"></script>
-    <script src="js/tts.js?v=504"></script>
-    <script src="js/theme.js?v=504"></script>
-    <script src="js/announce-editor.js?v=504"></script>
-    <script src="js/app.js?v=504"></script>
-    <script src="js/fares.js?v=504"></script>
+<script src="js/api.js?v=505"></script>
+<script src="js/model.js?v=505"></script>
+<script src="js/draw.js?v=505"></script>
+<script src="js/osm.js?v=505"></script>
+<script src="js/govdata.js?v=505"></script>
+<script src="js/database.js?v=505"></script>
+<script src="js/download.js?v=505"></script>
+<script src="js/eta.js?v=505"></script>
+<script src="js/hkbus.js?v=505"></script>
+<script src="js/led.js?v=505"></script>
+    <script src="js/tts.js?v=505"></script>
+    <script src="js/theme.js?v=505"></script>
+    <script src="js/announce-editor.js?v=505"></script>
+    <script src="js/app.js?v=505"></script>
+    <script src="js/fares.js?v=505"></script>
 
 <script>
 /* 移除舊版 PWA 登記同快取，回復一般網站 */

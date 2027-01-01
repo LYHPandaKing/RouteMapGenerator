@@ -140,8 +140,8 @@ function sanitizeProjectData(input, options) {
             qrUrl: cleanString(src.qrUrl, "", 3000),
             mainColor,
             noteText: cleanString(src.noteText, "", 5000, true),
-            brand: cleanEnum(src.brand,
-                ["auto", "standard", "express", "overnight"], "auto")
+            /* 夜水晶一律標準款，舊款式值載入時統一遷移 */
+            brand: "standard"
         };
     };
     const cleanSectionColors = value => {

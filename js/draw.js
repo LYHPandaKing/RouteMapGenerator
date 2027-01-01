@@ -1730,7 +1730,7 @@ function drawClassicRouteMap(ctx, project) {
    左欄開出時間／備註／轉乘優惠，右欄站序＋地區標籤＋車資欄。
    主色按目的地地區：新界西綠、九龍西紫、九龍東藍、
    新界東橙、港島紅。方向、「您在此」、地區標籤、QR、
-   備註及品牌款式存於 project.nightCrystal，不影響 1–10 部份。 */
+   備註存於 project.nightCrystal，不影響 1–10 部份；一律標準款。 */
 const NC_DISTRICTS = [
     { color: "#009a44", names: { "荃灣":"Tsuen Wan","葵涌":"Kwai Chung","青衣":"Tsing Yi","屯門":"Tuen Mun","元朗":"Yuen Long","天水圍":"Tin Shui Wai","深井":"Sham Tseng","汀九":"Ting Kau","小欖":"Siu Lam","大欖":"Tai Lam","掃管笏":"So Kwun Wat","洪水橋":"Hung Shui Kiu","錦田":"Kam Tin","石崗":"Shek Kong","黃金海岸":"Gold Coast","機場":"Airport","東涌":"Tung Chung","迪士尼":"Disneyland","港珠澳大橋":"HZMB","落馬洲":"Lok Ma Chau","皇崗":"Huanggang","古洞":"Kwu Tung","錦上路":"Kam Sheung Road","八鄉":"Pat Heung","青龍頭":"Tsing Lung Tau","馬灣":"Ma Wan","梅窩":"Mui Wo","大澳":"Tai O","昂坪":"Ngong Ping","塘福":"Tong Fuk","貝澳":"Pui O","長沙":"Cheung Sha","石壁":"Shek Pik","愉景灣":"Discovery Bay","欣澳":"Sunny Bay","深圳灣":"Shenzhen Bay","流浮山":"Lau Fau Shan","龍鼓灘":"Lung Kwu Tan","青嶼幹線":"Lantau Link","曾咀":"Tsang Tsui","南丫島":"Lamma Island","長洲":"Cheung Chau","索罟群島":"Soko Islands","分流":"Fan Lau","大澳":"Tai O","小蠔灣":"Siu Ho Wan" },
       centres: { "荃灣":[22.37171,114.11598],"葵涌":[22.36631,114.13101],"青衣":[22.35374,114.10672],"屯門":[22.3906,113.97536],"元朗":[22.44519,114.02776],"天水圍":[22.452,114.00299],"深井":[22.36693,114.0592],"汀九":[22.3703,114.07937],"小欖":[22.36628,114.01126],"大欖":[22.42013,114.06342],"掃管笏":[22.37334,114.00224],"洪水橋":[22.43421,113.99779],"錦田":[22.44029,114.06189],"石崗":[22.42643,114.10889],"黃金海岸":[22.3705,113.9925],"機場":[22.31337,113.93779],"東涌":[22.28932,113.93882],"迪士尼":[22.31639,114.04572],"港珠澳大橋":[22.31576,113.95040],"落馬洲":[22.51500,114.06692],"皇崗":[22.52318,114.06833],"古洞":[22.50192,114.10245],"錦上路":[22.43387,114.06377],"八鄉":[22.44054,114.07760],"青龍頭":[22.36094,114.04747],"馬灣":[22.36534,114.05671],"梅窩":[22.2647,113.9972],"大澳":[22.2547,113.8638],"昂坪":[22.2560,113.9055],"塘福":[22.2380,113.9350],"貝澳":[22.2390,113.9760],"長沙":[22.2340,113.9500],"石壁":[22.2320,113.9150],"愉景灣":[22.2953,114.0175],"欣澳":[22.3329,114.0285],"深圳灣":[22.4970,113.9460],"流浮山":[22.4680,113.9830],"龍鼓灘":[22.3910,113.9210],"青嶼幹線":[22.3500,114.0550] } },
@@ -1757,8 +1757,8 @@ function ncSettings(project) {
         mainColor: /^#[0-9a-f]{6}$/i.test(String(src.mainColor || ""))
             ? String(src.mainColor).toLowerCase() : "",
         noteText: String(src.noteText || ""),
-        brand: ["standard", "express", "overnight"].includes(src.brand)
-            ? src.brand : "auto"
+        /* 一律標準款：忽略舊草稿 auto／express／overnight */
+        brand: "standard"
     };
 }
 function ncNorm(t) {
@@ -2855,9 +2855,40 @@ function ncTimetableGroups(project) {
     mergedItems.warning = ttWarning;
     return mergedItems;
 }
-function ncNoteText(project) {
-    return [project.fareNoteText, ncSettings(project).noteText]
-        .map(x => String(x || "").trim()).filter(Boolean).join("\n");
+function ncSpecialNoteText(project) {
+    return String(ncSettings(project).noteText || "").trim();
+}
+function ncFareNoteText(project) {
+    return String(project.fareNoteText || "").trim();
+}
+/* 特別備註仿原版灰底框：中文主行較大，| 或換行後的
+   英文／補充行較細；先量度實際斷行，令時間表正確下移。 */
+function ncSpecialNoteLayout(ctx, text, width) {
+    const segments = String(text || "").split(/[|\n]/)
+        .map(x => x.trim()).filter(Boolean);
+    const rows = [];
+    segments.forEach((segment, i) => {
+        const size = i === 0
+            ? (/[\u2e80-\uffff]/.test(segment) ? 25 : 17) : 15.5;
+        const lineH = size + (i === 0 ? 6 : 5);
+        setNcFont(ctx, size);
+        wrapLines(ctx, segment, width - 24).forEach(line =>
+            rows.push({ line, size, lineH }));
+    });
+    return { rows,
+        height: rows.length
+            ? Math.max(48, 20 + rows.reduce((n, r) => n + r.lineH, 0)) : 0 };
+}
+function ncFareNoteLayout(ctx, text, width) {
+    if (!String(text || "").trim()) return { rows: [], height: 0 };
+    setNcFont(ctx, 14);
+    const rows = [];
+    String(text).split("\n").forEach(raw => {
+        wrapLines(ctx, raw.trim(), width - 24).forEach(line =>
+            rows.push({ line, size: 14, lineH: 19 }));
+    });
+    return { rows,
+        height: rows.length ? Math.max(34, 18 + rows.length * 19) : 0 };
 }
 function ncInterchangeModel(project) {
     const raw = String(project.interchangeText || "").trim();
@@ -3055,28 +3086,20 @@ function drawNightCrystalRouteMap(ctx, project) {
             destEntry && destEntry.long)
         : { lat: destEntry && destEntry.lat,
             long: destEntry && destEntry.long };
-    /* P960／P968 香檳金、龍運系列色作夜水晶主色，同舊款路線牌一致 */
-    const premium = settings.brand === "auto" &&
-        ["P960", "P968"].includes(String(project.routeNo || "").toUpperCase());
-    const lwbMain = settings.brand === "auto"
-        ? (LWB_SIGN_STYLES[resolveSignColor(project)] || {}).bg : "";
+    /* 一律標準款：主色只跟手選主色或目的地地區，
+       不再按自動款式切換特快／通宵／系列色。 */
     let mainColor = settings.mainColor ||
-        (premium ? COL.signChampagne
-            : lwbMain ? lwbMain
-            : destDistrict ? destDistrict.color
+        (destDistrict ? destDistrict.color
             : ncRegionColorOfCoord(destCoord.lat, destCoord.long) ||
                 "#555555");
-    if (!settings.mainColor && !destDistrict && !premium && !lwbMain &&
+    if (!settings.mainColor && !destDistrict &&
         !ncRegionColorOfCoord(destCoord.lat, destCoord.long))
         warnings.push("夜水晶未能判定目的地地區，主色暫用灰色；請在預覽上方選擇主色。");
-    const brand = settings.brand;
-    const overnight = brand === "overnight";
-    const express = brand === "express" ||
-        (brand === "auto" && isKmb && project.routeNo === "673");
-    const pageBg = overnight ? "#111111" : "#ffffff";
-    const ink = overnight ? "#ffffff" : "#000000";
-    const panelBg = overnight ? "#1d1d1d" : "#ededed";
-    const titleBg = express ? "#14213d" : mainColor;
+    const overnight = false;
+    const pageBg = "#ffffff";
+    const ink = "#000000";
+    const panelBg = "#ededed";
+    const titleBg = mainColor;
 
     ctx.fillStyle = pageBg;
     ctx.fillRect(0, 0, W, H);
@@ -3161,12 +3184,6 @@ function drawNightCrystalRouteMap(ctx, project) {
         routeX += ctx.measureText(part.t).width;
     });
     ctx.textBaseline = "middle";
-    if (express) {
-        ctx.fillStyle = "#ffffff";
-        ctx.textAlign = "center";
-        setNcFont(ctx, 15, "bold");
-        ctx.fillText("特快 Express", M + 134, titleY + titleH - 14);
-    }
     const stripVia = t => String(t || "")
         .replace(/[（(](?:經|不經|via)[^）)]*[）)]/gi, "")
         .replace(/[（(][^）)]*(?:星期|繁忙|特別|班次)[^）)]*[）)]/g, "")
@@ -3500,10 +3517,15 @@ function drawNightCrystalRouteMap(ctx, project) {
     ttTitleTcSize = Math.max(11, ttTitleTcSize);
     const ttTitleEnSize = ttTitleTcSize * 3 / 4;
     const ttClockCx = ttBoxX + 10 + ttTitleTcSize * 3;
-    const note = ncNoteText(project);
+    const specialNote = ncSpecialNoteLayout(ctx,
+        ncSpecialNoteText(project), leftW);
+    const fareNote = ncFareNoteLayout(ctx, ncFareNoteText(project), leftW);
     const interchange = ncInterchangeModel(project);
+    /* 特別備註在時間表之上、收費備註及轉乘在時間表之下，
+       三者連同底部「您在此」一併預留，時間表行距才收縮。 */
     const reservedBelow = 72 +
-        (note ? Math.max(34, ncEstLines(note, 244, 14) * 19 + 18) + 12 : 0) +
+        (specialNote.height ? specialNote.height + 12 : 0) +
+        (fareNote.height ? fareNote.height + 12 : 0) +
         (interchange.height ? interchange.height + 12 : 0);
     let ttRowH = 32;
     const ttAvail = Math.max(160, bodyBottom - bodyY - reservedBelow);
@@ -3513,6 +3535,26 @@ function drawNightCrystalRouteMap(ctx, project) {
     const ttH = Math.min(ttAvail, ttNeeded);
     if (ttNeeded > ttAvail)
         warnings.push("夜水晶時間表內容太多，即使縮行距仍未能在固定高度內完整顯示；請縮減時間表或改用逐班時間以外的寫法。");
+    /* 特別備註：灰底框置於時間表（開出標題）之上，
+       跟原版「不停屯門公路轉車站」位置一致。 */
+    if (specialNote.height) {
+        ctx.fillStyle = "#e2e2e2";
+        roundRect(ctx, leftX, ly, leftW, specialNote.height, 6);
+        ctx.fill();
+        ctx.strokeStyle = "#c8c8c8";
+        ctx.lineWidth = 1.2;
+        roundRect(ctx, leftX, ly, leftW, specialNote.height, 6);
+        ctx.stroke();
+        ctx.fillStyle = ink;
+        ctx.textAlign = "left";
+        let ny = ly + 10;
+        specialNote.rows.forEach(row => {
+            setNcFont(ctx, row.size);
+            ctx.fillText(row.line, leftX + 12, ny + row.lineH / 2);
+            ny += row.lineH;
+        });
+        ly += specialNote.height + 12;
+    }
     ctx.fillStyle = panelBg;
     roundRect(ctx, leftX, ly, leftW, ttH, 8);
     ctx.fill();
@@ -3700,30 +3742,27 @@ function drawNightCrystalRouteMap(ctx, project) {
     });
     ly += ttH + 12;
 
-    /* 特別備註（收費備註＋夜水晶備註）完整顯示 */
-    if (note) {
-        const noteH = Math.max(34, ncEstLines(note, 244, 14) * 19 + 18);
-        const drawH = Math.min(noteH, bodyBottom - 72 - ly);
-        if (drawH < noteH)
-            warnings.push("夜水晶備註太長，未能完整顯示；請縮短備註。");
+    /* 收費備註留在時間表之下；特別備註已移至時間表之上。 */
+    if (fareNote.height) {
+        const drawH = Math.min(fareNote.height, bodyBottom - 72 - ly);
+        if (drawH < fareNote.height)
+            warnings.push("夜水晶收費備註太長，未能完整顯示；請縮短備註。");
         if (drawH > 0) {
-            ctx.fillStyle = overnight ? "#262626" : "#fff8e1";
+            ctx.fillStyle = "#f2f2f2";
             roundRect(ctx, leftX, ly, leftW, drawH, 8);
             ctx.fill();
-            ctx.strokeStyle = "#c9a227";
-            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = "#c8c8c8";
+            ctx.lineWidth = 1.2;
             roundRect(ctx, leftX, ly, leftW, drawH, 8);
             ctx.stroke();
             ctx.fillStyle = ink;
             ctx.textAlign = "left";
-            setNcFont(ctx, 14);
-            let ny = ly + 16;
-            note.split("\n").forEach(raw => {
-                wrapLines(ctx, raw.trim(), leftW - 24).forEach(line => {
-                    if (ny < ly + drawH - 6)
-                        ctx.fillText(line, leftX + 12, ny);
-                    ny += 19;
-                });
+            let ny = ly + 9;
+            fareNote.rows.forEach(row => {
+                setNcFont(ctx, row.size);
+                if (ny + row.lineH <= ly + drawH)
+                    ctx.fillText(row.line, leftX + 12, ny + row.lineH / 2);
+                ny += row.lineH;
             });
             ly += drawH + 12;
         }
