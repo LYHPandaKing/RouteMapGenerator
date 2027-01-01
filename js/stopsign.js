@@ -615,11 +615,11 @@
        數字大小只按前置字母＋數字本身決定，不因尾字母縮細：
        如 101R 的 101 與 101 同大，整體左移留位給細 R。
        連同尾字母超出格仔實闊時只橫向壓窄入格，數字高度不變。
-       水晶款可另指定字體組合：路線號 Instrument Sans Bold 橫壓 83%
+       水晶款可另指定字體組合：路線號 Figtree Bold 橫壓 83%
        （Lo 2027-01-01 兩度更正：原版數字 1 無底橫線、斜旗帶弧度，
        2 字左下斜順直無曲彎。Liberation／Arial 系 1 有底橫、
        Roboto 斜旗直線、Public Sans 2 字斜畫有曲彎，均不合用；
-       Instrument Sans 兩點都做到）、尾字母放大，P／B／C 等
+       Figtree 兩點都做到）、尾字母放大，P／B／C 等
        大寫、x 小寫。 */
     function drawRoute(route, cx, bottom, cellW, maxH, color, fillRatio, uniformSize, opts) {
         opts = opts || {};
@@ -894,9 +894,9 @@
         setGroup("水晶白色內容格");
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(gx, gy, gw, gh);
-        var routeFam = "'Instrument Sans','Liberation Sans',Arial,sans-serif";
+        var routeFam = "'Figtree','Liberation Sans',Arial,sans-serif";
         /* B 字體組合（Lo 2026-12-31 批准，2027-01-01 路線號改
-           Instrument Sans Bold）：橫壓 83%，尾字母放大、P／B／C
+           Figtree Bold）：橫壓 83%，尾字母放大、P／B／C
            等大寫、x 小寫（x 最高點約到 8 字上圓圓心）。
            字級按橫壓後實際佔位決定；四位路線如 234x 兩邊各留
            格闊約 5% 空白，不貼格線（Lo 2027-01-01 更正，
@@ -3059,7 +3059,7 @@
         Promise.all([
             document.fonts.load("400 40px 'TW-Kai'"), document.fonts.load("400 40px 'I.Ming'"),
             document.fonts.load("700 40px 'Liberation Sans'"), document.fonts.load("400 40px 'Liberation Sans'"),
-            document.fonts.load("500 40px 'Oswald'"), document.fonts.load("700 40px 'Instrument Sans'"),
+            document.fonts.load("500 40px 'Oswald'"), document.fonts.load("700 40px 'Figtree'"),
             document.fonts.load("500 40px 'Noto Sans TC'")
         ]).then(function () { loadLogo().then(draw); }).catch(function () { loadLogo().then(draw); });
     } else {
