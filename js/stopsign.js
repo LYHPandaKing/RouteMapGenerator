@@ -766,7 +766,7 @@
            同行並列置中），不寫總站字眼、不加往／TO 目的地
            （Lo 2027-01-01，301 海底隧道原版相）；
            巴士站揀 1×1 同樣置中一個大路線號。
-           格數組合與紅鐵牌一致：1–4 條 2×2、6 條 3×2、
+           格數組合與紅鐵牌一致（水晶單路線直接 1×1）：2–4 條 2×2、6 條 3×2、
            5、7–9 條 3×3、11 條 3×4、10、12、13 條 4×4、
            14–20 條4×5、24 條4×6、
            21–23 及 25–30 條6×5，
@@ -778,8 +778,12 @@
         var shared = kind === "terminus" && isSharedTerminus();
         /* 總站開出直接 1×1（Lo 2027-01-01）：單條總站唔使
            揀格數，成格一個大路線號，無往／TO 下格。 */
+        /* 水晶單路線直接 1×1（Lo 2027-01-01）：巴士站得
+           一條路線時自動一大格大路線號，不用 2×2 四分一格；
+           手動揀咗其他格數就跟手動。 */
         var oneByOne = !splitMode &&
-            ((kind === "stop" && val("signCols") === "1x1") ||
+            ((kind === "stop" && (val("signCols") === "1x1" ||
+                (list.length <= 1 && val("signCols") === "0"))) ||
              (kind === "terminus" && list.length <= 1));
         var single = kind === "alighting" || kind === "alighting-route" ||
             oneByOne || (kind === "terminus" &&
@@ -804,7 +808,7 @@
                 ? "共享總站：一大格同行顯示，不顯示往／TO。"
                 : kind === "terminus" && oneByOne
                 ? "總站：1×1・只顯示一個大路線號，不顯示往／TO。"
-                : oneByOne ? "手動：1×1・白色內容格只顯示一個大路線號。" :
+                : oneByOne ? "1×1・白色內容格只顯示一個大路線號。" :
             kind === "alighting" ? "一大格固定（落客站多路線）。" :
             kind === "alighting-route" && aGrid
                 ? "上格自動格仔（最多 6×3），下格落客字不退讓。" :
