@@ -1209,14 +1209,14 @@
         var tc = val("signTc").trim();
         var enFam = "'Liberation Sans',Arial,sans-serif";
         var tcFam = "'Noto Sans TC',sans-serif";
-        /* 站名中英以實際字形高度一致（Lo 2026-12-31）：
-           英文大寫字高與中文整字高相同，不再用英文 9mm／
-           中文 10.5mm 字級令英文明顯矮一截。字高原為
-           9.2mm，Lo 2027-01-01 比對原版指太大了，縮至
-           7mm；成組整體置中不變，站柱編號白條不變。
+        /* 站名中英實際字形高度：原為一致 9.2mm，Lo
+           2027-01-01 比對原版指太大了，縮至約 7mm；
+           同日再更正中文略高於英文——中文整字高
+           7.4mm、英文大寫字高 6.7mm（約高一成），
+           成組整體置中不變，站柱編號白條不變。
            長站名先橫向壓窄保留高度，壓至 72% 仍放不下
-           才同步縮細，中英高度始終一致。 */
-        var targetGlyphH = 7 * MM, gap = en && tc ? 5 * MM : 0;
+           才同步縮細，中英高度比例始終不變。 */
+        var gap = en && tc ? 5 * MM : 0;
         function glyphBox(sample, size, weight, fam, fallbackAsc, fallbackDesc) {
             var prev = ctx.textBaseline;
             ctx.textBaseline = "alphabetic";
@@ -1231,14 +1231,15 @@
                 desc = size * fallbackDesc;
             return { asc: asc, desc: desc, height: asc + desc };
         }
-        function sizeForGlyphH(sample, weight, fam, fallbackAsc, fallbackDesc) {
+        function sizeForGlyphH(sample, weight, fam, fallbackAsc, fallbackDesc,
+                               targetGlyphH) {
             var probe = 100;
             var box = glyphBox(sample, probe, weight, fam,
                 fallbackAsc, fallbackDesc);
             return targetGlyphH * probe / box.height;
         }
-        var enSize = sizeForGlyphH("M", "400", enFam, 0.729, 0);
-        var tcSize = sizeForGlyphH("站", "500", tcFam, 0.88, 0.12);
+        var enSize = sizeForGlyphH("M", "400", enFam, 0.729, 0, 6.7 * MM);
+        var tcSize = sizeForGlyphH("站", "500", tcFam, 0.88, 0.12, 7.4 * MM);
         function nameWidth() {
             var w = gap;
             if (en) {
