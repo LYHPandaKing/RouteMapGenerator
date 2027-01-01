@@ -543,3 +543,9 @@ body.sticker-open{overflow:hidden}
  .sticker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .sticker-open-btn{padding:6px 8px}
 }
+
+.sticker-led-stops{margin:12px 0;border:1px solid var(--border);border-radius:10px;padding:10px;max-height:300px;overflow-y:auto}
+.sticker-led-stops .row{display:flex;gap:7px;margin-bottom:8px}
+.sticker-led-stop{display:flex;align-items:center;gap:12px;padding:6px 2px;border-top:1px solid var(--border)}
+.sticker-led-stop span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sticker-led-stop label{white-space:nowrap;font-size:13.5px;color:var(--muted)}

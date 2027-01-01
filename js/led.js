@@ -791,6 +791,13 @@ window.LedAnnouncer={
  glyphCount:function(){ init(); return CHARS.length+94; },
  _cols:glyphCols, _abbrTc:abbrTc, _abbrEn:abbrEn,
  _tcPages:tcPages, _enPages:enPages, _parenTc:parenTc, _parenEn:parenEn, _steps:makeSteps, _tick:tick,
- _supplement:applySupplement, _supplementOpts:supplementOpts
+ _supplement:applySupplement, _supplementOpts:supplementOpts,
+ /* 貼圖用：以原版點陣渲染一頁靜止畫面，不干擾播放中畫布 */
+ renderStill:function(cv,text,lang){
+   var oldCanvas=canvas, oldCtx=ctx;
+   canvas=cv; ctx=cv.getContext("2d");
+   drawPair(pageCols({t:String(text||""),lang:lang||"tc"}),null,0);
+   canvas=oldCanvas; ctx=oldCtx;
+ }
 };
 })();

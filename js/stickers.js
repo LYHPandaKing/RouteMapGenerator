@@ -241,37 +241,113 @@
             ctx.fillText(p.destEn || p.en, S / 2, y + h * .82);
         }
     }
+    var imageCache = {};
+    function payloadImage(p) {
+        if (!p.src) return null;
+        if (!imageCache[p.src]) {
+            var img = new Image();
+            img.onload = function () { if (drawer && !drawer.hidden) renderDrawer(); };
+            img.src = p.src;
+            imageCache[p.src] = img;
+        }
+        return imageCache[p.src];
+    }
+    function drawImagePayload(ctx, p, S) {
+        var img = payloadImage(p);
+        if (!img || !img.complete || !img.naturalWidth) {
+            ctx.fillStyle = "#888"; ctx.textAlign = "center";
+            ctx.font = "700 " + S * .07 + "px sans-serif";
+            ctx.fillText("載入原圖…", S / 2, S / 2);
+            return;
+        }
+        var scale = Math.min(S * .97 / img.naturalWidth, S * .97 / img.naturalHeight);
+        var w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+        ctx.save();
+        ctx.shadowColor = "rgba(0,0,0,.30)"; ctx.shadowBlur = S * .02;
+        ctx.shadowOffsetY = S * .008;
+        ctx.drawImage(img, (S - w) / 2, (S - h) / 2, w, h);
+        ctx.restore();
+    }
+    /* 報站貼圖：用原版 BM-2000 點陣渲染（led.js），不另畫假字體。
+       payload.page = {t, lang}；舊 lines 格式自動轉第一頁。 */
+    function ledPage(p) {
+        if (p.page && p.page.t) return p.page;
+        var lines = (p.lines || [p.text || "下一站"]).filter(Boolean);
+        return { t: lines[0] || "下一站", lang: p.lang || "tc" };
+    }
     function drawLed(ctx, p, S) {
-        var x = S * .035, y = S * .20, w = S * .93, h = S * .60;
+        var x = S * .025, y = S * .235, w = S * .95, h = S * .53;
         ctx.save();
         ctx.shadowColor = "rgba(0,0,0,.32)"; ctx.shadowBlur = S * .025;
         ctx.shadowOffsetY = S * .012;
-        rr(ctx, x, y, w, h, S * .035);
-        ctx.fillStyle = "#555b60"; ctx.fill();
+        rr(ctx, x, y, w, h, S * .03);
+        ctx.fillStyle = "#6a6f74"; ctx.fill();
         ctx.lineWidth = S * .014; ctx.strokeStyle = "#fff"; ctx.stroke();
         ctx.restore();
-        rr(ctx, x + S * .035, y + S * .045, w - S * .07, h - S * .09, S * .018);
-        ctx.fillStyle = "#151515"; ctx.fill();
-        var lines = (p.lines || [p.text || "下一站"]).slice(0, 3);
-        ctx.fillStyle = "#ffb000"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        var base = lines.length === 1 ? S * .19 : lines.length === 2 ? S * .135 : S * .10;
-        lines.forEach(function (line, i) {
-            fit(ctx, line, w * .84, base, "700",
-                "'Noto Sans TC','Liberation Sans',monospace");
-            ctx.fillText(line, S / 2,
-                y + h * (lines.length === 1 ? .52 :
-                    lines.length === 2 ? .34 + i * .34 : .25 + i * .26));
-        });
-        ctx.fillStyle = "rgba(255,255,255,.16)";
-        for (var yy = y + S * .07; yy < y + h - S * .05; yy += S * .025)
-            ctx.fillRect(x + S * .05, yy, w - S * .10, 1);
+        var ix = x + S * .035, iy = y + S * .04, iw = w - S * .07, ih = h - S * .08;
+        var page = ledPage(p);
+        if (window.LedAnnouncer && LedAnnouncer.renderStill) {
+            var off = document.createElement("canvas");
+            off.width = 1020; off.height = 160;
+            LedAnnouncer.renderStill(off, page.t, page.lang);
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(off, ix, iy, iw, ih);
+            ctx.imageSmoothingEnabled = true;
+        } else {
+            ctx.fillStyle = "#0a0500"; ctx.fillRect(ix, iy, iw, ih);
+            ctx.fillStyle = "#ffb52e"; ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            fit(ctx, page.t.replace(/\n/g, " "), iw * .9, S * .13, "700",
+                "'Noto Sans TC',monospace");
+            ctx.fillText(page.t.replace(/\n/g, " "), S / 2, y + h / 2);
+        }
+    }
+    /* 由實際預覽畫布擷取原圖：偵測非白底範圍裁切，保留原貌。 */
+    function captureOriginal(canvasId, crop) {
+        var src = document.getElementById(canvasId);
+        if (!src || !src.width) return null;
+        var ctx = src.getContext("2d");
+        var W = src.width, H = src.height;
+        var x0 = 0, y0 = 0, x1 = W, y1 = H;
+        try {
+            var data = ctx.getImageData(0, 0, W, H).data;
+            var minX = W, minY = H, maxX = -1, maxY = -1, step = 4;
+            for (var yy = 0; yy < H; yy += step) {
+                for (var xx = 0; xx < W; xx += step) {
+                    var i = (yy * W + xx) * 4;
+                    var r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+                    var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+                    if (a > 8 && (mx < 242 || mx - mn > 18)) {
+                        if (xx < minX) minX = xx;
+                        if (xx > maxX) maxX = xx;
+                        if (yy < minY) minY = yy;
+                        if (yy > maxY) maxY = yy;
+                    }
+                }
+            }
+            if (maxX > minX && maxY > minY) {
+                var pad = Math.round(W * .012);
+                x0 = Math.max(0, minX - pad); y0 = Math.max(0, minY - pad);
+                x1 = Math.min(W, maxX + pad); y1 = Math.min(H, maxY + pad);
+            }
+        } catch (e) {}
+        if (crop === "bottom") y0 = Math.round(y0 + (y1 - y0) * .70);
+        if (crop === "top") y1 = Math.round(y0 + (y1 - y0) * .30);
+        var cw = x1 - x0, ch = y1 - y0;
+        var scale = Math.min(1, 760 / Math.max(cw, ch));
+        var out = document.createElement("canvas");
+        out.width = Math.max(2, Math.round(cw * scale));
+        out.height = Math.max(2, Math.round(ch * scale));
+        out.getContext("2d").drawImage(src, x0, y0, cw, ch, 0, 0, out.width, out.height);
+        return out.toDataURL("image/png");
     }
     function render(payload, size) {
         var canvas = document.createElement("canvas");
         canvas.width = canvas.height = size;
         var ctx = canvas.getContext("2d");
         ctx.clearRect(0, 0, size, size);
-        if (payload.type === "classic") drawClassic(ctx, payload, size);
+        if (payload.type === "image") drawImagePayload(ctx, payload, size);
+        else if (payload.type === "classic") drawClassic(ctx, payload, size);
         else if (payload.type === "crystal") drawCrystal(ctx, payload, size);
         else if (payload.type === "route") drawRouteDirection(ctx, payload, size);
         else drawLed(ctx, payload, size);
@@ -330,12 +406,20 @@
             canvas.toBlob(resolve, type, quality);
         });
     }
+    async function ensureImage(payload) {
+        if (payload.type !== "image" || !payload.src) return;
+        var img = payloadImage(payload);
+        if (img && !img.complete)
+            await new Promise(function (res) { img.onload = res; img.onerror = res; });
+    }
     async function pngBytes(payload, size) {
+        await ensureImage(payload);
         var blob = await canvasBlob(render(payload, size), "image/png");
         return new Uint8Array(await blob.arrayBuffer());
     }
     var webpEncoder = null;
     async function webpBytes(payload) {
+        await ensureImage(payload);
         var canvas = render(payload, 512);
         var qualities = [.92, .84, .76, .68, .58, .48, .38];
         for (var i = 0; i < qualities.length; i++) {
@@ -346,7 +430,7 @@
                 break;
         }
         if (!webpEncoder) {
-            var mod = await import("./vendor/webp/encode.js?v=518");
+            var mod = await import("./vendor/webp/encode.js?v=519");
             webpEncoder = mod.default;
         }
         var ctx = canvas.getContext("2d");
@@ -679,27 +763,26 @@
         if (!base.routes.length && base.kind !== "alighting" && !base.tc) {
             alert("請先填入路線或站名。"); return;
         }
-        var options;
-        if (base.style === "crystal") {
-            options = [
-                { label: "完整水晶牌", pref: "crystalFull", checked: true,
-                    payload: Object.assign({ type: "crystal" }, base),
-                    itemLabel: (base.routes[0] || base.tc || "水晶站牌") + " 水晶牌" },
-                { label: "淨站名牌", pref: "crystalName", checked: false,
-                    payload: Object.assign({ type: "classic", variant: "name" }, base),
-                    itemLabel: (base.tc || "站名") + " 站名牌" }
-            ];
-        } else {
-            options = [
-                { label: "A 紅鐵＋站名牌", pref: "classicA", checked: true,
-                    payload: Object.assign({ type: "classic", variant: "full" }, base),
-                    itemLabel: (base.routes[0] || base.tc || "站牌") + " 紅鐵站牌" },
-                { label: "B 淨站名鐵牌", pref: "classicB", checked: false,
-                    payload: Object.assign({ type: "classic", variant: "name" }, base),
-                    itemLabel: (base.tc || "站名") + " 站名鐵牌" }
-            ];
-        }
-        openChooser("加入貼圖籃", options, "", function (chosen) {
+        /* 原圖優先：直接擷取實際預覽畫布，保留 logo、字體同版面原貌；
+           擷取失敗先退回重畫版。 */
+        var full = captureOriginal("signCanvas", "full");
+        var bottom = captureOriginal("signCanvas", "bottom");
+        var isCrystal = base.style === "crystal";
+        var options = [
+            { label: isCrystal ? "原圖水晶牌" : "原圖 A 紅鐵＋站名牌",
+                pref: isCrystal ? "crystalFull" : "classicA", checked: true,
+                payload: full ? { type: "image", src: full }
+                    : Object.assign({ type: isCrystal ? "crystal" : "classic",
+                        variant: "full" }, base),
+                itemLabel: (base.routes[0] || base.tc || "站牌") +
+                    (isCrystal ? " 水晶牌" : " 紅鐵站牌") },
+            { label: isCrystal ? "原圖淨站名條" : "原圖 B 淨站名鐵牌",
+                pref: isCrystal ? "crystalName" : "classicB", checked: false,
+                payload: bottom ? { type: "image", src: bottom }
+                    : Object.assign({ type: "classic", variant: "name" }, base),
+                itemLabel: (base.tc || "站名") + " 站名牌" }
+        ];
+        openChooser("加入貼圖籃（原圖）", options, "", function (chosen) {
             addItems(chosen.map(function (opt) {
                 return { label: opt.itemLabel, payload: opt.payload };
             }));
@@ -715,70 +798,127 @@
         } catch (e) {}
         return {};
     }
+    function ledPagesFor(stop) {
+        /* 用原版報站分頁：中文頁、英文頁各自成張，字唔會擠細。 */
+        var pages = [];
+        if (!window.LedAnnouncer) {
+            if (stop.tc) pages.push({ t: stop.tc, lang: "tc", label: stop.tc + " 報站" });
+            if (stop.en) pages.push({ t: stop.en, lang: "en", label: stop.en + " 報站" });
+            return pages;
+        }
+        (LedAnnouncer._tcPages(stop.tc) || []).forEach(function (t) {
+            pages.push({ t: t, lang: "tc", label: t + " 報站" });
+        });
+        (LedAnnouncer._enPages(stop.en, stop.tc) || []).forEach(function (t) {
+            pages.push({ t: t, lang: "en",
+                label: t.replace(/\n/g, " ") + " 報站" });
+        });
+        return pages;
+    }
     function openRouteChooser() {
         var project = draftProject();
         var routeNo = cleanText(val("routeInput") || project.routeNo, 12).toUpperCase();
         var top = project.terminusTop || {}, bottom = project.terminusBottom || {};
         var destTc = cleanText(val("terminusTopTC") || top.tc, 24);
         var destEn = cleanText(val("terminusTopEN") || top.en, 48);
-        var originTc = cleanText(val("terminusBottomTC") || bottom.tc, 24);
         if (!routeNo && !destTc) { alert("請先搜尋或填入路線。"); return; }
-        var stops = [].concat(project.outbound || [], project.inbound || [])
-            .map(function (s) { return cleanText(s.tc || s.nameTc || s.name, 24); })
-            .filter(Boolean);
-        stops = stops.filter(function (s, i) { return stops.indexOf(s) === i; }).slice(0, 80);
+        var seen = {}, stops = [];
+        [].concat(project.outbound || [], project.inbound || []).forEach(function (st) {
+            var tc = cleanText(st.tc || st.nameTc || st.name, 24);
+            var en = cleanText(st.en || st.nameEn, 48);
+            if (tc && !seen[tc]) { seen[tc] = 1; stops.push({ tc: tc, en: en }); }
+        });
+        stops = stops.slice(0, 80);
+        var original = captureOriginal("routeCanvas", "full");
         var options = [
+            { label: "原圖路線圖", pref: "routeOriginal", checked: false,
+                payload: original ? { type: "image", src: original }
+                    : { type: "route", routeNo: routeNo, destTc: destTc,
+                        destEn: destEn, signColor: val("signColor") || "#111" },
+                itemLabel: routeNo + " 路線圖原圖" },
             { label: "路線方向牌", pref: "routeDirection", checked: true,
                 payload: { type: "route", routeNo: routeNo, destTc: destTc,
                     destEn: destEn, signColor: val("signColor") || project.signColor || "#111" },
                 itemLabel: routeNo + " 往" + destTc },
-            { label: "報站歡迎", pref: "ledWelcome", checked: false,
-                payload: { type: "led", lines: [routeNo || "歡迎乘搭"] },
+            { label: "報站歡迎（原版點陣）", pref: "ledWelcome", checked: false,
+                payload: { type: "led", page: { t: routeNo || "歡迎乘搭", lang: "tc" } },
                 itemLabel: routeNo + " 歡迎" },
-            { label: "巴士總站", pref: "ledArrived", checked: false,
-                payload: { type: "led", lines: ["巴士總站", "多謝乘搭"] },
-                itemLabel: "巴士總站 多謝乘搭" }
+            { label: "巴士總站（原版點陣）", pref: "ledArrived", checked: false,
+                payload: { type: "led", page: { t: "巴士總站", lang: "tc" } },
+                itemLabel: "巴士總站" },
+            { label: "多謝乘搭（原版點陣）", pref: "ledThanks", checked: false,
+                payload: { type: "led", page: { t: "多謝乘搭", lang: "tc" } },
+                itemLabel: "多謝乘搭" }
         ];
+        /* 報站站名多選：逐站剔選，可揀中文頁／英文頁／兩者，
+           一次加入多張；預設唔剔，避免成條路線塞滿籃。 */
         var extra = stops.length ?
-            '<label class="field-label">報站站名<select data-led-stop>' +
-            stops.map(function (s) {
-                return '<option value="' + esc(s) + '">' + esc(s) + "</option>";
-            }).join("") + '</select></label>' +
-            '<label><input type="checkbox" data-led-stop-check> 加入所選站名報站貼圖</label>' : "";
+            '<div class="sticker-led-stops"><p class="hint">報站站名（原版點陣，可多選）</p>' +
+            '<div class="row"><button type="button" data-led-all-tc>全選中文</button>' +
+            '<button type="button" data-led-none>取消站名</button></div>' +
+            stops.map(function (st, i) {
+                return '<div class="sticker-led-stop"><span>' + esc(st.tc) + "</span>" +
+                    '<label><input type="checkbox" data-led-tc="' + i + '"> 中文</label>' +
+                    (st.en ? '<label><input type="checkbox" data-led-en="' + i +
+                        '"> English</label>' : "") + "</div>";
+            }).join("") + "</div>" : "";
         openChooser("加入貼圖籃", options, extra, function (chosen) {
             var out = chosen.map(function (opt) {
                 return { label: opt.itemLabel, payload: opt.payload };
             });
-            var check = chooser.querySelector("[data-led-stop-check]");
-            var select = chooser.querySelector("[data-led-stop]");
-            if (check && check.checked && select)
-                out.push({ label: select.value + " 報站",
-                    payload: { type: "led", lines: [select.value] } });
+            stops.forEach(function (st, i) {
+                var tcBox = chooser.querySelector('[data-led-tc="' + i + '"]');
+                var enBox = chooser.querySelector('[data-led-en="' + i + '"]');
+                ledPagesFor(st).forEach(function (page) {
+                    if ((page.lang === "tc" && tcBox && tcBox.checked) ||
+                        (page.lang === "en" && enBox && enBox.checked))
+                        out.push({ label: page.label,
+                            payload: { type: "led", page: { t: page.t, lang: page.lang } } });
+                });
+            });
             addItems(out);
         });
-        if (originTc && !destTc) destTc = originTc;
+        var allTc = chooser.querySelector("[data-led-all-tc]");
+        var none = chooser.querySelector("[data-led-none]");
+        if (allTc) allTc.addEventListener("click", function () {
+            chooser.querySelectorAll("[data-led-tc]").forEach(function (b) { b.checked = true; });
+        });
+        if (none) none.addEventListener("click", function () {
+            chooser.querySelectorAll("[data-led-tc],[data-led-en]")
+                .forEach(function (b) { b.checked = false; });
+        });
     }
     function openCustomChooser() {
-        var payload = { type: "led", lines: ["下一站到喇"] };
+        var payload = { type: "led", page: { t: "下一站到喇", lang: "tc" } };
         openChooser("自訂報站短句", [{
-            label: "報站機短句", pref: "ledCustom", checked: true,
+            label: "報站機短句（原版點陣）", pref: "ledCustom", checked: true,
             payload: payload, itemLabel: "下一站到喇"
-        }], '<label class="field-label">短句（可用｜分行）' +
-            '<input type="text" data-custom-text value="下一站到喇" maxlength="36"></label>',
+        }], '<label class="field-label">短句（可用｜分頁，長句自動按原版分頁）' +
+            '<input type="text" data-custom-text value="下一站到喇" maxlength="60"></label>',
             function () {
-                var text = cleanText(chooser.querySelector("[data-custom-text]").value, 36) ||
+                var text = cleanText(chooser.querySelector("[data-custom-text]").value, 60) ||
                     "下一站到喇";
-                addItems([{ label: text, payload: {
-                    type: "led", lines: text.split(/[|｜]/).map(cleanText).filter(Boolean).slice(0, 3)
-                } }]);
+                var out = [];
+                text.split(/[|｜]/).map(cleanText).filter(Boolean).forEach(function (seg) {
+                    var pages = window.LedAnnouncer && /[\u4e00-\u9fff]/.test(seg)
+                        ? LedAnnouncer._tcPages(seg) : [seg];
+                    (pages && pages.length ? pages : [seg]).forEach(function (t) {
+                        out.push({ label: t + " 報站", payload: {
+                            type: "led",
+                            page: { t: t, lang: /[\u4e00-\u9fff]/.test(t) ? "tc" : "en" }
+                        } });
+                    });
+                });
+                addItems(out.slice(0, 12));
             });
         var input = chooser.querySelector("[data-custom-text]");
         input.addEventListener("input", function () {
-            var lines = input.value.split(/[|｜]/).map(cleanText).filter(Boolean).slice(0, 3);
+            var seg = input.value.split(/[|｜]/)[0] || "下一站";
             var target = chooser.querySelector("[data-choice-canvas]");
             var ctx = target.getContext("2d");
             ctx.clearRect(0, 0, 192, 192);
-            ctx.drawImage(render({ type: "led", lines: lines.length ? lines : ["下一站"] }, 192), 0, 0);
+            ctx.drawImage(render({ type: "led",
+                page: { t: seg, lang: /[\u4e00-\u9fff]/.test(seg) ? "tc" : "en" } }, 192), 0, 0);
         });
     }
 
