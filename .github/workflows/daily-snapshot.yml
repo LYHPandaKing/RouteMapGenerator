@@ -8,7 +8,7 @@ on:
         description: Snapshot part to run (all = full daily run)
         type: choice
         default: all
-        options: [all, kmb, poles, nlb-mtr, ctb, gtfs, gmb, fares]
+        options: [all, kmb, poles, nlb-mtr, ctb, gtfs, gmb, gmb-hki, fares]
 permissions:
   contents: write
 concurrency:
@@ -56,9 +56,14 @@ jobs:
         run: python3 tools/fetch_company_snapshots.py gtfs
       - name: Fetch GMB snapshots (three regions)
         id: gmb
-        if: github.event_name == 'schedule' || inputs.part == 'all' || inputs.part == 'gmb'
+        if: github.event_name == 'schedule' || inputs.part == 'all' || inputs.part == 'gmb' || inputs.part == 'gmb-hki'
         continue-on-error: true
-        run: python3 tools/fetch_company_snapshots.py gmb-hki gmb-kln gmb-nt
+        run: |
+          if [ "${{ inputs.part }}" = "gmb-hki" ]; then
+            python3 tools/fetch_company_snapshots.py gmb-hki
+          else
+            python3 tools/fetch_company_snapshots.py gmb-hki gmb-kln gmb-nt
+          fi
       - name: Fetch interchange and section fares (KMB + Citybus)
         id: fares
         if: github.event_name == 'schedule' || inputs.part == 'all' || inputs.part == 'fares'
