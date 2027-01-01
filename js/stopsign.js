@@ -615,20 +615,26 @@
        數字大小只按前置字母＋數字本身決定，不因尾字母縮細：
        如 101R 的 101 與 101 同大，整體左移留位給細 R。
        連同尾字母超出格仔實闊時只橫向壓窄入格，數字高度不變。
-       水晶款可另指定字體組合：路線號 Public Sans Bold 橫壓 83%
-       （Lo 2027-01-01 更正：原版數字 1 無底橫線、斜旗帶弧度，
-       Liberation／Arial 系 1 有底橫、Roboto 斜旗直線，均不合用；
-       Public Sans 1 無底橫且斜旗有弧度，最接近原版）、尾字母 75% 高，P／B／C 等
+       水晶款可另指定字體組合：路線號 Instrument Sans Bold 橫壓 83%
+       （Lo 2027-01-01 兩度更正：原版數字 1 無底橫線、斜旗帶弧度，
+       2 字左下斜順直無曲彎。Liberation／Arial 系 1 有底橫、
+       Roboto 斜旗直線、Public Sans 2 字斜畫有曲彎，均不合用；
+       Instrument Sans 兩點都做到）、尾字母放大，P／B／C 等
        大寫、x 小寫。 */
     function drawRoute(route, cx, bottom, cellW, maxH, color, fillRatio, uniformSize, opts) {
         opts = opts || {};
         var m = /^([A-Z]*)(\d+)([A-Z]*)$/.exec(route);
         var fam = opts.family || "'Oswald','Archivo Narrow','Arial Narrow',sans-serif";
         var weight = opts.weight || "500";
-        var suffixRatio = opts.suffixRatio || 0.6;
         var suffix = m && m[3] ? (opts.crystalSuffix
             ? m[3].replace(/X/g, "x")
             : opts.lowerSuffix ? m[3].toLowerCase() : m[3]) : "";
+        /* 水晶尾字母（Lo 2027-01-01）：x 最高點要到 8 字上圓
+           圓心高度。小寫 x 字高只約字體大小一半，故字級比例
+           要過 1 先達到數字高約八成；大寫尾字母增至 82%。 */
+        var suffixRatio = opts.crystalSuffix
+            ? (/^[a-z]+$/.test(suffix) ? 1.12 : 0.82)
+            : (opts.suffixRatio || 0.6);
         var size = maxH;
         var maxW = cellW * fillRatio;
         function mainWidth(s) {
@@ -642,7 +648,7 @@
         }
         if (uniformSize) size = uniformSize;
         else while (size > 12 && mainWidth(size) > maxW) size -= 2;
-        var pad = Math.max(2, cellW * 0.015);
+        var pad = Math.max(2, cellW * (opts.padRatio || 0.015));
         ctx.fillStyle = color;
         ctx.textBaseline = "alphabetic";
         if (!m) {
@@ -848,8 +854,8 @@
         ctx.fillStyle = grad;
         ctx.fillRect(fx, fy, fw, topH);
         var cx = fx + fw / 2, cy = fy + topH / 2, R = 86 * MM;
-        ctx.fillStyle = "rgba(0,0,0,0.18)";
-        ctx.beginPath(); ctx.arc(cx + 1.6 * MM, cy + 2 * MM, R, 0, Math.PI * 2); ctx.fill();
+        /* 紅圓本身無陰影（Lo 2027-01-01）：只有九巴標誌同
+           白色內容格有陰影托住。 */
         setGroup("水晶紅圓");
         ctx.fillStyle = val("signCircleColor");
         ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
@@ -888,22 +894,24 @@
         setGroup("水晶白色內容格");
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(gx, gy, gw, gh);
-        var routeFam = "'Public Sans','Liberation Sans',Arial,sans-serif";
+        var routeFam = "'Instrument Sans','Liberation Sans',Arial,sans-serif";
         /* B 字體組合（Lo 2026-12-31 批准，2027-01-01 路線號改
-           Public Sans Bold）：橫壓 83%，尾字母 75% 高、P／B／C
-           等大寫、x 小寫。
-           字級按橫壓後實際佔位決定（Lo 2026-12-31 更正）：四位
-           路線如 N122 應貼近格線，不可先按未壓縮闊度縮細再壓，
-           否則格內留下一大段空白。routeWidth 即實際佔位闊度。 */
+           Instrument Sans Bold）：橫壓 83%，尾字母放大、P／B／C
+           等大寫、x 小寫（x 最高點約到 8 字上圓圓心）。
+           字級按橫壓後實際佔位決定；四位路線如 234x 兩邊各留
+           格闊約 5% 空白，不貼格線（Lo 2027-01-01 更正，
+           取代先前貼近格線做法）。routeWidth 即實際佔位闊度。 */
         var crystalRouteOpts = { family: routeFam, weight: "700",
-            condense: 0.83, suffixRatio: 0.75, crystalSuffix: true };
+            condense: 0.83, crystalSuffix: true };
         function routeRawWidth(route, size) {
             var m = /^([A-Z]*)(\d+)([A-Z]*)$/.exec(route);
             ctx.font = "700 " + size + "px " + routeFam;
             var w = ctx.measureText(m ? m[1] + m[2] : route).width;
             if (m && m[3]) {
-                ctx.font = "700 " + Math.round(size * 0.75) + "px " + routeFam;
-                w += ctx.measureText(m[3].replace(/X/g, "x")).width;
+                var sfx = m[3].replace(/X/g, "x");
+                var sfxRatio = /^[a-z]+$/.test(sfx) ? 1.12 : 0.82;
+                ctx.font = "700 " + Math.round(size * sfxRatio) + "px " + routeFam;
+                w += ctx.measureText(sfx).width;
             }
             return w;
         }
@@ -931,7 +939,7 @@
             var cellW = w0 / c, cellH = h0 / r;
             var size = Math.min(cellH * 0.88, 38 * MM);
             while (size > 12 && cellList.slice(0, c * r).some(function (route) {
-                return routeWidth(route, size) > cellW * 0.96;
+                return routeWidth(route, size) > cellW * 0.90;
             })) size -= 2;
             var i, x, y, route, st;
             var inset = Math.min(1.4 * MM, cellW * 0.045, cellH * 0.045);
@@ -961,7 +969,8 @@
                 setGroup("路線號");
                 drawRoute(route, x + cellW / 2,
                     y + cellH / 2 + capOf(size) / 2,
-                    cellW, size, st.fg, 0.96, size, crystalRouteOpts);
+                    cellW, size, st.fg, 0.90, size,
+                    Object.assign({}, crystalRouteOpts, { padRatio: 0.05 }));
             }
             setGroup("水晶格線");
             ctx.strokeStyle = "#333333"; ctx.lineWidth = 2;
@@ -1099,7 +1108,7 @@
             if (list.length) {
                 var bigSize = 72 * MM;
                 while (bigSize > 12 &&
-                       routeWidth(list[0], bigSize) > gw * 0.96) bigSize -= 2;
+                       routeWidth(list[0], bigSize) > gw * 0.90) bigSize -= 2;
                 /* 1×1 底色同樣按格仔比例定高、置中上下
                    露白，不貼格線（跟一般格仔同一規則） */
                 if (cellStyle(list[0]).bg !== "#ffffff") {
@@ -1115,8 +1124,8 @@
                 }
                 setGroup("路線號");
                 drawRoute(list[0], cx, gy + gh / 2 + capOf(bigSize) / 2,
-                    gw, bigSize, cellStyle(list[0]).fg, 0.96, bigSize,
-                    crystalRouteOpts);
+                    gw, bigSize, cellStyle(list[0]).fg, 0.90, bigSize,
+                    Object.assign({}, crystalRouteOpts, { padRatio: 0.05 }));
             }
         } else if (single) {
             /* 總站一條／共享：上格路線、下格往目的地 */
@@ -1211,8 +1220,8 @@
         var tcFam = "'Noto Sans TC',sans-serif";
         /* 站名中英實際字形高度：原為一致 9.2mm，Lo
            2027-01-01 比對原版指太大了，縮至約 7mm；
-           同日再更正中文略高於英文——中文整字高
-           7.4mm、英文大寫字高 6.7mm（約高一成），
+           同日再更正中文略高於英文，英文仍偏大再縮——
+           中文整字高 7.7mm、英文大寫字高 6.1mm，
            成組整體置中不變，站柱編號白條不變。
            長站名先橫向壓窄保留高度，壓至 72% 仍放不下
            才同步縮細，中英高度比例始終不變。 */
@@ -1238,8 +1247,8 @@
                 fallbackAsc, fallbackDesc);
             return targetGlyphH * probe / box.height;
         }
-        var enSize = sizeForGlyphH("M", "400", enFam, 0.729, 0, 6.7 * MM);
-        var tcSize = sizeForGlyphH("站", "500", tcFam, 0.88, 0.12, 7.4 * MM);
+        var enSize = sizeForGlyphH("M", "400", enFam, 0.729, 0, 6.1 * MM);
+        var tcSize = sizeForGlyphH("站", "500", tcFam, 0.88, 0.12, 7.7 * MM);
         function nameWidth() {
             var w = gap;
             if (en) {
@@ -3050,7 +3059,7 @@
         Promise.all([
             document.fonts.load("400 40px 'TW-Kai'"), document.fonts.load("400 40px 'I.Ming'"),
             document.fonts.load("700 40px 'Liberation Sans'"), document.fonts.load("400 40px 'Liberation Sans'"),
-            document.fonts.load("500 40px 'Oswald'"), document.fonts.load("700 40px 'Public Sans'"),
+            document.fonts.load("500 40px 'Oswald'"), document.fonts.load("700 40px 'Instrument Sans'"),
             document.fonts.load("500 40px 'Noto Sans TC'")
         ]).then(function () { loadLogo().then(draw); }).catch(function () { loadLogo().then(draw); });
     } else {
