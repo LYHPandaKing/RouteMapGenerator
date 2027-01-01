@@ -222,8 +222,11 @@ def citybus(routes):
                         section.setdefault(route, []).append({
                             "operator": "ctb", "kind": "twoWaySectionFare", "fareText": "$" + str(r.get("fare", "")), "desc": r.get("route_desc_zh", ""), "from": None, "to": None})
             except Exception as e:
-                print("ctb fare fail", route, e, file=sys.stderr)
-                fare_failed.add(route)
+                if "404" in str(e):
+                    pass  # no fare file for this route; not a failure
+                else:
+                    print("ctb fare fail", route, e, file=sys.stderr)
+                    fare_failed.add(route)
     with ThreadPoolExecutor(max_workers=6) as ex:
         list(ex.map(one, routes))
     return inter, section, bbi_failed, fare_failed
@@ -293,7 +296,12 @@ def main():
         ctb_inter, ctb_section, ctb_bbi_failed, ctb_fare_failed = citybus(ctb_routes)
     else:
         ctb_inter, ctb_section, ctb_bbi_failed, ctb_fare_failed = {}, {}, set(), set()
-    for route in ctb_routes:
+    ctb_massive_failure = bool(ctb_routes) and len(
+        ctb_bbi_failed | ctb_fare_failed) > len(ctb_routes) // 10
+    if ctb_massive_failure:
+        print("ctb massive failure; keeping previous ctb/joint files",
+              file=sys.stderr)
+    for route in ([] if ctb_massive_failure else ctb_routes):
         prev = old_file("ctb", route)
         interchanges = ctb_inter.get(route, [])
         section_fares = ctb_section.get(route, [])
@@ -352,6 +360,10 @@ def main():
         failures.append("ctb route list")
     if STOP["flag"]:
         failures.append("429")
+    if kmb_routes and not kmb_section:
+        failures.append("kmb section scan produced no records")
+    if kmb_routes and len(kmb_section_failed) > len(kmb_routes) // 10:
+        failures.append("kmb section failures >10%")
     if ctb_routes and len(ctb_bbi_failed | ctb_fare_failed) > len(ctb_routes) // 10:
         failures.append("ctb failures >10%")
     if failures:

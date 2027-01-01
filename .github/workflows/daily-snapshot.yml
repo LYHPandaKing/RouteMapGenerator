@@ -95,7 +95,19 @@ jobs:
           if-no-files-found: ignore
       - name: Commit snapshots once (diagnostics + rebase on collision)
         if: always()
-        run: bash tools/commit_snapshot.sh "Update daily data snapshots" assets/kmb-data.json assets/dest-corridors.json assets/stop-poles.json assets/route-sign-colors.json assets/nlb-data.json assets/ctb-data.json assets/gmb-hki-data.json assets/gmb-kln-data.json assets/gmb-nt-data.json assets/mtr-bus-routes.csv assets/mtr-bus-stops.csv assets/snapshot-manifest.json assets/gtfs assets/fares
+        # A failed part must not commit its partial output: only paths
+        # whose step succeeded (or was skipped) are committed.
+        run: |
+          paths="assets/snapshot-manifest.json"
+          [ "${{ steps.kmb.outcome }}" != "failure" ] && paths="$paths assets/kmb-data.json assets/dest-corridors.json assets/route-sign-colors.json"
+          [ "${{ steps.poles.outcome }}" != "failure" ] && paths="$paths assets/stop-poles.json"
+          [ "${{ steps.nlbmtr.outcome }}" != "failure" ] && paths="$paths assets/nlb-data.json assets/mtr-bus-routes.csv assets/mtr-bus-stops.csv"
+          [ "${{ steps.ctb.outcome }}" != "failure" ] && paths="$paths assets/ctb-data.json"
+          [ "${{ steps.gtfs.outcome }}" != "failure" ] && paths="$paths assets/gtfs"
+          [ "${{ steps.gmb.outcome }}" != "failure" ] && paths="$paths assets/gmb-hki-data.json assets/gmb-kln-data.json assets/gmb-nt-data.json"
+          [ "${{ steps.fares.outcome }}" != "failure" ] && paths="$paths assets/fares"
+          echo "committing paths: $paths"
+          bash tools/commit_snapshot.sh "Update daily data snapshots" $paths
       - name: Fail job if any part failed (stale part kept old data)
         if: steps.kmb.outcome == 'failure' || steps.poles.outcome == 'failure' || steps.nlbmtr.outcome == 'failure' || steps.ctb.outcome == 'failure' || steps.gtfs.outcome == 'failure' || steps.gmb.outcome == 'failure' || steps.fares.outcome == 'failure'
         run: |
