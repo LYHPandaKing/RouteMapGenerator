@@ -16,9 +16,30 @@ function downloadBlob(blob, filename) {
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
-/* 下載檔案來源標示：只加入檔名及 metadata，不改圖面。 */
+/* 下載檔案來源標示：檔名、metadata，及圖外底邊右下角標示。 */
 const WAYPOST_UNOFFICIAL_NOTICE =
     "Waypost 非官方生成，與各巴士公司無關，未獲相關公司授權、認可或背書；資料只供參考，以官方公布為準。未經授權不要當作公司正式告示張貼。";
+const WAYPOST_PRINT_NOTICE =
+    "Waypost 非官方生成｜不得冒認為官方文件或誤導公眾";
+const WAYPOST_PRINT_STRIP_H = 28;
+function appendPrintNotice(source, unitScale) {
+    const scale = unitScale || 1;
+    const stripH = Math.round(WAYPOST_PRINT_STRIP_H * scale);
+    const out = document.createElement("canvas");
+    out.width = source.width;
+    out.height = source.height + stripH;
+    const ctx = out.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, out.width, out.height);
+    ctx.drawImage(source, 0, 0);
+    ctx.fillStyle = "#555";
+    ctx.font = `${12 * scale}px "Noto Sans TC", "PingFang TC", sans-serif`;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.fillText(WAYPOST_PRINT_NOTICE, out.width - 12 * scale,
+        source.height + stripH / 2);
+    return out;
+}
 const WAYPOST_README =
     "Waypost 非官方生成\n\n" + WAYPOST_UNOFFICIAL_NOTICE + "\n";
 function waypostUnofficialFileName(name) {
@@ -85,22 +106,24 @@ function downloadPNG(project, routeNo) {
        文字同標誌邊緣最清晰 */
     const page = routeMapPage(project);
     const big = renderScaled(project, 4);
-    const canvas = document.createElement("canvas");
-    canvas.width = page.width; canvas.height = page.height;
-    const ctx = canvas.getContext("2d");
+    const base = document.createElement("canvas");
+    base.width = page.width; base.height = page.height;
+    const ctx = base.getContext("2d");
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(big, 0, 0, page.width, page.height);
+    const canvas = appendPrintNotice(base, 1);
     canvas.toBlob(async blob => {
         if (blob) downloadBlob(await addPngMetadata(blob,
             `Waypost 非官方路線圖 ${routeNo || ""}`.trim()),
             waypostUnofficialFileName(
-                `route-${routeNo || "route"}-${page.width}x${page.height}.png`));
+                `route-${routeNo || "route"}-${page.width}x${page.height + WAYPOST_PRINT_STRIP_H}.png`));
     }, "image/png");
 }
 
 /* 手寫最小 PDF：A4 直向，嵌入 JPEG 圖像 */
-function downloadPDF(canvas, routeNo) {
+function downloadPDF(sourceCanvas, routeNo) {
+    const canvas = appendPrintNotice(sourceCanvas, 1);
     const jpegDataUrl = canvas.toDataURL("image/jpeg", 0.94);
     const base64 = jpegDataUrl.split(",")[1];
     const binary = atob(base64);
@@ -287,7 +310,9 @@ function downloadVectorSVG(project, routeNo) {
     drawRouteMap(ctx, project);
     const body = [...groups.entries()].map(([name, els]) =>
         `<g id="${esc(name)}">\n${els.join("\n")}\n</g>`).join("\n");
-    const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${routeMapPage(project).width}" height="${routeMapPage(project).height}" viewBox="0 0 ${routeMapPage(project).width} ${routeMapPage(project).height}">\n${svgMetadata(`Waypost 非官方路線圖 ${routeNo || ""}`.trim())}${body}\n</svg>`;
+    const page = routeMapPage(project);
+    const notice = `<g id="Waypost非官方標示"><rect x="0" y="${page.height}" width="${page.width}" height="${WAYPOST_PRINT_STRIP_H}" fill="#fff"/><text x="${page.width - 12}" y="${page.height + WAYPOST_PRINT_STRIP_H / 2}" font-family="'Noto Sans TC','PingFang TC',sans-serif" font-size="12" fill="#555" text-anchor="end" dominant-baseline="middle">${esc(WAYPOST_PRINT_NOTICE)}</text></g>`;
+    const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${page.width}" height="${page.height + WAYPOST_PRINT_STRIP_H}" viewBox="0 0 ${page.width} ${page.height + WAYPOST_PRINT_STRIP_H}">\n${svgMetadata(`Waypost 非官方路線圖 ${routeNo || ""}`.trim())}${body}\n${notice}\n</svg>`;
     downloadBlob(new Blob([svg], { type: "image/svg+xml" }),
         waypostUnofficialFileName(`route-${routeNo || "route"}.svg`));
 }
@@ -295,7 +320,7 @@ function downloadVectorSVG(project, routeNo) {
 /* 600 dpi A4 PDF：手機可解的最高實用解像，分條嵌入避免空白 */
 function makePDFBlob(project) {
     const scale = 5; /* 4770px 闊，置入 A4 約 600 dpi */
-    const canvas = renderScaled(project, scale);
+    const canvas = appendPrintNotice(renderScaled(project, scale), scale);
     const tiles = 6;
     const tileH = Math.ceil(canvas.height / tiles);
     const tileBytes = [];
@@ -313,9 +338,10 @@ function makePDFBlob(project) {
     }
     const pageW = 595.28, pageH = 841.89, margin = 14;
     const page = routeMapPage(project);
+    const totalH = page.height + WAYPOST_PRINT_STRIP_H;
     const s = Math.min((pageW - margin * 2) / page.width,
-        (pageH - margin * 2) / page.height);
-    const imgW = page.width * s, imgH = page.height * s;
+        (pageH - margin * 2) / totalH);
+    const imgW = page.width * s, imgH = totalH * s;
     const imgX = (pageW - imgW) / 2, imgTop = (pageH + imgH) / 2;
     let content = "";
     tileBytes.forEach((tile, t) => {
@@ -471,16 +497,17 @@ async function renderBatchFiles(projects, suffix, makeBytes) {
 async function downloadBatchPNG(projects) {
     const files = await renderBatchFiles(projects,
         project => { const p = routeMapPage(project);
-            return `-${p.width}x${p.height}.png`; },
+            return `-${p.width}x${p.height + WAYPOST_PRINT_STRIP_H}.png`; },
         async project => {
             const page = routeMapPage(project);
             const big = renderScaled(project, 4);
-            const canvas = document.createElement("canvas");
-            canvas.width = page.width; canvas.height = page.height;
-            const ctx = canvas.getContext("2d");
+            const base = document.createElement("canvas");
+            base.width = page.width; base.height = page.height;
+            const ctx = base.getContext("2d");
             ctx.imageSmoothingEnabled = true;
             ctx.imageSmoothingQuality = "high";
             ctx.drawImage(big, 0, 0, page.width, page.height);
+            const canvas = appendPrintNotice(base, 1);
             const blob = await new Promise(r =>
                 canvas.toBlob(r, "image/png"));
             const marked = await addPngMetadata(blob,

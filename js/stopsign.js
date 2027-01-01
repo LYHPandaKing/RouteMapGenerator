@@ -2584,6 +2584,27 @@
         return "waypost-unofficial-stop-sign-" + raw.replace(/[\\/:*?"<>|\s]+/g, "-") +
             (isCrystal() ? "-crystal" : "");
     }
+    var WAYPOST_PRINT_NOTICE =
+        "Waypost 非官方生成｜不得冒認為官方文件或誤導公眾";
+    var PRINT_STRIP_MM = 7;
+    function appendPrintNotice(source, scale) {
+        var stripH = Math.round(PRINT_STRIP_MM * MM * scale);
+        var out = document.createElement("canvas");
+        out.width = source.width;
+        out.height = source.height + stripH;
+        var octx = out.getContext("2d");
+        octx.fillStyle = "#fff";
+        octx.fillRect(0, 0, out.width, out.height);
+        octx.drawImage(source, 0, 0);
+        octx.fillStyle = "#555";
+        octx.font = (2.5 * MM * scale) +
+            "px 'Noto Sans TC','PingFang TC',sans-serif";
+        octx.textAlign = "right";
+        octx.textBaseline = "middle";
+        octx.fillText(WAYPOST_PRINT_NOTICE,
+            out.width - 3 * MM * scale, source.height + stripH / 2);
+        return out;
+    }
     function downloadBlob(blob, filename) {
         var a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
@@ -2609,7 +2630,7 @@
         return splitMode ? "-" + ((sheet == null ? activeSheet : sheet) + 1) : "";
     }
     function downloadPng(sheet) {
-        renderScaled(2, sheet).toBlob(function (blob) {
+        appendPrintNotice(renderScaled(2, sheet), 2).toBlob(function (blob) {
             if (!blob) return;
             addPngMetadata(blob, "Waypost 非官方站牌").then(function (marked) {
                 downloadBlob(marked,
@@ -2885,9 +2906,19 @@
         var body = groups.map(function (g) {
             return '<g id="' + esc(g[0]) + '">\n' + g[1].join("\n") + "\n</g>";
         }).join("\n");
+        var stripH = PRINT_STRIP_MM * MM;
+        var notice = '<g id="Waypost非官方標示"><rect x="0" y="' + H +
+            '" width="' + W + '" height="' + stripH.toFixed(1) +
+            '" fill="#fff"/><text x="' + (W - 3 * MM).toFixed(1) +
+            '" y="' + (H + stripH / 2).toFixed(1) +
+            '" font-family="\'Noto Sans TC\',\'PingFang TC\',sans-serif" font-size="' +
+            (2.5 * MM).toFixed(1) +
+            '" fill="#555" text-anchor="end" dominant-baseline="middle">' +
+            esc(WAYPOST_PRINT_NOTICE) + "</text></g>";
         return '<?xml version="1.0" encoding="UTF-8"?>\n' +
-            '<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" ' +
-            'viewBox="0 0 ' + W + " " + H + '">\n' +
+            '<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="' +
+            (297 + PRINT_STRIP_MM) + 'mm" ' +
+            'viewBox="0 0 ' + W + " " + (H + stripH).toFixed(1) + '">\n' +
             svgMetadata("Waypost 非官方站牌") +
             (defs.length ? "<defs>\n" + defs.map(function (d) {
                 if (typeof d === "string") return d;
@@ -2900,7 +2931,7 @@
                             '" stop-color="' + esc(st[1]) + '"/>';
                     }).join("") + "</linearGradient>";
             }).join("\n") + "\n</defs>\n" : "") +
-            body + "\n</svg>";
+            body + "\n" + notice + "\n</svg>";
     }
     function downloadSvg(sheet) {
         downloadBlob(new Blob([buildLayeredSVG(sheet)], { type: "image/svg+xml" }),
@@ -2940,8 +2971,11 @@
         try { return fn(unit.sheet); }
         finally { if (activeSign !== keep) loadSign(keep); }
     }
-    function makePDFBlob(canvases) {
+    function makePDFBlob(sourceCanvases) {
         var tiles = 6, pageW = 595.28, pageH = 841.89;
+        var canvases = sourceCanvases.map(function (c) {
+            return appendPrintNotice(c, 4);
+        });
         var pages = canvases.map(function (big) {
             var tileH = Math.ceil(big.height / tiles), tileBytes = [];
             for (var t = 0; t < tiles; t++) {
@@ -2956,11 +2990,15 @@
                 tileBytes.push({ bytes: bytes, h: c.height });
             }
             var content = "";
+            var fit = Math.min(pageW / big.width, pageH / big.height);
+            var imgW = big.width * fit, imgH = big.height * fit;
+            var imgX = (pageW - imgW) / 2, imgTop = (pageH + imgH) / 2;
             tileBytes.forEach(function (tile, t) {
-                var hPt = pageH * tile.h / big.height;
-                var y = pageH - pageH * (t * tileH + tile.h) / big.height;
-                content += "q " + pageW.toFixed(2) + " 0 0 " + hPt.toFixed(2) +
-                    " 0 " + y.toFixed(2) + " cm /Im" + t + " Do Q\n";
+                var hPt = imgH * tile.h / big.height;
+                var y = imgTop - imgH * (t * tileH + tile.h) / big.height;
+                content += "q " + imgW.toFixed(2) + " 0 0 " + hPt.toFixed(2) +
+                    " " + imgX.toFixed(2) + " " + y.toFixed(2) +
+                    " cm /Im" + t + " Do Q\n";
             });
             return { big: big, tileBytes: tileBytes, content: content };
         });
@@ -3094,7 +3132,7 @@
                     bytes: new TextEncoder().encode(svg) });
             }
             var canvasEl = withUnit(u, function (sheet) {
-                return renderScaled(2, sheet);
+                return appendPrintNotice(renderScaled(2, sheet), 2);
             });
             return new Promise(function (resolve) {
                 canvasEl.toBlob(function (blob) {
