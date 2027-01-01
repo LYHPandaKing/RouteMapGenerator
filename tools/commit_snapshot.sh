@@ -16,7 +16,14 @@ echo "local HEAD:  $(git rev-parse HEAD)"
 echo "remote main: $(git ls-remote origin refs/heads/main | cut -f1)"
 echo "paths: $*"
 
-git add -- "$@"
+# Only add paths that exist: a not-yet-seeded snapshot part must not
+# make git add fail and silently stage nothing.
+existing=()
+for path in "$@"; do
+  [ -e "$path" ] && existing+=("$path")
+done
+echo "existing paths: ${existing[*]:-none}"
+[ "${#existing[@]}" -gt 0 ] && git add -- "${existing[@]}"
 if git diff --cached --quiet; then
   echo "no change in snapshot paths; nothing to commit"
   exit 0
