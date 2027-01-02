@@ -2837,10 +2837,8 @@ function applyCircularSplit(idx) {
         inbound = inbound.slice(0, -1);
     }
     APP.project.inbound = inbound;
-    APP.project.terminusBottom = {
-        tc: entries[idx].tc.replace("（循環線）", "").trim(),
-        en: entries[idx].en
-    };
+    /* 手動改循環點只改分欄位置，不得覆蓋資料獲取時
+       已填入的循環點中英文名稱（terminusBottom）。 */
 }
 
 /* ---------- OSM 街道 ---------- */
