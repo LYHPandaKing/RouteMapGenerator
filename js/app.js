@@ -338,9 +338,9 @@ function syncNightCrystalUI() {
     if (circWrap) {
         circWrap.hidden = !circular && !single;
         const circInput = circWrap.querySelector("input");
-        if (circInput) circInput.value = circular ? "循環線（全程）" : "單向";
+        if (circInput) circInput.value = circular ? "循環線（左右分欄）" : "單向";
     }
-    /* 循環線夜水晶只生成一張全程面板，無去／回程可切換；
+    /* 循環線夜水晶生成一張左右分欄面板，無去／回程可切換；
        內部方向固定 outbound，避免舊草稿存了 inbound 時
        「您在此」或批次檔名仍按半程方向處理。 */
     if (circular) nc.direction = "outbound";

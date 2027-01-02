@@ -2360,6 +2360,7 @@ function ncEntries(project) {
             sameStop(inStops[0], inStops[inStops.length - 1]);
         let entries;
         let loopEntry = null;
+        let loopIndex = -1;
         if (!outStops.length) entries = inn.slice();
         else if (!inStops.length || outFullLoop) entries = out.slice();
         else if (inFullLoop && !sameStop(outStops[outStops.length - 1],
@@ -2371,6 +2372,7 @@ function ncEntries(project) {
             /* 分欄存法：去程尾站即用戶／搜尋判定嘅循環點，
                係權威位置，唔再按站名或中點估。 */
             loopEntry = outStops[outStops.length - 1];
+            loopIndex = outStops.length - 1;
             entries = out.slice();
             let rest = inn.slice();
             if (sameStop(outStops[outStops.length - 1], inStops[0])) {
@@ -2412,19 +2414,58 @@ function ncEntries(project) {
                 return seen < stops.length;
             });
         }
-        const first = stopList(entries)[0];
+        const finalStops = stopList(entries);
+        const first = finalStops[0];
         const origin = first && top.tc &&
             (ncNameMatches(top.tc, first.tc) ||
              ncNameMatches(top.tc, stops[stops.length - 1]?.tc))
             ? top : first ? { tc: first.tc || top.tc || "",
                 en: first.en || top.en || "" } : top;
-        /* 夜水晶係靜態面板，頂部必然係車長清客嘅總站，
-           唔跟「您在此」切換去循環點：5M 頂部寫九龍灣站
-           會令面板讀落似喺循環點完結，但實際過循環點後
-           仍繼續行返啟德清客。頂部固定 origin（清客總站）
-           連「（循環線）」，主色同跟清客總站地區。 */
-        return { entries, origin, dest: origin,
-            direction: "circular", ttSide: "left", warning };
+        /* 循環點：分欄存法以去程尾站為權威；全程單欄存法
+           先配 terminusBottom（經典款底部循環點名），配唔到
+           先用距總站最遠站，再退回站序中點。 */
+        if (loopEntry) {
+            let bestDist = Infinity;
+            finalStops.forEach((st, i) => {
+                if (i <= 0 || i >= finalStops.length - 1) return;
+                if (!sameStop(st, loopEntry)) return;
+                const d = Math.abs(i - loopIndex);
+                if (d < bestDist) { bestDist = d; loopIndex = i; }
+            });
+        }
+        if (loopIndex <= 0 || loopIndex >= finalStops.length - 1) {
+            loopIndex = -1;
+            if (bottom.tc) {
+                const hits = finalStops.map((st, i) => i)
+                    .filter(i => i > 0 && i < finalStops.length - 1 &&
+                        ncNameMatches(bottom.tc, finalStops[i].tc));
+                if (hits.length) loopIndex = hits.reduce((best, i) =>
+                    Math.abs(i - finalStops.length / 2) <
+                    Math.abs(best - finalStops.length / 2) ? i : best,
+                    hits[0]);
+            }
+        }
+        if (loopIndex <= 0 || loopIndex >= finalStops.length - 1) {
+            let farthest = -1, farDist = -1;
+            finalStops.forEach((st, i) => {
+                if (i <= 0 || i >= finalStops.length - 1 ||
+                    !first || st.lat == null || first.lat == null) return;
+                const d = Math.hypot((st.lat - first.lat) * 111000,
+                    (st.long - first.long) * 102000);
+                if (d > farDist) { farDist = d; farthest = i; }
+            });
+            loopIndex = farthest > 0 ? farthest
+                : Math.max(1, Math.floor(finalStops.length / 2));
+        }
+        const loopStop = finalStops[loopIndex] || {};
+        const loopTerminus = bottom.tc
+            ? { tc: bottom.tc, en: bottom.en || loopStop.en || "" }
+            : { tc: loopStop.tc || "", en: loopStop.en || "" };
+        /* 2027-01-02 Lo 附 14X 官方相更正：夜水晶循環線
+           同經典款一樣左右分欄，頂部係循環點、底部係清客
+           總站，唔再直排，亦唔再將清客總站放頂部。 */
+        return { entries, origin, dest: loopTerminus, loopTerminus,
+            loopIndex, direction: "circular", ttSide: "left", warning };
     }
     const pick = dir => {
         const dt = (project.directionTermini || {})[dir] || {};
@@ -2523,7 +2564,8 @@ function ncRows(project, warnings) {
         }
         const isStop = NC_STOP_TYPES.includes(e.type);
         const item = { entry: e, isStop,
-            stopIndex: isStop ? stops.length : -1 };
+            stopIndex: isStop ? stops.length : -1,
+            travelStopIndex: stops.length };
         travelAll.push(item);
         if (isStop) stops.push(item);
     });
@@ -2731,6 +2773,7 @@ function ncRows(project, warnings) {
         if (item.stopIndex === destHiddenIndex) return;
         rows.push({ kind: "stop", entry: item.entry,
             stopIndex: item.stopIndex, isStop: item.isStop,
+            travelStopIndex: item.travelStopIndex,
             district: item.isStop ? districts[item.stopIndex] : null,
             weight: item.isStop ? 1 : 0.8 });
     });
@@ -2931,8 +2974,26 @@ function ncTimetableHeight(groups, ttRowH) {
             : ttRowH), 0) + 10, 0) +
         Math.max(0, groups.length - 1) * 12 + 8;
 }
-function ncHeight() {
-    return NC_H;
+function ncHeight(project) {
+    if (!project || project.layout !== "circular") return NC_H;
+    /* 循環版左右分欄，官方面板較單向乳豬紙短（14X 相）；
+       高度按較多一欄站數＋全闊時間表估算，上限仍為 NC_H，
+       避免少站循環線行距拉到二百像素。 */
+    const info = ncEntries(project);
+    const stopCount = info.entries.filter(e =>
+        NC_STOP_TYPES.includes(e.type)).length;
+    const loop = info.loopIndex || Math.floor(stopCount / 2);
+    const maxSide = Math.max(loop, stopCount - loop - 1, 1);
+    const stopH = Math.max(620, (maxSide + 3) * 54);
+    const groups = ncTimetableGroups(project);
+    const maxRows = groups.length ? Math.max(...groups.map(g =>
+        g.items.length)) : 0;
+    const ttH = groups.length ? 150 + maxRows * 30 : 170;
+    const notesH = [ncSpecialNoteText(project), ncFareNoteText(project),
+        String(project.interchangeText || "").trim()]
+        .reduce((n, t) => n + (t ? 90 : 0), 0);
+    return Math.max(1450, Math.min(NC_H,
+        192 + stopH + 86 + ttH + notesH + 76));
 }
 /* 車資段：按所選方向篩選收費行，界線站與金額逐段驗證；
    不一致時警告，不靜默錯配或留空。 */
@@ -3047,6 +3108,620 @@ function ncEffectiveDate(text) {
     m = t.match(/^(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{4})$/);
     if (m) return `${Number(m[1])} / ${Number(m[2])} / ${m[3]}`;
     return t;
+}
+
+/* 夜水晶循環線（14X 官方相）：頂部循環點、底部清客總站；
+   左欄由總站向上行至循環點，右欄由循環點向下行返總站，
+   中間車資欄，底部總站橫額之下全闊時間表。唔再直排。 */
+function drawNightCrystalCircularBody(ctx, project, opts) {
+    const { W, H, M, bodyY, mainColor, ink, data, warnings } = opts;
+    const { info, stops, rows, hereIndex } = data;
+    const origin = info.origin;
+    const loopIndex = Math.max(1, Math.min(stops.length - 2,
+        info.loopIndex || Math.floor(stops.length / 2)));
+    const bodyBottom = H - 64;
+    const stripVia = t => String(t || "")
+        .replace(/[（(](?:經|不經|via)[^）)]*[）)]/gi, "")
+        .replace(/[（(][^）)]*(?:星期|繁忙|特別|班次)[^）)]*[）)]/g, "")
+        .trim();
+    const shownOrigin0 = displayEntry(origin);
+    const shownOrigin = { tc: stripVia(shownOrigin0.tc),
+        en: stripVia(shownOrigin0.en) };
+
+    /* 時間表先量高，站序區用餘下高度；固定總高不變 */
+    const mergedItems = ncTimetableGroups(project);
+    if (mergedItems.warning) warnings.push(mergedItems.warning);
+    const specialNote = ncSpecialNoteLayout(ctx,
+        ncSpecialNoteText(project), W - M * 2);
+    const fareNote = ncFareNoteLayout(ctx, ncFareNoteText(project),
+        W - M * 2);
+    const interchange = ncInterchangeModel(project);
+    const ttGroups = mergedItems.length ? mergedItems : [];
+    const groupRows = g => g.items.reduce((n, it) =>
+        n + (it.kind === "remark"
+            ? Math.max(1, ncEstLines(it.text, 360, 12.5)) : 1), 0);
+    let ttRowH = 30;
+    const ttHeightFor = rowH => {
+        if (!ttGroups.length) return 150;
+        const maxRows = Math.max(...ttGroups.map(groupRows));
+        const head = Math.max(...ttGroups.map(g =>
+            34 * Math.max(1, g.titles.length) + (g.hasFreq ? 38 : 8)));
+        return 58 + head + maxRows * rowH + 18;
+    };
+    const extraH = (specialNote.height ? specialNote.height + 10 : 0) +
+        (fareNote.height ? fareNote.height + 10 : 0) +
+        (interchange.height ? Math.min(interchange.height, 300) + 10 : 0);
+    const originBandH = 62;
+    let ttH = ttHeightFor(ttRowH);
+    while (bodyY + 620 + originBandH + 12 + extraH + ttH > bodyBottom &&
+           ttRowH > 19) {
+        ttRowH -= 1;
+        ttH = ttHeightFor(ttRowH);
+    }
+    if (bodyY + 620 + originBandH + 12 + extraH + ttH > bodyBottom)
+        warnings.push("夜水晶循環線時間表／備註內容太多，未能在面板高度內完整顯示；請縮減內容。");
+    const stopBottom = bodyBottom - originBandH - 24 - extraH - ttH;
+    const stopTop = bodyY;
+    const stopH = Math.max(700, stopBottom - stopTop);
+
+    /* 左右欄＋中間車資欄 */
+    const fareW = 96;
+    const fareX = Math.round(W / 2 - fareW / 2);
+    const leftX = M, leftW = fareX - M - 8;
+    const rightX = fareX + fareW + 8;
+    const rightW = W - M - rightX;
+    const leftLineX = leftX + leftW - 24;
+    const rightLineX = rightX + 24;
+
+    const rowTravelIndex = r => r.kind === "label"
+        ? r.stopIndex
+        : (r.isStop ? r.stopIndex : r.travelStopIndex);
+    /* 左欄：總站（底）→循環點（頂），總站／循環點本身不入列；
+       rows 本身係倒序，左欄照用（標籤在所屬站群下方）。
+       右欄：循環點（頂）→總站（底），倒回行車次序
+       （標籤在所屬站群上方）。 */
+    const leftRows = rows.filter(r => {
+        const ti = rowTravelIndex(r);
+        if (ti == null || ti > loopIndex) return false;
+        if (r.kind === "stop" && r.isStop &&
+            (r.stopIndex === 0 || r.stopIndex === loopIndex)) return false;
+        return true;
+    }).map(r => ({ ...r, side: "left" }));
+    const rightRows = rows.filter(r => {
+        const ti = rowTravelIndex(r);
+        if (ti == null || ti <= loopIndex) return false;
+        if (r.kind === "stop" && r.isStop &&
+            r.stopIndex === stops.length - 1 &&
+            ncNameMatches(r.entry.tc, origin.tc)) return false;
+        return true;
+    }).reverse().map(r => ({ ...r, side: "right" }));
+
+    /* 字級按較密一欄定，兩欄同一字級 */
+    const enAvailOf = side => side === "left"
+        ? leftLineX - 24 - (leftX + 188)
+        : (rightX + rightW - 10) - (rightX + 188);
+    const layoutColumn = (colRows, side) => {
+        colRows.forEach(r => { r.baseWeight = r.weight; });
+        let unit = stopH / Math.max(1,
+            colRows.reduce((n, r) => n + r.weight, 0));
+        for (let iter = 0; iter < 4; iter++) {
+            const font = Math.max(11, Math.min(22, unit * 0.52));
+            let changed = false;
+            colRows.forEach(r => {
+                if (r.kind !== "stop") return;
+                const en = titleCaseEn(displayEntry(r.entry).en || "");
+                const lines = en ? ncWrapEnTwoLines(ctx, en,
+                    enAvailOf(side), font * 0.8) : [];
+                const w = r.baseWeight * (lines.length > 1 ? 1.6 : 1);
+                if (Math.abs(w - r.weight) > 0.001) changed = true;
+                r.weight = w;
+                r.enLines = lines;
+            });
+            unit = stopH / Math.max(1,
+                colRows.reduce((n, r) => n + r.weight, 0));
+            if (!changed) break;
+        }
+        let y = stopTop;
+        colRows.forEach(r => {
+            r.y = y;
+            r.h = unit * r.weight;
+            r.cy = y + r.h / 2;
+            y += r.h;
+        });
+        return unit;
+    };
+    const leftUnit = layoutColumn(leftRows, "left");
+    const rightUnit = layoutColumn(rightRows, "right");
+    const unitH = Math.min(leftUnit, rightUnit);
+    const fontTc = Math.max(11, Math.min(24, unitH * 0.52));
+    [leftRows, rightRows].forEach(colRows => colRows.forEach(r => {
+        if (r.kind !== "stop") return;
+        const en = titleCaseEn(displayEntry(r.entry).en || "");
+        r.enLines = en ? ncWrapEnTwoLines(ctx, en,
+            enAvailOf(r.side), fontTc * 0.8) : [];
+    }));
+    const stopCenter = {};
+    [...leftRows, ...rightRows].forEach(r => {
+        if (r.kind === "stop" && r.isStop) stopCenter[r.stopIndex] = r.cy;
+    });
+    stopCenter[0] = stopBottom - 6;
+    stopCenter[loopIndex] = stopTop + 18;
+    if (stopCenter[stops.length - 1] == null)
+        stopCenter[stops.length - 1] = stopBottom - 6;
+    const hereSide = hereIndex <= loopIndex ? "left" : "right";
+    const hereY = stopCenter[hereIndex] != null
+        ? stopCenter[hereIndex] : stopBottom - 30;
+
+    /* 底色：左右淺綠站序區＋中間淺藍車資欄 */
+    ctx.fillStyle = "#dcebc8";
+    roundRect(ctx, leftX, stopTop, leftW, stopH, 8); ctx.fill();
+    roundRect(ctx, rightX, stopTop, rightW, stopH, 8); ctx.fill();
+    ctx.fillStyle = "#f4f8fc";
+    ctx.fillRect(fareX, stopTop, fareW, stopH);
+    ctx.strokeStyle = "#7fb2d9";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(fareX, stopTop, fareW, stopH);
+    ctx.fillStyle = "#1a3a8a";
+    ctx.textAlign = "center";
+    setNcFont(ctx, 15, "bold");
+    ctx.fillText("車資 Fare", fareX + fareW / 2, stopTop + 16);
+    ctx.fillText("車資 Fare", fareX + fareW / 2, stopBottom - 16);
+
+    /* 路線線：左欄向上、右欄向下；已過段紅色、未到灰色，
+       底部 U 形連接兩欄（原相紅線踩入總站橫額之上） */
+    const drawSeg = (x, y1, y2, color) => {
+        if (Math.abs(y2 - y1) < 1) return;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(x, y1); ctx.lineTo(x, y2); ctx.stroke();
+    };
+    const grey = "#b9b9b9", red = COL.signRed;
+    if (hereSide === "left") {
+        drawSeg(leftLineX, stopBottom - 4, hereY, red);
+        drawSeg(leftLineX, hereY, stopTop + 14, grey);
+        drawSeg(rightLineX, stopTop + 14, stopBottom - 4, grey);
+    } else {
+        drawSeg(leftLineX, stopBottom - 4, stopTop + 14, red);
+        drawSeg(rightLineX, stopTop + 14, hereY, red);
+        drawSeg(rightLineX, hereY, stopBottom - 4, grey);
+    }
+    /* 左欄頂箭嘴指向循環點標題 */
+    ctx.fillStyle = hereIndex >= loopIndex ? red : grey;
+    ctx.beginPath();
+    ctx.moveTo(leftLineX, stopTop - 4);
+    ctx.lineTo(leftLineX - 10, stopTop + 16);
+    ctx.lineTo(leftLineX + 10, stopTop + 16);
+    ctx.closePath(); ctx.fill();
+    /* 底部 U 形 */
+    ctx.strokeStyle = hereSide === "right" ? red : grey;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(leftLineX, stopBottom - 4);
+    ctx.lineTo(leftLineX, stopBottom + 8);
+    ctx.lineTo(rightLineX, stopBottom + 8);
+    ctx.lineTo(rightLineX, stopBottom - 4);
+    ctx.stroke();
+
+    /* 地區標籤等長（兩欄共用同一長度） */
+    const labelTcSize = Math.min(30, fontTc * 1.35);
+    const labelEnSize = Math.min(22, fontTc * 0.95);
+    let uniformLabelW = 0;
+    [...leftRows, ...rightRows].forEach(r => {
+        if (r.kind !== "label") return;
+        const d = r.district;
+        const labelH0 = Math.min(r.h, Math.max(22, labelTcSize * 1.28));
+        setNcFont(ctx, labelTcSize, "bold");
+        const tcW0 = ctx.measureText(d.tc).width;
+        setNcFont(ctx, labelEnSize);
+        const enW0 = d.en ? ctx.measureText(d.en).width : 0;
+        uniformLabelW = Math.max(uniformLabelW, Math.min(
+            leftW - 56, 28 + tcW0 + (d.en ? 10 + enW0 : 0) + labelH0 / 2));
+    });
+
+    const drawColumn = colRows => {
+        colRows.forEach(r => {
+            const isLeft = r.side === "left";
+            const colX = isLeft ? leftX : rightX;
+            const colW = isLeft ? leftW : rightW;
+            const lineX = isLeft ? leftLineX : rightLineX;
+            const cy = r.cy;
+            if (r.kind === "label") {
+                const d = r.district;
+                const labelH = Math.min(r.h,
+                    Math.max(22, labelTcSize * 1.28));
+                const ly = cy - labelH / 2;
+                setNcFont(ctx, labelTcSize, "bold");
+                const tcW = ctx.measureText(d.tc).width;
+                const labelW = uniformLabelW || Math.min(colW - 56,
+                    28 + tcW + labelH / 2);
+                ctx.fillStyle = d.color;
+                ctx.beginPath();
+                if (isLeft) {
+                    ctx.moveTo(colX, ly);
+                    ctx.lineTo(colX + labelW - labelH / 2, ly);
+                    ctx.arc(colX + labelW - labelH / 2, cy, labelH / 2,
+                        -Math.PI / 2, Math.PI / 2);
+                    ctx.lineTo(colX, ly + labelH);
+                } else {
+                    /* 右欄標籤貼右邊，圓頭向左（原相） */
+                    const lx = colX + colW - labelW;
+                    ctx.moveTo(colX + colW, ly);
+                    ctx.lineTo(lx + labelH / 2, ly);
+                    ctx.arc(lx + labelH / 2, cy, labelH / 2,
+                        -Math.PI / 2, -Math.PI * 1.5, true);
+                    ctx.lineTo(colX + colW, ly + labelH);
+                }
+                ctx.closePath(); ctx.fill();
+                ctx.fillStyle = "#ffffff";
+                ctx.textAlign = "left";
+                const textX = isLeft ? colX + 14
+                    : colX + colW - labelW + labelH / 2 + 8;
+                setNcFont(ctx, labelTcSize, "bold");
+                ctx.fillText(d.tc, textX, cy + 1);
+                if (d.en)
+                    ncDrawTextFit(ctx, d.en, textX + 10 + tcW, cy + 1,
+                        labelW - labelH / 2 - 26 - tcW, labelEnSize,
+                        "", "left");
+                return;
+            }
+            const e = displayEntry(r.entry);
+            const passed = r.isStop && r.stopIndex < hereIndex;
+            if (r.isStop) {
+                const enLineCount = (r.enLines || []).length;
+                const bandH = Math.min(r.h * 0.96, Math.max(
+                    fontTc * 1.22,
+                    enLineCount > 1 ? fontTc * 0.8 * 2.35 : 0));
+                ctx.fillStyle = "#ffffff";
+                if (isLeft)
+                    ctx.fillRect(colX + 26, cy - bandH / 2,
+                        lineX + 14 - (colX + 26), bandH);
+                else
+                    ctx.fillRect(lineX - 14, cy - bandH / 2,
+                        colX + colW - 8 - (lineX - 14), bandH);
+            }
+            ctx.fillStyle = passed ? "#8a8a8a" : ink;
+            const iconType = r.entry.type === "bbi" ? "bbi"
+                : r.entry.type === "hospital" ? "hospital"
+                : r.entry.type === "hotel" ? "hotel"
+                : r.entry.type === "kcr" ? "kcr"
+                : (r.entry.type === "mtr" ||
+                   (typeof isMtrStationName === "function" &&
+                    isMtrStationName(r.entry.tc))) ? "mtr" : null;
+            if (iconType)
+                drawIcon(ctx, iconType,
+                    isLeft ? colX + 15 : colX + colW - 15, cy,
+                    Math.min(20, Math.max(13, unitH * 0.55)));
+            const tcX = colX + 36;
+            const enX = colX + 188;
+            ncDrawTextFit(ctx, e.tc || "", tcX, cy + 1,
+                enX - tcX - 8, fontTc, "", "left");
+            const enLines = r.enLines && r.enLines.length ? r.enLines
+                : [titleCaseEn(e.en || "")].filter(Boolean);
+            const enSize = fontTc * 0.8;
+            enLines.forEach((line, li) => {
+                const ly = enLines.length > 1
+                    ? cy + 1 + (li === 0 ? -enSize * 0.56 : enSize * 0.56)
+                    : cy + 1;
+                ncDrawEnLine(ctx, line, enX, ly,
+                    enAvailOf(r.side), enSize);
+            });
+            if (!r.isStop && ["tunnel", "highway"].includes(r.entry.type))
+                drawIcon(ctx, r.entry.type,
+                    isLeft ? lineX - 30 : lineX + 30, cy,
+                    Math.min(26, Math.max(15, unitH * 0.7)));
+            if (r.isStop) {
+                /* 左欄三角向上、右欄三角向下（原相） */
+                ctx.fillStyle = ink;
+                ctx.beginPath();
+                if (isLeft) {
+                    ctx.moveTo(lineX, cy - 8);
+                    ctx.lineTo(lineX - 9, cy + 7);
+                    ctx.lineTo(lineX + 9, cy + 7);
+                } else {
+                    ctx.moveTo(lineX, cy + 8);
+                    ctx.lineTo(lineX - 9, cy - 7);
+                    ctx.lineTo(lineX + 9, cy - 7);
+                }
+                ctx.closePath(); ctx.fill();
+            }
+            if (r.isStop && r.stopIndex === hereIndex) {
+                ctx.fillStyle = COL.signRed;
+                ctx.beginPath();
+                ctx.arc(lineX, cy, 13, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = "#ffd400";
+                ctx.beginPath();
+                ctx.arc(lineX, cy, 8, 0, Math.PI * 2); ctx.fill();
+            }
+        });
+    };
+    drawColumn(leftRows);
+    drawColumn(rightRows);
+
+    /* 您在此：車資欄內小牌指向所在站（仿原相手指牌位置） */
+    if (hereIndex > 0 && hereIndex !== loopIndex) {
+        const tagY = Math.max(stopTop + 44,
+            Math.min(stopBottom - 44, hereY));
+        ctx.fillStyle = COL.signRed;
+        roundRect(ctx, fareX + 8, tagY - 17, fareW - 16, 34, 8);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        setNcFont(ctx, 15, "bold");
+        ctx.fillText("您在此", fareX + fareW / 2, tagY - 4);
+        setNcFont(ctx, 9.5);
+        ctx.fillText("You are here", fareX + fareW / 2, tagY + 10);
+    }
+
+    /* 車資分段：金額放中間欄，位置按該段行車中點所在高度 */
+    const fare = ncFareModel(project, data);
+    if (fare.warning) warnings.push(fare.warning);
+    const segEdges = [0, ...fare.boundaries, stops.length];
+    let hereSeg = 0;
+    fare.boundaries.forEach((b, i) => {
+        if (hereIndex >= b) hereSeg = i + 1;
+    });
+    const yAtTravel = pos => {
+        const lo = Math.max(0, Math.min(stops.length - 1, Math.floor(pos)));
+        const hi = Math.min(stops.length - 1, lo + 1);
+        const yLo = stopCenter[lo] != null ? stopCenter[lo] : stopBottom;
+        const yHi = stopCenter[hi] != null ? stopCenter[hi] : yLo;
+        /* 跨循環點一段：兩欄頂部同高，直接用頂部高度 */
+        if (lo === loopIndex) return stopTop + 60;
+        return yLo + (yHi - yLo) * (pos - lo);
+    };
+    fare.boundaries.forEach(b => {
+        const y = yAtTravel(b);
+        ctx.strokeStyle = "#7fb2d9";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(fareX, y); ctx.lineTo(fareX + fareW, y); ctx.stroke();
+    });
+    for (let s = 0; s < segEdges.length - 1; s++) {
+        const amount = fare.amounts[s] || "";
+        if (!amount) continue;
+        const midPos = (segEdges[s] + segEdges[s + 1] - 1) / 2;
+        let midY = yAtTravel(midPos);
+        midY = Math.max(stopTop + 52, Math.min(stopBottom - 52, midY));
+        const size = 27;
+        ctx.fillStyle = s === hereSeg ? "#000000" : "#9a9a9a";
+        const m = String(amount).match(/^(\$?)(.+)$/);
+        setNcFont(ctx, size);
+        const numW = ctx.measureText(m[2]).width;
+        setNcFont(ctx, size * 0.62);
+        const dollarW = m[1] ? ctx.measureText(m[1]).width : 0;
+        const startX = fareX + fareW / 2 - (dollarW + numW) / 2;
+        ctx.textAlign = "left";
+        if (m[1]) {
+            setNcFont(ctx, size * 0.62);
+            ctx.fillText(m[1], startX, midY - size * 0.18);
+        }
+        setNcFont(ctx, size);
+        ctx.fillText(m[2], startX + dollarW, midY);
+    }
+    if (fare.warning) {
+        ctx.fillStyle = "#b42318";
+        ctx.fillRect(fareX + 3, stopBottom - 58, fareW - 6, 24);
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        setNcFont(ctx, 12, "bold");
+        ctx.fillText("車資段不一致", fareX + fareW / 2, stopBottom - 46);
+    }
+
+    /* 底部清客總站橫額（主色底白字，原相） */
+    const bandY = stopBottom + 12;
+    ctx.fillStyle = mainColor;
+    roundRect(ctx, M, bandY, W - M * 2, originBandH, 14);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    const originLine = [shownOrigin.tc,
+        titleCaseEn(shownOrigin.en || "")].filter(Boolean).join("   ");
+    ncDrawTextFit(ctx, originLine, W / 2, bandY + originBandH / 2 + 1,
+        W - M * 2 - 60, 34, "bold", "center");
+    let ly = bandY + originBandH + 12;
+
+    const drawNoteBox = (layout, bg, reserve = 0) => {
+        if (!layout.height) return;
+        const drawH = Math.min(layout.height,
+            Math.max(0, bodyBottom - reserve - ly - 10));
+        if (drawH < layout.height)
+            warnings.push("夜水晶備註太長，未能完整顯示；請縮短備註。");
+        if (drawH <= 0) return;
+        ctx.fillStyle = bg;
+        roundRect(ctx, M, ly, W - M * 2, drawH, 6);
+        ctx.fill();
+        ctx.strokeStyle = "#c8c8c8";
+        ctx.lineWidth = 1.2;
+        roundRect(ctx, M, ly, W - M * 2, drawH, 6);
+        ctx.stroke();
+        ctx.fillStyle = ink;
+        ctx.textAlign = "left";
+        let ny = ly + 10;
+        layout.rows.forEach(row => {
+            setNcFont(ctx, row.size);
+            if (ny + row.lineH <= ly + drawH)
+                ctx.fillText(row.line, M + 12, ny + row.lineH / 2);
+            ny += row.lineH;
+        });
+        ly += drawH + 10;
+    };
+    drawNoteBox(specialNote, "#e2e2e2", ttH);
+
+    /* 全闊時間表：組別左右並排（原相星期一至六／日及假期） */
+    const ttY = ly;
+    const ttAvailH = Math.min(ttH, bodyBottom - ttY);
+    ctx.fillStyle = "#ededed";
+    roundRect(ctx, M, ttY, W - M * 2, ttAvailH, 8);
+    ctx.fill();
+    ctx.strokeStyle = "#b9b9b9";
+    ctx.lineWidth = 1.6;
+    roundRect(ctx, M, ttY, W - M * 2, ttAvailH, 8);
+    ctx.stroke();
+    ctx.fillStyle = ink;
+    ctx.textAlign = "left";
+    setNcFont(ctx, 22, "bold");
+    ctx.fillText("時間表", M + 16, ttY + 28);
+    setNcFont(ctx, 15);
+    ctx.fillText("Timetable", M + 92, ttY + 28);
+    const departText = `${shownOrigin.tc || ""}開出  From ` +
+        titleCaseEn(shownOrigin.en || "");
+    ctx.textAlign = "right";
+    ncDrawTextFit(ctx, departText, W - M - 16, ttY + 28,
+        W - M * 2 - 260, 18, "", "right");
+    if (project.effectiveDate) {
+        ctx.textAlign = "right";
+        setNcFont(ctx, 13);
+        ctx.fillText(`生效日期 ${ncEffectiveDate(project.effectiveDate)}`,
+            W - M - 16, ttY + 50);
+    }
+    const splitTtTitle = title => {
+        const t = String(title || "").trim();
+        const i = t.search(/[A-Za-z]/);
+        if (i < 0) return { tc: t, en: "" };
+        return { tc: t.slice(0, i).trim(), en: t.slice(i).trim() };
+    };
+    if (!ttGroups.length) {
+        ctx.fillStyle = "#666";
+        ctx.textAlign = "center";
+        setNcFont(ctx, 16);
+        ctx.fillText("（時間表未填寫）", W / 2, ttY + 110);
+    } else {
+        const colGap = 16;
+        const colW = (W - M * 2 - 24 - colGap * (ttGroups.length - 1)) /
+            ttGroups.length;
+        ttGroups.forEach((group, gi) => {
+            const boxX = M + 12 + gi * (colW + colGap);
+            let cy = ttY + 62;
+            const boxBottom = ttY + ttAvailH - 12;
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(boxX, cy, colW, boxBottom - cy);
+            ctx.strokeStyle = "#a8a8a8";
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(boxX, cy, colW, boxBottom - cy);
+            group.titles.forEach(title => {
+                const { tc, en } = splitTtTitle(title);
+                ctx.fillStyle = timetableTitleColor(title);
+                ctx.textAlign = "left";
+                setNcFont(ctx, 19);
+                ctx.fillText(tc, boxX + 12, cy + 18);
+                const tcW = ctx.measureText(tc).width;
+                if (en) {
+                    setNcFont(ctx, 14);
+                    ctx.fillText(en, boxX + 18 + tcW, cy + 18);
+                }
+                cy += 34;
+            });
+            if (!group.titles.length) cy += 34;
+            ctx.strokeStyle = "#c4c4c4";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(boxX, cy); ctx.lineTo(boxX + colW, cy); ctx.stroke();
+            const freqX = boxX + colW * 0.52;
+            if (group.hasFreq) {
+                ctx.fillStyle = ink;
+                ctx.textAlign = "center";
+                setNcFont(ctx, 16);
+                ctx.fillText("班次（分鐘）", freqX + colW * 0.24, cy + 15);
+                setNcFont(ctx, 12);
+                ctx.fillText("Freq. (minutes)", freqX + colW * 0.24, cy + 32);
+                cy += 38;
+            } else cy += 8;
+            let period = 0;
+            group.items.forEach(it => {
+                const ih = it.kind === "remark"
+                    ? Math.max(20, ncEstLines(it.text, colW - 24, 12.5) * 17 + 4)
+                    : ttRowH;
+                if (cy + ih > boxBottom) {
+                    if (!warnings.some(w => w.includes("時間表內容太多")))
+                        warnings.push("夜水晶循環線時間表內容太多，未能在固定高度內完整顯示；請縮減時間表。");
+                    cy += ih;
+                    return;
+                }
+                if (it.kind === "row" && it.half.freq && period % 2 === 1) {
+                    ctx.fillStyle = "#e3e3e3";
+                    ctx.fillRect(freqX, cy, colW * 0.48 - 6, ih);
+                }
+                if (it.kind === "row" && it.half.freq) period++;
+                if (it.kind === "notice") {
+                    ctx.fillStyle = "#d40000";
+                    ctx.textAlign = "left";
+                    ncDrawTextFit(ctx, it.text, boxX + 12, cy + ih / 2,
+                        colW - 24, 16, "", "left");
+                } else if (it.kind === "remark") {
+                    ctx.fillStyle = "#444";
+                    ctx.textAlign = "left";
+                    setNcFont(ctx, 12.5);
+                    let ry = cy + 10;
+                    wrapLines(ctx, it.text, colW - 24).forEach(line => {
+                        ctx.fillText(line, boxX + 12, ry);
+                        ry += 17;
+                    });
+                } else {
+                    const half = it.kind === "end"
+                        ? { time: it.time, freq: "" } : it.half;
+                    const timeText = half.time.replace(/\s*-\s*.*$/, "").trim();
+                    ctx.fillStyle = ink;
+                    ctx.textAlign = "left";
+                    setNcFont(ctx, ttRowH < 26 ? 17 : 20);
+                    ctx.fillText(timeText, boxX + 28, cy + ih / 2 + 1);
+                    if (half.freq) {
+                        ctx.textAlign = "center";
+                        setNcFont(ctx, ttRowH < 26 ? 20 : 24);
+                        ctx.fillText(half.freq.replace(/-/g, " - "),
+                            freqX + colW * 0.24, cy + ih / 2 + 1);
+                    }
+                }
+                cy += ih;
+            });
+        });
+    }
+    ly = ttY + ttAvailH + 10;
+    drawNoteBox(fareNote, "#f2f2f2");
+    if (interchange.height && ly < bodyBottom - 50) {
+        const boxH = Math.min(interchange.height, bodyBottom - ly);
+        ctx.strokeStyle = "#b9b9b9";
+        ctx.lineWidth = 1.6;
+        roundRect(ctx, M, ly, 420, boxH, 8);
+        ctx.stroke();
+        ctx.fillStyle = ink;
+        ctx.textAlign = "left";
+        setNcFont(ctx, 19, "bold");
+        ctx.fillText("八達通轉乘優惠", M + 12, ly + 24);
+        setNcFont(ctx, 12.5);
+        ctx.fillText("Octopus Interchange Discount", M + 12, ly + 45);
+        let iy = ly + 66;
+        interchange.rows.forEach(cols => {
+            const line = cols.join("   ");
+            setNcFont(ctx, 14);
+            wrapLines(ctx, line, 396).forEach(wrapped => {
+                if (iy < ly + boxH - 8) ctx.fillText(wrapped, M + 12, iy);
+                iy += 19;
+            });
+        });
+        interchange.terms.forEach(term => {
+            setNcFont(ctx, 11);
+            ctx.fillStyle = "#555";
+            wrapLines(ctx, term, 396).forEach(wrapped => {
+                if (iy < ly + boxH - 8) ctx.fillText(wrapped, M + 12, iy);
+                iy += 14;
+            });
+            ctx.fillStyle = ink;
+        });
+    } else if (interchange.height) {
+        warnings.push("夜水晶轉乘優惠內容太多，未能完整顯示；請縮減轉乘優惠文字。");
+    }
+
+    /* 底部小字三行 */
+    ctx.fillStyle = "#444";
+    ctx.textAlign = "left";
+    setNcFont(ctx, 12);
+    ncDrawTextFit(ctx, "十二歲以下小童及六十五歲或以上長者可獲半價乘車優惠  Half fare for persons aged below 12 or aged 65 or above",
+        M, H - 46, W - M * 2, 12, "", "left");
+    ncDrawTextFit(ctx, "編定班次將因交通情況或車務調動而作適當調整，恕不另行通知  Scheduled departures may be adjusted subject to traffic conditions without prior notice",
+        M, H - 28, W - M * 2, 12, "", "left");
+    ncDrawTextFit(ctx, "請預先準備車資，不設找續  Please tender exact fare, no change will be given",
+        M, H - 10, W - M * 2, 12, "", "left");
 }
 
 function drawNightCrystalRouteMap(ctx, project) {
@@ -3188,18 +3863,12 @@ function drawNightCrystalRouteMap(ctx, project) {
         .replace(/[（(](?:經|不經|via)[^）)]*[）)]/gi, "")
         .replace(/[（(][^）)]*(?:星期|繁忙|特別|班次)[^）)]*[）)]/g, "")
         .trim();
-    /* 循環線頂部固定清客總站連「（循環線）」，唔隨
-       「您在此」切換循環點（靜態面板頂部必然係總站）。 */
+    /* 循環線頂部固定循環點，唔隨「您在此」切換。 */
     const shownDestRaw0 = displayEntry(dest);
     const shownDestRaw = { tc: stripVia(shownDestRaw0.tc),
         en: stripVia(shownDestRaw0.en) };
-    const shownDest = info.direction !== "circular" ? shownDestRaw
-        : { tc: /循環線/.test(shownDestRaw.tc || "")
-                ? shownDestRaw.tc
-                : `${shownDestRaw.tc || ""}（循環線）`,
-            en: /\(circular\)/i.test(shownDestRaw.en || "")
-                ? shownDestRaw.en
-                : `${shownDestRaw.en || ""} (Circular)`.trim() };
+    /* 循環線頂部只寫循環點名（14X 原相），不加「（循環線）」 */
+    const shownDest = shownDestRaw;
     const destAreaX = M + 268, destAreaW = qrX - 12 - destAreaX;
     ctx.fillStyle = "#ffffff";
     ncDrawTextFit(ctx, shownDest.tc || "", destAreaX + destAreaW / 2,
@@ -3221,6 +3890,13 @@ function drawNightCrystalRouteMap(ctx, project) {
         warnings.push("夜水晶 QR 連結太長，未能製成可掃 QR；請改用較短連結。");
 
     const bodyY = titleY + titleH + 14;
+    if (info.direction === "circular") {
+        drawNightCrystalCircularBody(ctx, project, {
+            W, H, M, bodyY, mainColor, ink, data, warnings });
+        [...new Set(warnings)].forEach(message =>
+            reportDrawWarning(ctx, { type: "night-crystal", message }));
+        return;
+    }
     const bodyBottom = H - 64;
     const leftX = M, leftW = 272;
     const rightX = M + leftW + 16, rightW = W - M - rightX;
@@ -3885,7 +4561,7 @@ const ROUTE_MAP_STYLES = [
     { id: "classic", label: "現行款", width: PAGE.width,
       height: PAGE.height, draw: drawClassicRouteMap },
     { id: "night-crystal", label: "九巴夜水晶", width: 954,
-      height: NC_H,
+      height: NC_H, dynamicHeight: ncHeight,
       draw: drawNightCrystalRouteMap }
 ];
 function routeMapStyle(project) {
