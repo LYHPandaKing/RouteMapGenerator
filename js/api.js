@@ -435,7 +435,7 @@ const BusApi = (() => {
     }
     let dbCache = null;
     async function dbData() {
-        if (!dbCache) dbCache = await (await fetch("assets/db-routes.json")).json();
+        if (!dbCache) dbCache = await (await fetch("assets/db-routes.json?v=525")).json();
         return dbCache;
     }
     /* 城巴 route-stop 快取：核實方向存在與載入站序共用，

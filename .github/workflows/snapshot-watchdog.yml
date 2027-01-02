@@ -21,10 +21,9 @@ jobs:
           import json, subprocess
           from datetime import datetime, timezone
           now = datetime.now(timezone.utc)
-          stale = []
+          stale, fares_stale = [], []
           for path, field in [("assets/kmb-data.json", "generatedAt"),
-                              ("assets/stop-poles.json", "retrievedAt"),
-                              ("assets/fares/index.json", "retrievedAt")]:
+                              ("assets/stop-poles.json", "retrievedAt")]:
               try:
                   raw = json.load(open(path))[field].replace("Z", "+00:00")
                   age = (now - datetime.fromisoformat(raw)).total_seconds() / 3600
@@ -33,6 +32,20 @@ jobs:
               print(path, raw, f"{age:.1f}h old")
               if age > 30:
                   stale.append(f"{path} ({age:.1f}h)")
+          try:
+              fares = json.load(open("assets/fares/index.json"))
+              raw = fares["retrievedAt"].replace("Z", "+00:00")
+              age = (now - datetime.fromisoformat(raw)).total_seconds() / 3600
+              print("fares", raw, f"{age:.1f}h old", "stale=", fares.get("stale"))
+              if age > 30:
+                  fares_stale.append(f"assets/fares/index.json ({age:.1f}h)")
+              if fares.get("stale"):
+                  fares_stale.append("fares stale components: " +
+                                     ", ".join(fares["stale"][:20]))
+              if fares.get("complete") is False:
+                  fares_stale.append("fares snapshot incomplete")
+          except Exception as e:
+              fares_stale.append(f"assets/fares/index.json ({e})")
           try:
               parts = json.load(open("assets/snapshot-manifest.json"))["parts"]
           except Exception as e:
@@ -47,19 +60,34 @@ jobs:
               print(part, raw, f"{age:.1f}h old")
               if age > 30:
                   stale.append(f"{part} ({age:.1f}h)")
-          if not stale:
+          problems = stale + fares_stale
+          if not problems:
               print("all snapshots fresh"); raise SystemExit
-          subprocess.run(["gh", "workflow", "run", "daily-snapshot.yml"], check=True)
+          dispatched = []
+          if stale:
+              subprocess.run(["gh", "workflow", "run", "daily-snapshot.yml"], check=True)
+              dispatched.append("daily-snapshot.yml")
+          if fares_stale:
+              subprocess.run(["gh", "workflow", "run", "fares-snapshot.yml"], check=True)
+              dispatched.append("fares-snapshot.yml")
+          marker = "watchdog-" + now.date().isoformat()
+          body = ("Stale/incomplete: " + "; ".join(problems) +
+                  "\nWatchdog dispatched: " + ", ".join(dispatched) +
+                  ".\nPossible cause: schedule delayed/dropped, runner "
+                  "source block, or fetch failure. Previous snapshot is "
+                  "retained by hard gates.\n<!-- " + marker + " -->")
           existing = subprocess.run(
               ["gh", "issue", "list", "--search",
                "Snapshot stale in:title", "--state", "open",
-               "--json", "number", "--jq", "length"],
+               "--json", "number,body"],
               capture_output=True, text=True).stdout.strip()
-          if existing in ("", "0"):
+          issues = json.loads(existing or "[]")
+          if not issues:
               subprocess.run(["gh", "issue", "create", "--title",
                               "Snapshot stale: watchdog dispatched rerun",
-                              "--body", "Stale (>30h): " + ", ".join(stale) +
-                              "\nWatchdog dispatched daily-snapshot.yml. "
-                              "Possible cause: schedule delayed/dropped or fetch failure."],
-                             check=True)
+                              "--body", body], check=True)
+          elif marker not in (issues[0].get("body") or ""):
+              # One update per day on the existing issue, not silent forever.
+              subprocess.run(["gh", "issue", "comment", str(issues[0]["number"]),
+                              "--body", body], check=True)
           PY

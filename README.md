@@ -63,6 +63,8 @@
 
 不使用 Cloudflare 或外部時鐘；接受 GitHub 排程延遲／公開 repo 60 日無活動停用排程風險，靠 watchdog 及人手 `workflow_dispatch` 補跑。網站不存放 GitHub token，自動流程只可改資料／索引，不可改程式碼；擷取失敗、429 或黃金回歸失敗時保留 last-good。
 
-## 貼圖籃
+## 回歸測試及資料監察
 
-站牌、路線方向及報站文字可加入跨頁貼圖籃，輸出 Telegram（512×512 PNG）、WhatsApp（512×512 WebP，每 pack 3–30 張）及 iMessage（618×618 PNG）靜態貼圖素材包。加入及分享均為凍結快照，不會自動同步更新。
+`tools/test_regression.py` 係離線代表性 corpus，檢查快照數量、特別日子保存及通告連結、愉景灣現行 variant、站牌格數、水晶／夜水晶不變量同貼圖入口收起狀態；`.github/workflows/regression.yml` 喺程式／資料變更時自動執行，唔連網、唔抓取營運商資料。
+
+貼圖功能已收起：六頁唔載入 `js/stickers.js`、冇入口，code 保留供日後重開。

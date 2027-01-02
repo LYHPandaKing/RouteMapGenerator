@@ -1,0 +1,32 @@
+name: Regression corpus
+on:
+  push:
+    paths:
+      - "**.html"
+      - "js/**"
+      - "tools/**"
+      - "assets/db-routes.json"
+      - "assets/special-routes.json"
+      - "assets/diversion-routes.json"
+      - "assets/snapshot-manifest.json"
+      - "assets/fares/index.json"
+      - ".github/workflows/regression.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: regression-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: JavaScript syntax
+        run: |
+          for f in js/*.js; do node --check "$f"; done
+      - name: Representative regression corpus (offline)
+        run: python3 tools/test_regression.py
+      - name: Special-route golden regression (offline)
+        run: python3 tools/test_auto_publish.py

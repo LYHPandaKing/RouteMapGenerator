@@ -12,7 +12,15 @@ function syncUrl(){const p=new URLSearchParams();if(eventId)p.set("event",eventI
 function docLink(item){
  const refs=item.refs.join(" ");
  const m=refs.match(/[A-Z]{3}\d{4}---?\d{3}|[A-Z]{3}\d{4}-\d{3}/);
- if(item.company==="KMB"&&m)return "assets/diversion-archive/2026-nye/kmb-notices/"+m[0]+".pdf";
+ if(item.company==="KMB"&&m){
+  /* 通告編號寫 KBD2701-001，存檔檔名係 KBD2701---001；
+     KBD2612 部分通告同樣三連字號，唔正規化會 404。 */
+  const archived={"KBD2701-001":"KBD2701---001","KBD2701-002":"KBD2701---002",
+   "KBD2612-051":"KBD2612---051","KBD2612-059":"KBD2612---059",
+   "KBD2612-102":"KBD2612---102","KBD2612-104":"KBD2612---104",
+   "KBD2612-111":"KBD2612---111"};
+  return "assets/diversion-archive/2026-nye/kmb-notices/"+(archived[m[0]]||m[0])+".pdf";
+ }
  if(item.company==="CTB"&&item.type==="特別線")return "assets/diversion-archive/2026-nye/citybus-nye-20261229.pdf";
  return "assets/diversion-archive/2026-nye/td-nye-2026-chi.pdf";
 }
