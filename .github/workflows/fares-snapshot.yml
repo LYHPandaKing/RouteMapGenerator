@@ -62,8 +62,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set +e
-          python3 tools/fetch_fares.py
-          code=$?
+          python3 tools/fetch_fares.py 2>&1 | tee merge.log
+          code=${PIPESTATUS[0]}
+          tail -5 merge.log | while IFS= read -r line; do echo "::error::merge: $line"; done
           if [ "$code" = "3" ]; then
             echo "::error::429 received, cancelling whole fares run"
             gh api -X POST "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel" || true
@@ -101,8 +102,9 @@ jobs:
           FARES_MODE: merge
         run: |
           set +e
-          python3 tools/fetch_fares.py
-          code=$?
+          python3 tools/fetch_fares.py 2>&1 | tee merge.log
+          code=${PIPESTATUS[0]}
+          tail -5 merge.log | while IFS= read -r line; do echo "::error::merge: $line"; done
           echo "code=$code" >> "$GITHUB_OUTPUT"
           if [ "$code" = "1" ]; then exit 1; fi
       - name: Commit fares snapshot
