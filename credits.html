@@ -7,10 +7,10 @@
 <meta name="application-name" content="Waypost">
 <meta name="apple-mobile-web-app-title" content="Waypost">
 <meta property="og:site_name" content="Waypost">
-<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=521">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=521">
-<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=521">
-<link rel="stylesheet" href="style.css?v=521">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=522">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=522">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=522">
+<link rel="stylesheet" href="style.css?v=522">
 <script>
 (function(){var s=null;try{s=localStorage.getItem("rmg-theme")}catch(e){}
 var d=s?s==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -59,7 +59,8 @@ document.documentElement.dataset.theme=d?"dark":"light";})();
 </ul>
 </section>
 <section class="card">
-<h2>資料更新時間</h2>
+<h2 id="dataUpdatedTitle">資料更新時間</h2>
+<p class="hint" id="liveSearchStatus" hidden></p>
 <p class="hint">以下時間為香港時間，只在本頁列出。</p>
 <ul class="credits-list">
 <li>網站更新時間：<span id="siteUpdatedAt">讀取中…</span></li>
@@ -84,6 +85,13 @@ function set(id,v){var e=document.getElementById(id);if(e)e.textContent=v;}
 set("siteUpdatedAt",fmt(document.lastModified));
 function prefix(url){return fetch(url,{cache:"no-cache"}).then(function(r){if(!r.ok)throw 0;if(!r.body||!r.body.getReader)return r.text().then(function(t){return t.slice(0,2048);});var reader=r.body.getReader(),dec=new TextDecoder(),out="";function step(){return reader.read().then(function(x){if(x.done)return out;out+=dec.decode(x.value,{stream:true});if(out.length>=2048){reader.cancel();return out;}return step();});}return step();});}
 function load(id,url,field){prefix(url).then(function(t){var m=t.match(new RegExp('\"'+field+'\"\\s*:\\s*\"([^\"]+)\"'));set(id,m?fmt(m[1]):"未能讀取");}).catch(function(){set(id,"未能讀取");});}
+(function(){
+var title=document.getElementById("dataUpdatedTitle"),status=document.getElementById("liveSearchStatus"),count=0,last=0;
+function enabled(){try{return sessionStorage.getItem("waypost-live-route-search")==="1";}catch(e){return false;}}
+function show(){var on=enabled();status.hidden=!on;status.textContent=on?"本工作階段已改用即時路線搜尋；關閉分頁後回復網站快照。":"";}
+title.addEventListener("click",function(){var now=Date.now();count=now-last>4000?1:count+1;last=now;if(count<10)return;count=0;try{if(enabled())sessionStorage.removeItem("waypost-live-route-search");else sessionStorage.setItem("waypost-live-route-search","1");}catch(e){}show();if(!enabled()){status.hidden=false;status.textContent="本工作階段已回復網站快照。";}});
+show();
+})();
 load("kmbUpdatedAt","assets/kmb-data.json","generatedAt");
 load("polesUpdatedAt","assets/stop-poles.json","retrievedAt");
 load("faresUpdatedAt","assets/fares/index.json","retrievedAt");
@@ -91,6 +99,6 @@ load("specialUpdatedAt","assets/auto-publish-status.json","generatedAt");
 fetch("assets/snapshot-manifest.json",{cache:"no-cache"}).then(function(r){return r.ok?r.json():null;}).then(function(m){var parts=(m&&m.parts)||{};function show(id,key){var e=parts[key];set(id,e&&e.generatedAt?fmt(e.generatedAt):"未能讀取");}show("nlbUpdatedAt","nlb");show("mtrUpdatedAt","mtr");show("ctbUpdatedAt","ctb");show("gtfsUpdatedAt","gtfs");var g=["gmb-hki","gmb-kln","gmb-nt"].map(function(k){return parts[k]&&parts[k].generatedAt;}).filter(Boolean).sort();set("gmbUpdatedAt",g.length?fmt(g[0]):"未能讀取");}).catch(function(){["nlbUpdatedAt","mtrUpdatedAt","ctbUpdatedAt","gtfsUpdatedAt","gmbUpdatedAt"].forEach(function(id){set(id,"未能讀取");});});
 })();
 </script>
-<script src="js/theme.js?v=521"></script>
+<script src="js/theme.js?v=522"></script>
 </body>
 </html>

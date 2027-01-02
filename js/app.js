@@ -2591,9 +2591,14 @@ async function searchRoute(preferredSpecialId) {
                 farthest: "距起點最遠站",
                 midpoint: "站序中點" }[APP.loopSource]}判定，請在「循環點」確認。`
             : "";
+        const sourceNote = variants.some(v => v.dataSource === "live")
+            ? "路線及站序為即時資料；時間表、車費、轉乘及站柱仍用網站快照。"
+            : BusApi.liveRouteSearchEnabled()
+            ? "此公司路線仍用網站快照。"
+            : "";
         updateStatus(`已載入路線 ${routeNo}：去程 ${outCount} 項` +
             (inCount ? `、回程 ${inCount} 項` : "") +
-            `，模式：${{ dual: "雙向", single: "單向", circular: "循環線" }[APP.project.layout]}。${loopNote}${noticeNote}`, "success");
+            `，模式：${{ dual: "雙向", single: "單向", circular: "循環線" }[APP.project.layout]}。${sourceNote}${loopNote}${noticeNote}`, "success");
     } catch (err) {
         if (stale()) return;
         if (loadStarted) {

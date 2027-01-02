@@ -24,6 +24,11 @@ async function fetchWithTimeout(url, timeoutMs, opts) {
     } finally { clearTimeout(timer); }
 }
 
+function liveRouteSearchEnabled() {
+    try { return sessionStorage.getItem("waypost-live-route-search") === "1"; }
+    catch (e) { return false; }
+}
+
 const KmbApi = (() => {
 
     const BASE = "https://data.etabus.gov.hk/v1/transport/kmb";
@@ -45,7 +50,7 @@ const KmbApi = (() => {
     }
     async function routeList() {
         if (!routeListCache) {
-            const snap = await loadSnapshot();
+            const snap = liveRouteSearchEnabled() ? null : await loadSnapshot();
             routeListCache = snap ? snap.routes : await fetchJson(`${BASE}/route/`);
         }
         return routeListCache;
@@ -108,7 +113,7 @@ const KmbApi = (() => {
 
     /* 取得某方向的站點列表（雙語站名） */
     async function getRouteStops(routeNo, bound, serviceType) {
-        const snap = await loadSnapshot();
+        const snap = liveRouteSearchEnabled() ? null : await loadSnapshot();
         const ids = snap && snap.routeStops[`${routeNo}|${bound}|${serviceType}`];
         if (ids && ids.length) {
             return ids.map(id => {
@@ -126,7 +131,16 @@ const KmbApi = (() => {
         const sorted = (data || []).slice().sort(
             (a, b) => Number(a.seq) - Number(b.seq)
         );
-        return Promise.all(sorted.map(item => getStop(item.stop)));
+        const out = new Array(sorted.length);
+        let next = 0;
+        await Promise.all(Array.from(
+            { length: Math.min(8, sorted.length) }, async () => {
+                while (next < sorted.length) {
+                    const i = next++;
+                    out[i] = await getStop(sorted[i].stop);
+                }
+            }));
+        return out;
     }
 
     async function routeCount() {
@@ -251,7 +265,7 @@ const BusApi = (() => {
         return caches.ctb;
     }
     async function ctbRoutes() {
-        const snap = await ctbSnapshot();
+        const snap = liveRouteSearchEnabled() ? null : await ctbSnapshot();
         return snap ? snap.routes : ctbRoutesLive();
     }
     async function nlbRoutesLive() {
@@ -262,7 +276,7 @@ const BusApi = (() => {
         return caches.nlb;
     }
     async function nlbRoutes() {
-        const snap = await nlbSnapshot();
+        const snap = liveRouteSearchEnabled() ? null : await nlbSnapshot();
         return snap ? snap.routes : nlbRoutesLive();
     }
     const GMB_REGIONS = { HKI: "港島", KLN: "九龍", NT: "新界" };
@@ -284,9 +298,9 @@ const BusApi = (() => {
         };
     }
     async function gmbVariants(routeNo) {
-        const snaps = await Promise.all(
+        const snaps = liveRouteSearchEnabled() ? [] : await Promise.all(
             Object.keys(GMB_REGIONS).map(gmbSnapshot));
-        if (snaps.every(Boolean)) {
+        if (snaps.length && snaps.every(Boolean)) {
             const found = snaps.flatMap((snap, i) => snap.directions
                 .filter(d => String(d.route).toUpperCase() === routeNo)
                 .map(d => gmbVariantFromSnapshot(
@@ -588,7 +602,7 @@ const BusApi = (() => {
         if (company === "MTR") return mtrVariants(routeNo);
         if (company === "GMB") return gmbVariants(routeNo);
         if (company === "CTB") {
-            const snap = await ctbSnapshot();
+            const snap = liveRouteSearchEnabled() ? null : await ctbSnapshot();
             let list = snap ? snap.routes : await ctbRoutesLive();
             let matches = list.filter(
                 r => String(r.route).toUpperCase() === routeNo);
@@ -679,7 +693,7 @@ const BusApi = (() => {
             return variants;
         }
         if (company === "NLB") {
-            const snap = await nlbSnapshot();
+            const snap = liveRouteSearchEnabled() ? null : await nlbSnapshot();
             let list = snap ? snap.routes : await nlbRoutesLive();
             let matches = list.filter(
                 r => String(r.routeNo).toUpperCase() === routeNo);
@@ -709,9 +723,9 @@ const BusApi = (() => {
                 .filter(n => n.startsWith(routeNo)))].slice(0, 8);
         }
         if (company === "GMB") {
-            const snaps = await Promise.all(
+            const snaps = liveRouteSearchEnabled() ? [] : await Promise.all(
                 Object.keys(GMB_REGIONS).map(gmbSnapshot));
-            if (snaps.every(Boolean)) {
+            if (snaps.length && snaps.every(Boolean)) {
                 const seen = new Set(), out = [];
                 snaps.flatMap(x => x.routeNos || []).forEach(no => {
                     if (no.startsWith(routeNo) && !seen.has(no)) {
@@ -757,7 +771,7 @@ const BusApi = (() => {
     async function ctbStop(id) {
         if (ctbStopCache.has(id)) return ctbStopCache.get(id);
         const override = CTB_STOP_OVERRIDES[id];
-        const snap = await ctbSnapshot();
+        const snap = liveRouteSearchEnabled() ? null : await ctbSnapshot();
         const saved = snap && snap.stops[id];
         if (saved) {
             const coord = normalizeStopCoord(saved[2], saved[3]);
@@ -824,7 +838,7 @@ const BusApi = (() => {
                 });
         }
         if (company === "GMB") {
-            const snaps = await Promise.all(
+            const snaps = liveRouteSearchEnabled() ? [] : await Promise.all(
                 Object.keys(GMB_REGIONS).map(gmbSnapshot));
             for (const snap of snaps) {
                 const rows = snap && snap.routeStops[String(serviceType)];
@@ -871,11 +885,21 @@ const BusApi = (() => {
             return out;
         }
         if (company === "CTB") {
-            const sorted = await ctbRouteStops(routeNo, bound);
-            return Promise.all(sorted.map(item => ctbStop(item.stop)));
+            const sorted = await ctbRouteStops(
+                routeNo, bound, liveRouteSearchEnabled());
+            const stops = new Array(sorted.length);
+            let nextStop = 0;
+            await Promise.all(Array.from(
+                { length: Math.min(8, sorted.length) }, async () => {
+                    while (nextStop < sorted.length) {
+                        const i = nextStop++;
+                        stops[i] = await ctbStop(sorted[i].stop);
+                    }
+                }));
+            return stops;
         }
         if (company === "NLB") {
-            const snap = await nlbSnapshot();
+            const snap = liveRouteSearchEnabled() ? null : await nlbSnapshot();
             const rows = snap && snap.routeStops[String(serviceType)];
             if (Array.isArray(rows) && rows.length) {
                 return rows.map(row => {
@@ -970,7 +994,12 @@ const BusApi = (() => {
         const archived = await specialVariants(company, routeNo);
         if (archived.length) variants = [...(variants || []), ...archived];
         if (generation !== searchGeneration) throw staleSearchError();
-        return (variants || []).map(annotateVariant);
+        return (variants || []).map(v => {
+            v.dataSource = v.archivedSpecial || company === "MTR" ||
+                company === "DB" ? "snapshot" :
+                liveRouteSearchEnabled() ? "live" : "snapshot";
+            return annotateVariant(v);
+        });
     }
     async function getSimilarRoutes(company, routeNo) {
         const generation = searchGeneration;
@@ -1087,6 +1116,7 @@ const BusApi = (() => {
         getLastVariant: () => lastVariant,
         getLastPartialError: () => lastPartialError,
         getSearchGeneration: () => searchGeneration,
+        liveRouteSearchEnabled,
         isStaleSearchError
     };
 })();
