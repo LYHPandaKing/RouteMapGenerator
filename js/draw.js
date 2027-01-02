@@ -2461,10 +2461,12 @@ function ncEntries(project) {
         const loopTerminus = bottom.tc
             ? { tc: bottom.tc, en: bottom.en || loopStop.en || "" }
             : { tc: loopStop.tc || "", en: loopStop.en || "" };
-        /* 2027-01-02 Lo 附 14X 官方相更正：夜水晶循環線
-           同經典款一樣左右分欄，頂部係循環點、底部係清客
-           總站，唔再直排，亦唔再將清客總站放頂部。 */
-        return { entries, origin, dest: loopTerminus, loopTerminus,
+        /* 2027-01-02 Lo 更正（預想圖已批准）：夜水晶循環線
+           左右分欄，清客總站永遠在上（標題），循環點在下
+           （站序下方橫額）；右欄由清客總站向下行至循環點，
+           左欄由循環點向上行返清客總站。dest＝上方清客總站，
+           主色仍按循環點地區（預想圖紫色）。 */
+        return { entries, origin, dest: origin, loopTerminus,
             loopIndex, direction: "circular", ttSide: "left", warning };
     }
     const pick = dir => {
@@ -2989,11 +2991,13 @@ function ncHeight(project) {
     const maxRows = groups.length ? Math.max(...groups.map(g =>
         g.items.length)) : 0;
     const ttH = groups.length ? 150 + maxRows * 30 : 170;
-    const notesH = [ncSpecialNoteText(project), ncFareNoteText(project),
+    /* 灰框左時間表右乘客資訊並排，高度取較高一邊 */
+    const notesH = 240 + [ncSpecialNoteText(project),
+        ncFareNoteText(project),
         String(project.interchangeText || "").trim()]
-        .reduce((n, t) => n + (t ? 90 : 0), 0);
+        .reduce((n, t) => n + (t ? 80 : 0), 0);
     return Math.max(1450, Math.min(NC_H,
-        192 + stopH + 86 + ttH + notesH + 76));
+        192 + stopH + 86 + Math.max(ttH, notesH) + 40));
 }
 /* 車資段：按所選方向篩選收費行，界線站與金額逐段驗證；
    不一致時警告，不靜默錯配或留空。 */
@@ -3110,16 +3114,17 @@ function ncEffectiveDate(text) {
     return t;
 }
 
-/* 夜水晶循環線（14X 官方相）：頂部循環點、底部清客總站；
-   左欄由總站向上行至循環點，右欄由循環點向下行返總站，
-   中間車資欄，底部總站橫額之下全闊時間表。唔再直排。 */
+/* 夜水晶循環線（Lo 2027-01-02 批准預想圖）：清客總站
+   永遠在上、循環點在下；右欄由清客總站向下行至循環點，
+   左欄由循環點向上行返清客總站，中間車資欄；站序下方
+   循環點橫額，之下灰框左時間表、右乘客資訊。 */
 function drawNightCrystalCircularBody(ctx, project, opts) {
     const { W, H, M, bodyY, mainColor, ink, data, warnings } = opts;
     const { info, stops, rows, hereIndex } = data;
     const origin = info.origin;
     const loopIndex = Math.max(1, Math.min(stops.length - 2,
         info.loopIndex || Math.floor(stops.length / 2)));
-    const bodyBottom = H - 64;
+    const bodyBottom = H - 28;
     const stripVia = t => String(t || "")
         .replace(/[（(](?:經|不經|via)[^）)]*[）)]/gi, "")
         .replace(/[（(][^）)]*(?:星期|繁忙|特別|班次)[^）)]*[）)]/g, "")
@@ -3127,40 +3132,67 @@ function drawNightCrystalCircularBody(ctx, project, opts) {
     const shownOrigin0 = displayEntry(origin);
     const shownOrigin = { tc: stripVia(shownOrigin0.tc),
         en: stripVia(shownOrigin0.en) };
+    const shownLoop0 = displayEntry(info.loopTerminus || origin);
+    const shownLoop = { tc: stripVia(shownLoop0.tc),
+        en: stripVia(shownLoop0.en) };
 
-    /* 時間表先量高，站序區用餘下高度；固定總高不變 */
+    /* 灰框先量高：左時間表、右乘客資訊（轉乘優惠／
+       特別備註／收費備註／兒童及長者／班次調整／車資），
+       站序區用餘下高度；固定總高不變。 */
     const mergedItems = ncTimetableGroups(project);
     if (mergedItems.warning) warnings.push(mergedItems.warning);
-    const specialNote = ncSpecialNoteLayout(ctx,
-        ncSpecialNoteText(project), W - M * 2);
-    const fareNote = ncFareNoteLayout(ctx, ncFareNoteText(project),
-        W - M * 2);
+    const specialText = ncSpecialNoteText(project)
+        .split(/[|\n]/).map(x => x.trim()).filter(Boolean).join(" ");
+    const fareNoteText = ncFareNoteText(project)
+        .split("\n").map(x => x.trim()).filter(Boolean).join(" ");
     const interchange = ncInterchangeModel(project);
     const ttGroups = mergedItems.length ? mergedItems : [];
+    const greyW = W - M * 2;
+    const ttW = Math.round(greyW * 0.60);
+    const infoW = greyW - ttW;
+    const infoTextW = infoW - 36;
+    const passengerSections = [];
+    if (interchange.rows.length || interchange.terms.length)
+        passengerSections.push({ title: "轉乘優惠",
+            lines: interchange.rows.map(cols => cols.join("   "))
+                .concat(interchange.terms) });
+    if (specialText) passengerSections.push(
+        { title: "特別備註", lines: [specialText] });
+    if (fareNoteText) passengerSections.push(
+        { title: "收費備註", lines: [fareNoteText] });
+    passengerSections.push(
+        { title: "兒童及長者",
+          lines: ["十二歲以下小童及六十五歲或以上長者可獲半價乘車優惠"] },
+        { title: "班次調整",
+          lines: ["編定班次將因交通情況或車務調動而作適當調整，恕不另行通知"] },
+        { title: "車資", lines: ["請預先準備車資，不設找續"] });
+    const passengerH = 52 + passengerSections.reduce((n, sec) =>
+        n + 26 + sec.lines.reduce((m, line) =>
+            m + Math.max(1, ncEstLines(line, infoTextW, 14)) * 19, 0) + 10,
+        0) + 8;
     const groupRows = g => g.items.reduce((n, it) =>
         n + (it.kind === "remark"
-            ? Math.max(1, ncEstLines(it.text, 360, 12.5)) : 1), 0);
+            ? Math.max(1, ncEstLines(it.text, 200, 12.5)) : 1), 0);
     let ttRowH = 30;
     const ttHeightFor = rowH => {
-        if (!ttGroups.length) return 150;
+        if (!ttGroups.length) return 170;
         const maxRows = Math.max(...ttGroups.map(groupRows));
         const head = Math.max(...ttGroups.map(g =>
             34 * Math.max(1, g.titles.length) + (g.hasFreq ? 38 : 8)));
-        return 58 + head + maxRows * rowH + 18;
+        return 62 + head + maxRows * rowH + 30;
     };
-    const extraH = (specialNote.height ? specialNote.height + 10 : 0) +
-        (fareNote.height ? fareNote.height + 10 : 0) +
-        (interchange.height ? Math.min(interchange.height, 300) + 10 : 0);
-    const originBandH = 62;
+    const loopBandH = 62;
     let ttH = ttHeightFor(ttRowH);
-    while (bodyY + 620 + originBandH + 12 + extraH + ttH > bodyBottom &&
+    let greyH = Math.max(ttH, passengerH, 220);
+    while (bodyY + 620 + loopBandH + 24 + greyH > bodyBottom &&
            ttRowH > 19) {
         ttRowH -= 1;
         ttH = ttHeightFor(ttRowH);
+        greyH = Math.max(ttH, passengerH, 220);
     }
-    if (bodyY + 620 + originBandH + 12 + extraH + ttH > bodyBottom)
-        warnings.push("夜水晶循環線時間表／備註內容太多，未能在面板高度內完整顯示；請縮減內容。");
-    const stopBottom = bodyBottom - originBandH - 24 - extraH - ttH;
+    if (bodyY + 620 + loopBandH + 24 + greyH > bodyBottom)
+        warnings.push("夜水晶循環線時間表／乘客資訊內容太多，未能在面板高度內完整顯示；請縮減內容。");
+    const stopBottom = bodyBottom - loopBandH - 24 - greyH;
     const stopTop = bodyY;
     const stopH = Math.max(700, stopBottom - stopTop);
 
@@ -3176,25 +3208,25 @@ function drawNightCrystalCircularBody(ctx, project, opts) {
     const rowTravelIndex = r => r.kind === "label"
         ? r.stopIndex
         : (r.isStop ? r.stopIndex : r.travelStopIndex);
-    /* 左欄：總站（底）→循環點（頂），總站／循環點本身不入列；
-       rows 本身係倒序，左欄照用（標籤在所屬站群下方）。
-       右欄：循環點（頂）→總站（底），倒回行車次序
-       （標籤在所屬站群上方）。 */
-    const leftRows = rows.filter(r => {
+    /* 右欄：清客總站（頂）→循環點（底），倒回行車次序
+       （標籤在所屬站群上方）；總站／循環點本身不入列。
+       左欄：循環點（底）→清客總站（頂），rows 本身倒序
+       照用（標籤在所屬站群下方，即駛入該區一邊）。 */
+    const rightRows = rows.filter(r => {
         const ti = rowTravelIndex(r);
         if (ti == null || ti > loopIndex) return false;
         if (r.kind === "stop" && r.isStop &&
             (r.stopIndex === 0 || r.stopIndex === loopIndex)) return false;
         return true;
-    }).map(r => ({ ...r, side: "left" }));
-    const rightRows = rows.filter(r => {
+    }).reverse().map(r => ({ ...r, side: "right" }));
+    const leftRows = rows.filter(r => {
         const ti = rowTravelIndex(r);
         if (ti == null || ti <= loopIndex) return false;
         if (r.kind === "stop" && r.isStop &&
             r.stopIndex === stops.length - 1 &&
             ncNameMatches(r.entry.tc, origin.tc)) return false;
         return true;
-    }).reverse().map(r => ({ ...r, side: "right" }));
+    }).map(r => ({ ...r, side: "left" }));
 
     /* 字級按較密一欄定，兩欄同一字級 */
     const enAvailOf = side => side === "left"
@@ -3244,11 +3276,11 @@ function drawNightCrystalCircularBody(ctx, project, opts) {
     [...leftRows, ...rightRows].forEach(r => {
         if (r.kind === "stop" && r.isStop) stopCenter[r.stopIndex] = r.cy;
     });
-    stopCenter[0] = stopBottom - 6;
-    stopCenter[loopIndex] = stopTop + 18;
+    stopCenter[0] = stopTop + 18;
+    stopCenter[loopIndex] = stopBottom - 6;
     if (stopCenter[stops.length - 1] == null)
-        stopCenter[stops.length - 1] = stopBottom - 6;
-    const hereSide = hereIndex <= loopIndex ? "left" : "right";
+        stopCenter[stops.length - 1] = stopTop + 18;
+    const hereSide = hereIndex <= loopIndex ? "right" : "left";
     const hereY = stopCenter[hereIndex] != null
         ? stopCenter[hereIndex] : stopBottom - 30;
 
@@ -3267,8 +3299,9 @@ function drawNightCrystalCircularBody(ctx, project, opts) {
     ctx.fillText("車資 Fare", fareX + fareW / 2, stopTop + 16);
     ctx.fillText("車資 Fare", fareX + fareW / 2, stopBottom - 16);
 
-    /* 路線線：左欄向上、右欄向下；已過段紅色、未到灰色，
-       底部 U 形連接兩欄（原相紅線踩入總站橫額之上） */
+    /* 路線線：右欄由清客總站向下至循環點、左欄由循環點
+       向上返清客總站；已過段紅色、未到灰色，底部 U 形
+       連接兩欄（循環點一端）。 */
     const drawSeg = (x, y1, y2, color) => {
         if (Math.abs(y2 - y1) < 1) return;
         ctx.strokeStyle = color;
@@ -3277,24 +3310,30 @@ function drawNightCrystalCircularBody(ctx, project, opts) {
         ctx.moveTo(x, y1); ctx.lineTo(x, y2); ctx.stroke();
     };
     const grey = "#b9b9b9", red = COL.signRed;
-    if (hereSide === "left") {
-        drawSeg(leftLineX, stopBottom - 4, hereY, red);
-        drawSeg(leftLineX, hereY, stopTop + 14, grey);
-        drawSeg(rightLineX, stopTop + 14, stopBottom - 4, grey);
-    } else {
-        drawSeg(leftLineX, stopBottom - 4, stopTop + 14, red);
+    if (hereSide === "right") {
         drawSeg(rightLineX, stopTop + 14, hereY, red);
         drawSeg(rightLineX, hereY, stopBottom - 4, grey);
+        drawSeg(leftLineX, stopBottom - 4, stopTop + 14, grey);
+    } else {
+        drawSeg(rightLineX, stopTop + 14, stopBottom - 4, red);
+        drawSeg(leftLineX, stopBottom - 4, hereY, red);
+        drawSeg(leftLineX, hereY, stopTop + 14, grey);
     }
-    /* 左欄頂箭嘴指向循環點標題 */
+    /* 左欄頂箭嘴指向清客總站標題；右欄底箭嘴指向循環點橫額 */
     ctx.fillStyle = hereIndex >= loopIndex ? red : grey;
     ctx.beginPath();
     ctx.moveTo(leftLineX, stopTop - 4);
     ctx.lineTo(leftLineX - 10, stopTop + 16);
     ctx.lineTo(leftLineX + 10, stopTop + 16);
     ctx.closePath(); ctx.fill();
-    /* 底部 U 形 */
-    ctx.strokeStyle = hereSide === "right" ? red : grey;
+    ctx.fillStyle = hereIndex >= loopIndex ? red : grey;
+    ctx.beginPath();
+    ctx.moveTo(rightLineX, stopBottom + 4);
+    ctx.lineTo(rightLineX - 10, stopBottom - 16);
+    ctx.lineTo(rightLineX + 10, stopBottom - 16);
+    ctx.closePath(); ctx.fill();
+    /* 底部 U 形（循環點連接兩欄） */
+    ctx.strokeStyle = hereSide === "left" ? red : grey;
     ctx.lineWidth = 7;
     ctx.beginPath();
     ctx.moveTo(leftLineX, stopBottom - 4);
@@ -3466,8 +3505,8 @@ function drawNightCrystalCircularBody(ctx, project, opts) {
         const hi = Math.min(stops.length - 1, lo + 1);
         const yLo = stopCenter[lo] != null ? stopCenter[lo] : stopBottom;
         const yHi = stopCenter[hi] != null ? stopCenter[hi] : yLo;
-        /* 跨循環點一段：兩欄頂部同高，直接用頂部高度 */
-        if (lo === loopIndex) return stopTop + 60;
+        /* 跨循環點一段：兩欄底部同高，直接用底部高度 */
+        if (lo === loopIndex) return stopBottom - 60;
         return yLo + (yHi - yLo) * (pos - lo);
     };
     fare.boundaries.forEach(b => {
@@ -3508,72 +3547,53 @@ function drawNightCrystalCircularBody(ctx, project, opts) {
         ctx.fillText("車資段不一致", fareX + fareW / 2, stopBottom - 46);
     }
 
-    /* 底部清客總站橫額（主色底白字，原相） */
+    /* 底部循環點橫額（主色底白字，預想圖） */
     const bandY = stopBottom + 12;
     ctx.fillStyle = mainColor;
-    roundRect(ctx, M, bandY, W - M * 2, originBandH, 14);
+    roundRect(ctx, M, bandY, W - M * 2, loopBandH, 14);
     ctx.fill();
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
-    const originLine = [shownOrigin.tc,
-        titleCaseEn(shownOrigin.en || "")].filter(Boolean).join("   ");
-    ncDrawTextFit(ctx, originLine, W / 2, bandY + originBandH / 2 + 1,
+    const loopLine = [shownLoop.tc,
+        titleCaseEn(shownLoop.en || "")].filter(Boolean).join("   ");
+    ncDrawTextFit(ctx, loopLine, W / 2, bandY + loopBandH / 2 + 1,
         W - M * 2 - 60, 34, "bold", "center");
-    let ly = bandY + originBandH + 12;
 
-    const drawNoteBox = (layout, bg, reserve = 0) => {
-        if (!layout.height) return;
-        const drawH = Math.min(layout.height,
-            Math.max(0, bodyBottom - reserve - ly - 10));
-        if (drawH < layout.height)
-            warnings.push("夜水晶備註太長，未能完整顯示；請縮短備註。");
-        if (drawH <= 0) return;
-        ctx.fillStyle = bg;
-        roundRect(ctx, M, ly, W - M * 2, drawH, 6);
-        ctx.fill();
-        ctx.strokeStyle = "#c8c8c8";
-        ctx.lineWidth = 1.2;
-        roundRect(ctx, M, ly, W - M * 2, drawH, 6);
-        ctx.stroke();
-        ctx.fillStyle = ink;
-        ctx.textAlign = "left";
-        let ny = ly + 10;
-        layout.rows.forEach(row => {
-            setNcFont(ctx, row.size);
-            if (ny + row.lineH <= ly + drawH)
-                ctx.fillText(row.line, M + 12, ny + row.lineH / 2);
-            ny += row.lineH;
-        });
-        ly += drawH + 10;
-    };
-    drawNoteBox(specialNote, "#e2e2e2", ttH);
-
-    /* 全闊時間表：組別左右並排（原相星期一至六／日及假期） */
-    const ttY = ly;
-    const ttAvailH = Math.min(ttH, bodyBottom - ttY);
+    /* 下方灰框：左時間表、右乘客資訊（預想圖） */
+    const greyY = bandY + loopBandH + 12;
+    const greyAvailH = Math.min(greyH, bodyBottom - greyY);
     ctx.fillStyle = "#ededed";
-    roundRect(ctx, M, ttY, W - M * 2, ttAvailH, 8);
+    roundRect(ctx, M, greyY, greyW, greyAvailH, 8);
     ctx.fill();
     ctx.strokeStyle = "#b9b9b9";
     ctx.lineWidth = 1.6;
-    roundRect(ctx, M, ttY, W - M * 2, ttAvailH, 8);
+    roundRect(ctx, M, greyY, greyW, greyAvailH, 8);
     ctx.stroke();
+    ctx.strokeStyle = "#c4c4c4";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(M + ttW, greyY + 12);
+    ctx.lineTo(M + ttW, greyY + greyAvailH - 12);
+    ctx.stroke();
+
+    /* 左：時間表 */
     ctx.fillStyle = ink;
     ctx.textAlign = "left";
     setNcFont(ctx, 22, "bold");
-    ctx.fillText("時間表", M + 16, ttY + 28);
+    ctx.fillText("時間表", M + 16, greyY + 28);
     setNcFont(ctx, 15);
-    ctx.fillText("Timetable", M + 92, ttY + 28);
-    const departText = `${shownOrigin.tc || ""}開出  From ` +
-        titleCaseEn(shownOrigin.en || "");
+    ctx.fillText("Timetable", M + 92, greyY + 28);
+    const departText = `${shownOrigin.tc || ""}開出`;
     ctx.textAlign = "right";
-    ncDrawTextFit(ctx, departText, W - M - 16, ttY + 28,
-        W - M * 2 - 260, 18, "", "right");
+    ncDrawTextFit(ctx, departText, M + ttW - 16, greyY + 28,
+        ttW - 190, 17, "", "right");
     if (project.effectiveDate) {
-        ctx.textAlign = "right";
-        setNcFont(ctx, 13);
+        ctx.textAlign = "left";
+        setNcFont(ctx, 12.5);
+        ctx.fillStyle = "#555";
         ctx.fillText(`生效日期 ${ncEffectiveDate(project.effectiveDate)}`,
-            W - M - 16, ttY + 50);
+            M + 16, greyY + greyAvailH - 16);
+        ctx.fillStyle = ink;
     }
     const splitTtTitle = title => {
         const t = String(title || "").trim();
@@ -3585,15 +3605,15 @@ function drawNightCrystalCircularBody(ctx, project, opts) {
         ctx.fillStyle = "#666";
         ctx.textAlign = "center";
         setNcFont(ctx, 16);
-        ctx.fillText("（時間表未填寫）", W / 2, ttY + 110);
+        ctx.fillText("（時間表未填寫）", M + ttW / 2, greyY + 110);
     } else {
-        const colGap = 16;
-        const colW = (W - M * 2 - 24 - colGap * (ttGroups.length - 1)) /
+        const colGap = 10;
+        const colW = (ttW - 24 - colGap * (ttGroups.length - 1)) /
             ttGroups.length;
         ttGroups.forEach((group, gi) => {
             const boxX = M + 12 + gi * (colW + colGap);
-            let cy = ttY + 62;
-            const boxBottom = ttY + ttAvailH - 12;
+            let cy = greyY + 52;
+            const boxBottom = greyY + greyAvailH - 34;
             ctx.fillStyle = "#ffffff";
             ctx.fillRect(boxX, cy, colW, boxBottom - cy);
             ctx.strokeStyle = "#a8a8a8";
@@ -3603,16 +3623,15 @@ function drawNightCrystalCircularBody(ctx, project, opts) {
                 const { tc, en } = splitTtTitle(title);
                 ctx.fillStyle = timetableTitleColor(title);
                 ctx.textAlign = "left";
-                setNcFont(ctx, 19);
-                ctx.fillText(tc, boxX + 12, cy + 18);
-                const tcW = ctx.measureText(tc).width;
+                setNcFont(ctx, 17);
+                ctx.fillText(tc, boxX + 8, cy + 16);
                 if (en) {
-                    setNcFont(ctx, 14);
-                    ctx.fillText(en, boxX + 18 + tcW, cy + 18);
+                    setNcFont(ctx, 11);
+                    ctx.fillText(en, boxX + 8, cy + 30);
                 }
-                cy += 34;
+                cy += 38;
             });
-            if (!group.titles.length) cy += 34;
+            if (!group.titles.length) cy += 38;
             ctx.strokeStyle = "#c4c4c4";
             ctx.lineWidth = 1;
             ctx.beginPath();
@@ -3621,16 +3640,16 @@ function drawNightCrystalCircularBody(ctx, project, opts) {
             if (group.hasFreq) {
                 ctx.fillStyle = ink;
                 ctx.textAlign = "center";
-                setNcFont(ctx, 16);
-                ctx.fillText("班次（分鐘）", freqX + colW * 0.24, cy + 15);
-                setNcFont(ctx, 12);
-                ctx.fillText("Freq. (minutes)", freqX + colW * 0.24, cy + 32);
-                cy += 38;
+                setNcFont(ctx, 13);
+                ctx.fillText("班次（分鐘）", freqX + colW * 0.24, cy + 13);
+                setNcFont(ctx, 10);
+                ctx.fillText("Freq. (minutes)", freqX + colW * 0.24, cy + 27);
+                cy += 34;
             } else cy += 8;
             let period = 0;
             group.items.forEach(it => {
                 const ih = it.kind === "remark"
-                    ? Math.max(20, ncEstLines(it.text, colW - 24, 12.5) * 17 + 4)
+                    ? Math.max(20, ncEstLines(it.text, colW - 16, 12) * 16 + 4)
                     : ttRowH;
                 if (cy + ih > boxBottom) {
                     if (!warnings.some(w => w.includes("時間表內容太多")))
@@ -3640,22 +3659,22 @@ function drawNightCrystalCircularBody(ctx, project, opts) {
                 }
                 if (it.kind === "row" && it.half.freq && period % 2 === 1) {
                     ctx.fillStyle = "#e3e3e3";
-                    ctx.fillRect(freqX, cy, colW * 0.48 - 6, ih);
+                    ctx.fillRect(freqX, cy, colW * 0.48 - 4, ih);
                 }
                 if (it.kind === "row" && it.half.freq) period++;
                 if (it.kind === "notice") {
                     ctx.fillStyle = "#d40000";
                     ctx.textAlign = "left";
-                    ncDrawTextFit(ctx, it.text, boxX + 12, cy + ih / 2,
-                        colW - 24, 16, "", "left");
+                    ncDrawTextFit(ctx, it.text, boxX + 8, cy + ih / 2,
+                        colW - 16, 14, "", "left");
                 } else if (it.kind === "remark") {
                     ctx.fillStyle = "#444";
                     ctx.textAlign = "left";
-                    setNcFont(ctx, 12.5);
-                    let ry = cy + 10;
-                    wrapLines(ctx, it.text, colW - 24).forEach(line => {
-                        ctx.fillText(line, boxX + 12, ry);
-                        ry += 17;
+                    setNcFont(ctx, 12);
+                    let ry = cy + 9;
+                    wrapLines(ctx, it.text, colW - 16).forEach(line => {
+                        ctx.fillText(line, boxX + 8, ry);
+                        ry += 16;
                     });
                 } else {
                     const half = it.kind === "end"
@@ -3663,11 +3682,11 @@ function drawNightCrystalCircularBody(ctx, project, opts) {
                     const timeText = half.time.replace(/\s*-\s*.*$/, "").trim();
                     ctx.fillStyle = ink;
                     ctx.textAlign = "left";
-                    setNcFont(ctx, ttRowH < 26 ? 17 : 20);
-                    ctx.fillText(timeText, boxX + 28, cy + ih / 2 + 1);
+                    setNcFont(ctx, ttRowH < 26 ? 15 : 18);
+                    ctx.fillText(timeText, boxX + 14, cy + ih / 2 + 1);
                     if (half.freq) {
                         ctx.textAlign = "center";
-                        setNcFont(ctx, ttRowH < 26 ? 20 : 24);
+                        setNcFont(ctx, ttRowH < 26 ? 17 : 20);
                         ctx.fillText(half.freq.replace(/-/g, " - "),
                             freqX + colW * 0.24, cy + ih / 2 + 1);
                     }
@@ -3676,52 +3695,38 @@ function drawNightCrystalCircularBody(ctx, project, opts) {
             });
         });
     }
-    ly = ttY + ttAvailH + 10;
-    drawNoteBox(fareNote, "#f2f2f2");
-    if (interchange.height && ly < bodyBottom - 50) {
-        const boxH = Math.min(interchange.height, bodyBottom - ly);
-        ctx.strokeStyle = "#b9b9b9";
-        ctx.lineWidth = 1.6;
-        roundRect(ctx, M, ly, 420, boxH, 8);
-        ctx.stroke();
-        ctx.fillStyle = ink;
+
+    /* 右：乘客資訊 */
+    const infoX = M + ttW + 18;
+    ctx.fillStyle = ink;
+    ctx.textAlign = "left";
+    setNcFont(ctx, 22, "bold");
+    ctx.fillText("乘客資訊", infoX, greyY + 28);
+    setNcFont(ctx, 13);
+    ctx.fillText("Passenger Information", infoX + 100, greyY + 28);
+    let iy = greyY + 52;
+    passengerSections.forEach(sec => {
+        if (iy > greyY + greyAvailH - 30) {
+            if (!warnings.some(w => w.includes("乘客資訊內容太多")))
+                warnings.push("夜水晶循環線乘客資訊內容太多，未能完整顯示；請縮減轉乘優惠／備註文字。");
+            return;
+        }
+        ctx.fillStyle = mainColor;
         ctx.textAlign = "left";
-        setNcFont(ctx, 19, "bold");
-        ctx.fillText("八達通轉乘優惠", M + 12, ly + 24);
-        setNcFont(ctx, 12.5);
-        ctx.fillText("Octopus Interchange Discount", M + 12, ly + 45);
-        let iy = ly + 66;
-        interchange.rows.forEach(cols => {
-            const line = cols.join("   ");
-            setNcFont(ctx, 14);
-            wrapLines(ctx, line, 396).forEach(wrapped => {
-                if (iy < ly + boxH - 8) ctx.fillText(wrapped, M + 12, iy);
+        setNcFont(ctx, 16, "bold");
+        ctx.fillText(sec.title, infoX, iy + 9);
+        iy += 26;
+        ctx.fillStyle = "#333";
+        setNcFont(ctx, 14);
+        sec.lines.forEach(line => {
+            wrapLines(ctx, line, infoTextW).forEach(wrapped => {
+                if (iy < greyY + greyAvailH - 12)
+                    ctx.fillText(wrapped, infoX, iy + 7);
                 iy += 19;
             });
         });
-        interchange.terms.forEach(term => {
-            setNcFont(ctx, 11);
-            ctx.fillStyle = "#555";
-            wrapLines(ctx, term, 396).forEach(wrapped => {
-                if (iy < ly + boxH - 8) ctx.fillText(wrapped, M + 12, iy);
-                iy += 14;
-            });
-            ctx.fillStyle = ink;
-        });
-    } else if (interchange.height) {
-        warnings.push("夜水晶轉乘優惠內容太多，未能完整顯示；請縮減轉乘優惠文字。");
-    }
-
-    /* 底部小字三行 */
-    ctx.fillStyle = "#444";
-    ctx.textAlign = "left";
-    setNcFont(ctx, 12);
-    ncDrawTextFit(ctx, "十二歲以下小童及六十五歲或以上長者可獲半價乘車優惠  Half fare for persons aged below 12 or aged 65 or above",
-        M, H - 46, W - M * 2, 12, "", "left");
-    ncDrawTextFit(ctx, "編定班次將因交通情況或車務調動而作適當調整，恕不另行通知  Scheduled departures may be adjusted subject to traffic conditions without prior notice",
-        M, H - 28, W - M * 2, 12, "", "left");
-    ncDrawTextFit(ctx, "請預先準備車資，不設找續  Please tender exact fare, no change will be given",
-        M, H - 10, W - M * 2, 12, "", "left");
+        iy += 10;
+    });
 }
 
 function drawNightCrystalRouteMap(ctx, project) {
@@ -3743,17 +3748,20 @@ function drawNightCrystalRouteMap(ctx, project) {
     if (!String(project.fareText || "").trim())
         warnings.push("夜水晶車費尚未載入：請按「自動載入車費」，或在收費欄填寫。");
     const isKmb = ["kmb", "lwb"].includes(project.companyPreset);
+    /* 循環線標題係清客總站，但主色按循環點地區（預想圖） */
+    const colorDest = info.direction === "circular"
+        ? (info.loopTerminus || dest) : dest;
     const destEntry = info.direction === "circular"
-        ? (stops.find(s => ncNameMatches(s.entry.tc, dest.tc)) || {}).entry ||
+        ? (stops.find(s => ncNameMatches(s.entry.tc, colorDest.tc)) || {}).entry ||
           (stops.length ? stops.reduce((far, s) => {
               const o = stops[0].entry;
               const d = (s.entry.lat != null && o.lat != null)
                   ? Math.hypot((s.entry.lat - o.lat) * 111000,
                       (s.entry.long - o.long) * 102000) : 0;
               return d > far.d ? { entry: s.entry, d } : far;
-          }, { entry: stops[0].entry, d: -1 }).entry : dest)
+          }, { entry: stops[0].entry, d: -1 }).entry : colorDest)
         : (stops.length ? stops[stops.length - 1].entry : dest);
-    const destDistrict = ncDistrictOfName(dest.tc) ||
+    const destDistrict = ncDistrictOfName(colorDest.tc) ||
         ncDistrictOfEntry(destEntry) ||
         [...(data.districts || [])].reverse().find(Boolean) || null;
     const destCoord = typeof normalizeLatLong === "function"
@@ -3863,11 +3871,11 @@ function drawNightCrystalRouteMap(ctx, project) {
         .replace(/[（(](?:經|不經|via)[^）)]*[）)]/gi, "")
         .replace(/[（(][^）)]*(?:星期|繁忙|特別|班次)[^）)]*[）)]/g, "")
         .trim();
-    /* 循環線頂部固定循環點，唔隨「您在此」切換。 */
+    /* 循環線頂部固定清客總站，唔隨「您在此」切換。 */
     const shownDestRaw0 = displayEntry(dest);
     const shownDestRaw = { tc: stripVia(shownDestRaw0.tc),
         en: stripVia(shownDestRaw0.en) };
-    /* 循環線頂部只寫循環點名（14X 原相），不加「（循環線）」 */
+    /* 循環線頂部只寫清客總站名，不加「（循環線）」 */
     const shownDest = shownDestRaw;
     const destAreaX = M + 268, destAreaW = qrX - 12 - destAreaX;
     ctx.fillStyle = "#ffffff";

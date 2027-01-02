@@ -1141,8 +1141,36 @@
             ctx.font = "400 " + 13 * MM + "px " + DEST_EN_FAM;
             ctx.fillText("Alighting Only", cx, gy + gh * 0.72);
         } else if (kind === "alighting-route") {
-            /* 落客站（個別）：上格路線、下格落客字，大小行距仿經典 */
+            /* 落客站（個別）：上格路線、下格落客字。
+               單條路線時路線號放大至與總站牌一致（Lo
+               2027-01-02：字體大小統一），唔再用共享同行
+               細字；2–3 條共享、4 條以上格仔維持原有排法。
+               下格落客字本已與總站目的地同級（中文 20mm、
+               英文 12mm）。 */
             if (aGrid) drawCells(list, gx, gy, gw, gh / 2, aGrid[0], aGrid[1]);
+            else if (list.length === 1) {
+                var aBigSize = 40 * MM;
+                while (aBigSize > 12 &&
+                       routeWidth(list[0], aBigSize) > gw * 0.82)
+                    aBigSize -= 2;
+                if (cellStyle(list[0]).bg !== "#ffffff") {
+                    var aInset = Math.min(1.4 * MM, gw * 0.045, gh * 0.045);
+                    var aCap = capOf(aBigSize);
+                    var aBandH = Math.min(gh / 2 - aInset * 2, Math.max(
+                        (gw - aInset * 2) / 1.55,
+                        aCap + Math.max(5 * MM, aCap * 0.45)));
+                    setGroup("水晶路線格");
+                    ctx.fillStyle = cellStyle(list[0]).bg;
+                    ctx.fillRect(gx + aInset,
+                        gy + (gh / 2 - aBandH) / 2,
+                        gw - aInset * 2, aBandH);
+                }
+                setGroup("路線號");
+                drawRoute(list[0], cx,
+                    gy + gh / 4 + capOf(aBigSize) / 2,
+                    gw, aBigSize, cellStyle(list[0]).fg, 0.82, aBigSize,
+                    Object.assign({}, crystalRouteOpts, { padRatio: 0.09 }));
+            }
             else drawShared(gy, gh / 2);
             drawLower(["落客站"], ["Alighting Only"],
                 gy + gh / 2, gh / 2, 20 * MM, 12 * MM,
@@ -1184,11 +1212,8 @@
         setGroup("水晶格線");
         ctx.strokeStyle = "#333333"; ctx.lineWidth = 2;
         ctx.strokeRect(gx, gy, gw, gh);
-        if (kind === "alighting-route" || (kind === "terminus" && hasDest)) {
-            ctx.beginPath();
-            ctx.moveTo(gx, gy + gh / 2); ctx.lineTo(gx + gw, gy + gh / 2);
-            ctx.stroke();
-        }
+        /* 總站牌／個別落客站白色內容中間不加分隔線
+           （Lo 2027-01-02）：路線號與下格文字之間無線分隔。 */
         /* 標誌最後畫：浮空陰影落在紅圓同白格上邊，
            唔俾白格遮住切成直線（Lo 2026-12-31 綠圈）。
            用預裁加透明邊版本，陰影四邊自然淡出。 */
