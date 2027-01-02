@@ -1,0 +1,115 @@
+name: Fares snapshot (sharded)
+on:
+  schedule:
+    - cron: "23 20 * * *" # 04:23 HKT daily, after daily-snapshot
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Force run even if already published today
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: fares-snapshot
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      skip: ${{ steps.plan.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Plan shards and fetch KMB BBI full files once
+        id: plan
+        env:
+          FARES_MODE: plan
+          FARES_FORCE: ${{ inputs.force && '1' || '0' }}
+        run: |
+          python3 tools/fetch_fares.py
+          if grep -q '"skip":true' fares-plan/plan.json; then echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fares-plan
+          path: fares-plan
+          retention-days: 7
+  shards:
+    needs: plan
+    if: needs.plan.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: write
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: fares-plan
+          path: fares-plan
+      - name: Fetch shard routes (sequential, throttled, once)
+        env:
+          FARES_MODE: shard
+          FARES_SHARD_ID: ${{ matrix.shard }}
+          FARES_RATE_INTERVAL: "2.5"
+          FARES_WORKERS: "2"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          python3 tools/fetch_fares.py
+          code=$?
+          if [ "$code" = "3" ]; then
+            echo "::error::429 received, cancelling whole fares run"
+            gh api -X POST "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel" || true
+          fi
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fares-shard-${{ matrix.shard }}
+          path: fares-shard-${{ matrix.shard }}
+          retention-days: 7
+          if-no-files-found: ignore
+  merge:
+    needs: [plan, shards]
+    if: always() && needs.plan.outputs.skip != 'true' && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: fares-plan
+          path: fares-plan
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fares-shard-*
+          path: fares-shards
+      - name: Merge shards with hard gates (keep stale on failure)
+        id: merge
+        env:
+          FARES_MODE: merge
+        run: |
+          set +e
+          python3 tools/fetch_fares.py
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" = "1" ]; then exit 1; fi
+      - name: Commit fares snapshot
+        if: steps.merge.outputs.code != '1'
+        run: bash tools/commit_snapshot.sh "Update fares snapshot (sharded)" assets/fares
+      - name: Fail visibly if published with stale components
+        if: steps.merge.outputs.code == '2'
+        run: |
+          echo "::error::fares published with stale components, see index.json stale list"
+          exit 1

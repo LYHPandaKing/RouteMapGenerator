@@ -8,7 +8,7 @@ on:
         description: Snapshot part to run (all = full daily run)
         type: choice
         default: all
-        options: [all, kmb, poles, nlb-mtr, ctb, gtfs, gmb, gmb-hki, fares]
+        options: [all, kmb, poles, nlb-mtr, ctb, gtfs, gmb, gmb-hki]
 permissions:
   contents: write
 concurrency:
@@ -64,13 +64,6 @@ jobs:
           else
             python3 tools/fetch_company_snapshots.py gmb-hki gmb-kln gmb-nt
           fi
-      - name: Fetch interchange and section fares (KMB + Citybus)
-        id: fares
-        if: github.event_name == 'schedule' || inputs.part == 'all' || inputs.part == 'fares'
-        continue-on-error: true
-        env:
-          FARES_OPERATORS: kmb,ctb
-        run: python3 tools/fetch_fares.py
       - name: Upload fetched snapshots as artifact (pre-commit backup)
         if: always()
         uses: actions/upload-artifact@v4
@@ -90,7 +83,6 @@ jobs:
             assets/mtr-bus-stops.csv
             assets/snapshot-manifest.json
             assets/gtfs
-            assets/fares
           retention-days: 14
           if-no-files-found: ignore
       - name: Commit snapshots once (diagnostics + rebase on collision)
@@ -105,11 +97,10 @@ jobs:
           [ "${{ steps.ctb.outcome }}" != "failure" ] && paths="$paths assets/ctb-data.json"
           [ "${{ steps.gtfs.outcome }}" != "failure" ] && paths="$paths assets/gtfs"
           [ "${{ steps.gmb.outcome }}" != "failure" ] && paths="$paths assets/gmb-hki-data.json assets/gmb-kln-data.json assets/gmb-nt-data.json"
-          [ "${{ steps.fares.outcome }}" != "failure" ] && paths="$paths assets/fares"
           echo "committing paths: $paths"
           bash tools/commit_snapshot.sh "Update daily data snapshots" $paths
       - name: Fail job if any part failed (stale part kept old data)
-        if: steps.kmb.outcome == 'failure' || steps.poles.outcome == 'failure' || steps.nlbmtr.outcome == 'failure' || steps.ctb.outcome == 'failure' || steps.gtfs.outcome == 'failure' || steps.gmb.outcome == 'failure' || steps.fares.outcome == 'failure'
+        if: steps.kmb.outcome == 'failure' || steps.poles.outcome == 'failure' || steps.nlbmtr.outcome == 'failure' || steps.ctb.outcome == 'failure' || steps.gtfs.outcome == 'failure' || steps.gmb.outcome == 'failure'
         run: |
-          echo "::error::snapshot part failed: kmb=${{ steps.kmb.outcome }} poles=${{ steps.poles.outcome }} nlbmtr=${{ steps.nlbmtr.outcome }} ctb=${{ steps.ctb.outcome }} gtfs=${{ steps.gtfs.outcome }} gmb=${{ steps.gmb.outcome }} fares=${{ steps.fares.outcome }} (successful parts committed, failed part kept previous snapshot)"
+          echo "::error::snapshot part failed: kmb=${{ steps.kmb.outcome }} poles=${{ steps.poles.outcome }} nlbmtr=${{ steps.nlbmtr.outcome }} ctb=${{ steps.ctb.outcome }} gtfs=${{ steps.gtfs.outcome }} gmb=${{ steps.gmb.outcome }} (successful parts committed, failed part kept previous snapshot)"
           exit 1
